@@ -5,6 +5,12 @@ All data stays in `data/pharmacy.db` on your own computer.
 
 ## Run
 
+### Windows
+
+Run `Start_Pharmacy.bat` from the repository. On first launch, it downloads and caches Node.js in that clone if the computer does not already have a compatible version; this requires an internet connection once for that clone. After setup, the app runs locally and does not need internet access.
+
+### Other platforms / development
+
     npm install
     npm start
 
