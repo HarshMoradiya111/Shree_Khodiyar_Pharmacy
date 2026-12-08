@@ -1,5 +1,5 @@
-node_modules/
 data/
+runtime/
 sample/26Dec/
 *.mdb
 *.db
