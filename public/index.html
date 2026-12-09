@@ -1573,6 +1573,8 @@
       <div class="topbar-right">
         <button class="icon-btn" onclick="show('sale-new')" title="New Sale Entry (Alt+N)"><span
             class="ico">🧾</span><span>Sale Entry</span></button>
+        <button class="icon-btn" onclick="show('med-sales')" title="Medicine-wise Sales Breakdown"><span
+            class="ico">💊</span><span>Med Sales</span></button>
         <button class="icon-btn" onclick="show('purchase-new')" title="New Purchase Bill (Alt+P)"><span
             class="ico">🛒</span><span>Purchase</span></button>
         <button class="icon-btn" onclick="show('acc-vouchers')" title="Receipt / Payment (Alt+R)"><span
@@ -1653,6 +1655,7 @@
                 class="nav-kbd">Alt+N</span></div>
             <div class="sub-item" data-view="sale-list"><span>Sale Bill List</span><span class="nav-kbd">Alt+M</span>
             </div>
+            <div class="sub-item" data-view="med-sales"><span>Medicine-wise Sales</span></div>
             <div class="sub-item" data-view="sale-return"><span>Sale Return (Credit Note)</span></div>
           </div>
         </div>
@@ -1816,28 +1819,6 @@
               <div class="mb-sum-row"><span>CGST Payable</span><strong id="kpi-cgst">₹0.00</strong></div>
               <div class="mb-sum-row"><span>SGST Payable</span><strong id="kpi-sgst">₹0.00</strong></div>
               <div class="mb-sum-row"><span>IGST Payable</span><strong id="kpi-igst">₹0.00</strong></div>
-            </div>
-          </div>
-
-          <div class="panel" id="dash-sales-breakdown">
-            <h3>
-              <span>Medicine-wise Sales Breakdown <small id="ds-label" style="color:var(--muted);font-weight:500;"></small></span>
-              <span class="pill ok" id="ds-total-pill">₹0.00</span>
-            </h3>
-            <div class="row" style="margin-bottom:10px;align-items:center;">
-              <button type="button" class="tab-btn on" id="ds-btn-today" onclick="loadDashSalesSummary('today')">Today</button>
-              <button type="button" class="tab-btn" id="ds-btn-yesterday" onclick="loadDashSalesSummary('yesterday')">Yesterday</button>
-              <button type="button" class="tab-btn" id="ds-btn-month" onclick="loadDashSalesSummary('month')">This Month</button>
-              <label style="flex-direction:row;align-items:center;gap:6px;">Any Date <input id="ds-date" type="date" style="min-width:130px;padding:4px 6px;"></label>
-              <label style="flex-direction:row;align-items:center;gap:6px;">Any Month <input id="ds-month" type="month" style="min-width:135px;padding:4px 6px;"></label>
-              <input id="ds-q" placeholder="Filter medicine..." style="min-width:160px;padding:4px 8px;">
-            </div>
-            <div id="ds-summary" style="font-size:12.5px;margin-bottom:8px;color:var(--muted);"></div>
-            <div style="max-height:240px;overflow:auto;">
-              <table>
-                <thead><tr><th>Medicine</th><th>Company</th><th>Pack</th><th>Bills</th><th>Strips / Packs</th><th>Units (Tabs)</th><th>Revenue</th></tr></thead>
-                <tbody id="ds-tbody"></tbody>
-              </table>
             </div>
           </div>
 
@@ -2214,7 +2195,7 @@
                 <button type="button" class="mb-btn" id="btn-hold-bill">Hold</button>
                 <button type="button" class="mb-btn hidden" id="btn-recall-bill">Recall</button>
                 <div id="sale-ac" class="panel hidden"
-                  style="position:absolute;top:30px;left:103px;z-index:30;width:540px;max-height:250px;overflow:auto;padding:4px;">
+                  style="position:absolute;top:30px;left:92px;z-index:30;width:min(820px,calc(100vw - 260px));max-height:290px;overflow:auto;padding:0;box-shadow:0 8px 24px rgba(15,23,42,.18);">
                 </div>
               </div>
             </div>
@@ -2696,6 +2677,32 @@
                 </tr>
               </thead>
               <tbody id="led-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- MEDICINE-WISE SALES BREAKDOWN VIEW -->
+        <section id="v-med-sales" class="hidden">
+          <div class="page-head">
+            <h2 class="page-title">Medicine-wise Sales Breakdown <small id="ds-label" style="color:var(--muted);font-weight:500;font-size:13px;"></small></h2>
+            <div class="breadcrumb">Sale / Medicine-wise Sales &nbsp;·&nbsp; <span class="pill ok" id="ds-total-pill">₹0.00</span></div>
+          </div>
+          <div class="panel">
+            <div class="row" style="align-items:center;">
+              <button type="button" class="tab-btn on" id="ds-btn-today" onclick="loadDashSalesSummary('today')">Today</button>
+              <button type="button" class="tab-btn" id="ds-btn-yesterday" onclick="loadDashSalesSummary('yesterday')">Yesterday</button>
+              <button type="button" class="tab-btn" id="ds-btn-month" onclick="loadDashSalesSummary('month')">This Month</button>
+              <label style="flex-direction:row;align-items:center;gap:6px;">Any Date <input id="ds-date" type="date" style="min-width:130px;padding:4px 6px;"></label>
+              <label style="flex-direction:row;align-items:center;gap:6px;">Any Month <input id="ds-month" type="month" style="min-width:135px;padding:4px 6px;"></label>
+              <input id="ds-q" placeholder="Filter medicine..." style="min-width:170px;padding:4px 8px;">
+              <button type="button" class="small" onclick="exportTableCsv('ds-table','medicine_sales_breakdown.csv')">Export CSV</button>
+            </div>
+            <div id="ds-summary" style="font-size:13px;margin-top:10px;color:var(--muted);"></div>
+          </div>
+          <div class="panel" style="padding:0;max-height:500px;overflow:auto;">
+            <table id="ds-table">
+              <thead><tr><th>Medicine</th><th>Company</th><th>Pack</th><th>Bills</th><th>Strips / Packs</th><th>Units (Tabs)</th><th>Revenue</th></tr></thead>
+              <tbody id="ds-tbody"></tbody>
             </table>
           </div>
         </section>
@@ -3376,7 +3383,6 @@
       $('#cnt-items').textContent = dashData.counts.items.toLocaleString();
 
       renderDashCharts(dashData.charts);
-      loadDashSalesSummary(dsMode);
 
       const totalAlerts = dashData.alerts.nearExpiry.length + dashData.alerts.lowStock.length;
       $('#alert-badge').textContent = totalAlerts;
@@ -3491,7 +3497,7 @@
       closeMobileNav();
       view = v;
       const isRoadmap = v.startsWith('roadmap-');
-      for (const id of ['dashboard', 'items', 'parties', 'import', 'settings', 'sale-new', 'sale-list', 'sale-return', 'purchase-new', 'purchase-list', 'purchase-orders', 'purchase-order-list', 'purchase-return', 'inventory-stock', 'inventory-reorder', 'inventory-adjust', 'acc-vouchers', 'acc-books', 'acc-ledger', 'rep-mis', 'rep-gst', 'rep-h1', 'rep-expiry', 'rep-profit', 'roadmap']) {
+      for (const id of ['dashboard', 'items', 'parties', 'import', 'settings', 'sale-new', 'sale-list', 'med-sales', 'sale-return', 'purchase-new', 'purchase-list', 'purchase-orders', 'purchase-order-list', 'purchase-return', 'inventory-stock', 'inventory-reorder', 'inventory-adjust', 'acc-vouchers', 'acc-books', 'acc-ledger', 'rep-mis', 'rep-gst', 'rep-h1', 'rep-expiry', 'rep-profit', 'roadmap']) {
         $('#v-' + id).classList.toggle('hidden', isRoadmap ? id !== 'roadmap' : id !== v);
       }
       if (isRoadmap) {
@@ -3510,6 +3516,7 @@
       if (v === 'settings') { $('#smsg').innerHTML = ''; loadSettings(); }
       if (v === 'sale-new') initSaleView();
       if (v === 'sale-list') loadSaleList();
+      if (v === 'med-sales') loadDashSalesSummary(dsMode);
       if (v === 'sale-return') initSaleReturnView();
       if (v === 'purchase-new') initPurchaseView();
       if (v === 'purchase-list') loadPurchaseList();
@@ -3763,10 +3770,10 @@
       el.addEventListener('keydown', e => {
         if (e.key !== 'Enter') return;
         if (selId === '#sale-item-search') {
-          const firstAc = $('#sale-ac').querySelector('[data-sac]');
-          if (!$('#sale-ac').classList.contains('hidden') && firstAc) {
+          const selAc = $('#sale-ac').querySelector('tr.sel[data-sac]') || $('#sale-ac').querySelector('[data-sac]');
+          if (!$('#sale-ac').classList.contains('hidden') && selAc) {
             e.preventDefault();
-            firstAc.click();
+            selAc.click();
             setTimeout(() => {
               const lastPack = [...document.querySelectorAll('#sale-tbody input[data-f="qty_packs"]')].pop();
               if (lastPack) { lastPack.focus(); lastPack.select(); }
@@ -4300,7 +4307,7 @@
       $('#btn-recall-bill').classList.toggle('hidden', !heldSale);
       $('#held-indicator').textContent = heldSale ? '(1 Bill Held)' : '';
       renderSaleLines();
-      $('#sale-item-search').focus();
+      $('#sale-cust-name').focus();
     }
 
     $('#sale-cust').onchange = () => {
@@ -4314,25 +4321,71 @@
     $('#sale-type').onchange = renderSaleLines;
     $('#sale-tax-mode').onchange = renderSaleLines;
 
-    let saleAcTimer;
+    let saleAcTimer, saleAcSel = 0, saleAcList = [];
+    function updateSaleAcHighlight() {
+      const trs = [...$('#sale-ac').querySelectorAll('tr[data-sac]')];
+      trs.forEach((tr, i) => tr.classList.toggle('sel', i === saleAcSel));
+      if (trs[saleAcSel]) trs[saleAcSel].scrollIntoView({ block: 'nearest' });
+    }
+    $('#sale-item-search').addEventListener('keydown', e => {
+      if ($('#sale-ac').classList.contains('hidden') || !saleAcList.length) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        saleAcSel = Math.min(saleAcSel + 1, saleAcList.length - 1);
+        updateSaleAcHighlight();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        saleAcSel = Math.max(saleAcSel - 1, 0);
+        updateSaleAcHighlight();
+      } else if (e.key === 'Escape') {
+        $('#sale-ac').classList.add('hidden');
+      }
+    });
+
     $('#sale-item-search').oninput = () => {
       clearTimeout(saleAcTimer);
       const q = $('#sale-item-search').value.trim();
-      if (!q) { $('#sale-ac').classList.add('hidden'); return; }
+      if (!q) { $('#sale-ac').classList.add('hidden'); saleAcList = []; return; }
       saleAcTimer = setTimeout(async () => {
         const list = await api('/api/sales/fefo?q=' + encodeURIComponent(q));
-        if (!list.length) { $('#sale-ac').classList.add('hidden'); return; }
-        $('#sale-ac').innerHTML = list.map((it, idx) => {
+        if (!list.length) { $('#sale-ac').classList.add('hidden'); saleAcList = []; return; }
+        const enteredMrp = /^\d+(?:\.\d+)?$/.test(q) ? Number(q) : null;
+        if (enteredMrp !== null) {
+          list.sort((a, b) => {
+            const ma = a.batches.length ? Number(a.batches[0].mrp || a.mrp || 0) : Number(a.mrp || 0);
+            const mb = b.batches.length ? Number(b.batches[0].mrp || b.mrp || 0) : Number(b.mrp || 0);
+            const ea = Math.abs(ma - enteredMrp) < 0.01 ? 0 : 1;
+            const eb = Math.abs(mb - enteredMrp) < 0.01 ? 0 : 1;
+            return ea - eb;
+          });
+        }
+        saleAcList = list;
+        saleAcSel = 0;
+        const rowsHtml = list.map((it, idx) => {
           const totalStock = it.batches.reduce((s, b) => s + b.stock_units, 0);
-          const sch = it.schedule ? `<span class="pill err">Sch ${esc(it.schedule)}</span>` : '';
-          const stk = totalStock > 0 ? `<span class="pill ok">${totalStock} u · Exp ${it.batches[0].expiry}</span>` : `<span class="pill warn">Out of Stock</span>`;
-          return `<div class="sc-item" data-sac="${idx}">
-        <span><b>${esc(it.name)}</b> ${sch}<br><small style="color:var(--muted)">${esc(it.pack)} · ${esc(it.composition)}</small></span>
-        <span>${stk}</span>
-      </div>`;
+          const dispMrp = it.batches.length ? Number(it.batches[0].mrp || it.mrp || 0) : Number(it.mrp || 0);
+          const isNearbyMrp = enteredMrp !== null && Math.abs(dispMrp - enteredMrp) >= 0.01;
+          const rowStyle = isNearbyMrp ? 'opacity:0.42;color:#94a3b8;cursor:pointer;' : 'cursor:pointer;';
+          const sch = it.schedule ? `<span class="pill err">${esc(it.schedule)}</span>` : '';
+          const batchInfo = it.batches.length ? `${esc(it.batches[0].batch_no)} (${esc(it.batches[0].expiry)})` : '-';
+          const stk = totalStock > 0 ? `<span class="pill ok">${totalStock} u</span>` : `<span class="pill warn">Out</span>`;
+          return `<tr class="${idx === 0 ? 'sel' : ''}" data-sac="${idx}" style="${rowStyle}">
+            <td><b>${esc(it.name)}</b> ${sch}</td>
+            <td><small>${esc(it.composition || '-')}</small></td>
+            <td><small>${esc(it.company || '-')}</small></td>
+            <td>${esc(it.pack || '-')}</td>
+            <td><b>₹${dispMrp.toFixed(2)}</b></td>
+            <td><small>${batchInfo}</small></td>
+            <td>${stk}</td>
+          </tr>`;
         }).join('');
+        $('#sale-ac').innerHTML = `<table>
+          <thead><tr><th>Medicine</th><th>Salt / Composition</th><th>Company</th><th>Pack</th><th>MRP</th><th>Batch (Exp)</th><th>Stock</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>`;
         $('#sale-ac').classList.remove('hidden');
-        $('#sale-ac').querySelectorAll('[data-sac]').forEach(el => {
+        $('#sale-ac').querySelectorAll('tr[data-sac]').forEach(el => {
+          el.onmouseenter = () => { saleAcSel = +el.dataset.sac; updateSaleAcHighlight(); };
           el.onclick = () => {
             const it = list[+el.dataset.sac];
             if (!it.batches.length) {
@@ -4356,6 +4409,10 @@
             $('#sale-item-search').value = '';
             $('#sale-ac').classList.add('hidden');
             renderSaleLines();
+            setTimeout(() => {
+              const lastPack = [...document.querySelectorAll('#sale-tbody input[data-f="qty_packs"]')].pop();
+              if (lastPack) { lastPack.focus(); lastPack.select(); }
+            }, 20);
           };
         });
       }, 130);
