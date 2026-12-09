@@ -107,19 +107,31 @@ app.delete('/api/users/:id', (req, res) => {
 });
 
 // ---------- Items ----------
-function querySmartItems(rawQ, limit = 50, preferInStock = false) {
+function buildSmartItemsQuery(rawQ, preferInStock = false, stockedOnly = false) {
   const q = (rawQ || '').trim();
-  if (!q) return db.prepare("SELECT * FROM items WHERE active=1 ORDER BY (name GLOB '[A-Za-z]*') DESC, name ASC LIMIT ?").all(limit);
-
   const nowYm = new Date().toISOString().slice(0, 7);
-  const stockExpr = preferInStock
-    ? `(EXISTS (SELECT 1 FROM batches b JOIN stock_movements m ON m.batch_id=b.id WHERE b.item_id=items.id AND b.expiry >= '${nowYm}' GROUP BY b.id HAVING SUM(m.qty) > 0)) DESC, `
-    : '';
+  const stockCheck = `EXISTS (SELECT 1 FROM batches b JOIN stock_movements m ON m.batch_id=b.id WHERE b.item_id=items.id AND b.expiry >= '${nowYm}' GROUP BY b.id HAVING SUM(m.qty) > 0)`;
+  const stockExpr = preferInStock ? `(${stockCheck}) DESC, ` : '';
+  const stockedWhere = stockedOnly ? ` AND ${stockCheck}` : '';
+
+  if (!q) {
+    return {
+      whereSql: `active=1${stockedWhere}`,
+      whereParams: [],
+      orderSql: `ORDER BY ${stockExpr}(name GLOB '[A-Za-z]*') DESC, name ASC`,
+      orderParams: [],
+    };
+  }
 
   const rangeMatch = /^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/.exec(q);
   if (rangeMatch) {
     const lo = Number(rangeMatch[1]), hi = Number(rangeMatch[2]);
-    return db.prepare(`SELECT * FROM items WHERE active=1 AND mrp BETWEEN ? AND ? ORDER BY ${stockExpr}mrp ASC, name ASC LIMIT ?`).all(lo, hi, limit);
+    return {
+      whereSql: `active=1${stockedWhere} AND mrp BETWEEN ? AND ?`,
+      whereParams: [lo, hi],
+      orderSql: `ORDER BY ${stockExpr}mrp ASC, name ASC`,
+      orderParams: [],
+    };
   }
 
   const tokens = q.split(/\s+/).filter(Boolean);
@@ -143,13 +155,33 @@ function querySmartItems(rawQ, limit = 50, preferInStock = false) {
     : `ORDER BY ${stockExpr}(barcode = ?) DESC, (name LIKE ?) DESC, name ASC`;
   const orderParams = isExactNum ? [Number(q), q] : [q, `${q}%`];
 
-  return db.prepare(`SELECT * FROM items WHERE active=1 AND ${whereParts.join(' AND ')} ${orderSql} LIMIT ?`)
-    .all(...params, ...orderParams, limit);
+  return {
+    whereSql: `active=1${stockedWhere} AND ${whereParts.join(' AND ')}`,
+    whereParams: params,
+    orderSql,
+    orderParams,
+  };
+}
+
+function querySmartItems(rawQ, limit = 50, preferInStock = false, offset = 0, stockedOnly = false) {
+  const { whereSql, whereParams, orderSql, orderParams } = buildSmartItemsQuery(rawQ, preferInStock, stockedOnly);
+  return db.prepare(`SELECT * FROM items WHERE ${whereSql} ${orderSql} LIMIT ? OFFSET ?`)
+    .all(...whereParams, ...orderParams, limit, offset);
 }
 
 app.get('/api/items', (req, res) => {
-  const limit = Math.min(parseInt(req.query.limit) || 50, 200);
-  res.json(querySmartItems(req.query.q, limit));
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 50, 1), 500);
+  const offset = Math.max(parseInt(req.query.offset) || 0, 0);
+  const stockedOnly = req.query.stocked === '1';
+  const preferStock = req.query.preferStock === '1';
+  if (req.query.paged === '1') {
+    const { whereSql, whereParams, orderSql, orderParams } = buildSmartItemsQuery(req.query.q, preferStock, stockedOnly);
+    const total = db.prepare(`SELECT COUNT(*) AS n FROM items WHERE ${whereSql}`).get(...whereParams).n;
+    const items = db.prepare(`SELECT * FROM items WHERE ${whereSql} ${orderSql} LIMIT ? OFFSET ?`)
+      .all(...whereParams, ...orderParams, limit, offset);
+    return res.json({ items, total, limit, offset });
+  }
+  res.json(querySmartItems(req.query.q, limit, preferStock, offset, stockedOnly));
 });
 
 app.get('/api/items/count', (req, res) => {

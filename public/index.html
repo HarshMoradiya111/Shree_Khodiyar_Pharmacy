@@ -1858,10 +1858,18 @@
             <div class="breadcrumb">Master / Item Master &nbsp;·&nbsp; <span id="count">0 items</span></div>
           </div>
           <div class="panel">
-            <div class="row">
+            <div class="row" style="align-items:flex-end;">
               <label>Search (press / to focus) <input id="q"
                   placeholder="name, salt, company, rack or MRP (e.g. 120 or 100-150)" autocomplete="off"
-                  style="min-width:360px"></label>
+                  style="min-width:340px"></label>
+              <label>Filter <select id="item-stock-filter">
+                  <option value="0">All Medicines</option>
+                  <option value="1">In Stock Only</option>
+                </select></label>
+              <label>Per Page <select id="item-page-size">
+                  <option value="200">200</option>
+                  <option value="500">500</option>
+                </select></label>
               <button class="primary" id="btn-new">New Item (Ctrl+N)</button>
               <button class="small" id="btn-barcode-print">Print Barcode Label</button>
             </div>
@@ -1924,6 +1932,13 @@
               </thead>
               <tbody id="tbody"></tbody>
             </table>
+          </div>
+          <div id="item-pager" class="panel" style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;margin-top:8px;">
+            <span id="item-pager-info" style="font-size:13px;color:var(--muted);">Loading...</span>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="button" class="small" id="btn-item-prev">← Prev</button>
+              <button type="button" class="small" id="btn-item-next">Next →</button>
+            </div>
           </div>
         </section>
 
@@ -3671,11 +3686,32 @@
 
     // Existing Item Master, Party Master & CSV Import logic
     async function loadCount() { const c = await api('/api/items/count'); $('#count').textContent = c.n.toLocaleString() + ' items'; }
+    let itemPage = 0, itemTotal = 0;
     async function loadItems() {
-      rows = await api('/api/items?limit=100&q=' + encodeURIComponent($('#q').value));
+      const limit = Number(($('#item-page-size') && $('#item-page-size').value) || 200);
+      const stocked = ($('#item-stock-filter') && $('#item-stock-filter').value) || '0';
+      const offset = itemPage * limit;
+      const res = await api(`/api/items?paged=1&limit=${limit}&offset=${offset}&stocked=${stocked}&q=` + encodeURIComponent($('#q').value));
+      rows = res.items || [];
+      itemTotal = Number(res.total || 0);
       sel = Math.min(sel, Math.max(rows.length - 1, 0));
       renderItems(); loadCount();
+      const totalPages = Math.max(1, Math.ceil(itemTotal / limit));
+      const from = itemTotal ? offset + 1 : 0;
+      const to = Math.min(offset + rows.length, itemTotal);
+      if ($('#item-pager-info')) {
+        $('#item-pager-info').textContent = `Showing ${from.toLocaleString('en-IN')}–${to.toLocaleString('en-IN')} of ${itemTotal.toLocaleString('en-IN')} medicines · Page ${itemPage + 1} of ${totalPages.toLocaleString('en-IN')}`;
+      }
+      if ($('#btn-item-prev')) $('#btn-item-prev').disabled = itemPage <= 0;
+      if ($('#btn-item-next')) $('#btn-item-next').disabled = offset + rows.length >= itemTotal;
     }
+    if ($('#btn-item-prev')) $('#btn-item-prev').onclick = () => { if (itemPage > 0) { itemPage--; sel = 0; loadItems(); } };
+    if ($('#btn-item-next')) $('#btn-item-next').onclick = () => {
+      const limit = Number(($('#item-page-size') && $('#item-page-size').value) || 200);
+      if ((itemPage + 1) * limit < itemTotal) { itemPage++; sel = 0; loadItems(); }
+    };
+    if ($('#item-stock-filter')) $('#item-stock-filter').onchange = () => { itemPage = 0; sel = 0; loadItems(); };
+    if ($('#item-page-size')) $('#item-page-size').onchange = () => { itemPage = 0; sel = 0; loadItems(); };
     function renderItems() {
       $('#tbody').innerHTML = rows.map((r, i) => `<tr class="${i === sel ? 'sel' : ''}" data-i="${i}">
     <td>${esc(r.name)}</td><td>${esc(r.company)}</td><td>${esc(r.pack)}</td><td>${r.units_per_pack || 1}</td><td>${esc(r.composition)}</td>
@@ -3686,7 +3722,7 @@
       });
       const s = document.querySelector('#tbody tr.sel'); if (s) s.scrollIntoView({ block: 'nearest' });
     }
-    let t; $('#q').oninput = () => { clearTimeout(t); t = setTimeout(() => { sel = 0; loadItems(); }, 150); };
+    let t; $('#q').oninput = () => { clearTimeout(t); t = setTimeout(() => { itemPage = 0; sel = 0; loadItems(); }, 150); };
 
     function openForm(item) {
       editingId = item ? item.id : null;
