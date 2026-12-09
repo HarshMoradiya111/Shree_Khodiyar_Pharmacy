@@ -2161,6 +2161,10 @@
                   <button type="button" class="primary" onclick="triggerFullBackup()">⬇ One-Click Full Backup (.db + CSVs)</button>
                   <a class="small" href="/api/backup" style="display:inline-block;text-decoration:none;padding:6px 10px;border:1px solid var(--line);border-radius:6px;">Download .db Only</a>
                 </div>
+                <div class="row" style="gap:8px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);">
+                  <label style="flex-direction:row;align-items:center;gap:6px;">Restore Backup (.db): <input type="file" id="restore-db-file" accept=".db,.sqlite,.sqlite3" style="font-size:12px;"></label>
+                  <button type="button" class="small" onclick="restoreDbBackup()" style="border-color:var(--warn);color:#b45309;font-weight:600;">⬆ Restore Database</button>
+                </div>
                 <div id="backup-status" style="margin-top:8px;font-size:13px;"></div>
               </div>
               <div id="cr-users-box" class="hidden" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line);">
@@ -2285,10 +2289,13 @@
             </div>
 
             <div class="mb-action-bar">
-              <div style="display:flex;gap:8px;">
+              <div style="display:flex;gap:8px;align-items:center;">
                 <button class="mb-btn" id="btn-save-print-sale"><kbd>F10</kbd> Save & Print 💾</button>
                 <button class="mb-btn" id="btn-save-sale">Save Only</button>
                 <button class="mb-btn" id="btn-clear-sale"><kbd>Esc</kbd> Clear ✕</button>
+                <button type="button" class="mb-btn" id="btn-sale-prev" title="Load Previous Saved Bill">◀ Prev</button>
+                <button type="button" class="mb-btn" id="btn-sale-next" title="Load Next Saved Bill / New Bill">Next ▶</button>
+                <span id="sale-edit-badge" class="pill warn hidden"></span>
               </div>
               <div style="font-size:16px;font-weight:700;">Invoice Value : <span id="sale-net"
                   style="color:#1e293b;font-size:18px;">₹ 0.00</span></div>
@@ -2357,7 +2364,8 @@
           </div>
           <div id="sale-ctx-menu" style="display:none;position:fixed;z-index:250;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 28px rgba(15,23,42,.22);padding:4px;min-width:195px;">
             <button type="button" id="ctx-sale-print" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;">🖨 Print Bill</button>
-            <button type="button" id="ctx-sale-pay" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;">✏ Pay / Edit</button>
+            <button type="button" id="ctx-sale-edit" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;">📝 Edit Bill Items</button>
+            <button type="button" id="ctx-sale-pay" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;">✏ Pay / Edit Status</button>
             <div style="height:1px;background:var(--border);margin:4px 0;"></div>
             <button type="button" id="ctx-sale-del" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;color:var(--err);font-weight:600;">🗑 Delete Customer Bill</button>
           </div>
@@ -3402,6 +3410,29 @@
       }
     }
 
+    async function restoreDbBackup() {
+      const inp = $('#restore-db-file');
+      const st = $('#backup-status');
+      if (!inp || !inp.files || !inp.files[0]) {
+        alert('Please select a .db backup file first.');
+        return;
+      }
+      const f = inp.files[0];
+      if (!confirm(`Restore database from "${f.name}"?\n\nA safety copy of your current database will be saved in data/backups/ before restoring.`)) return;
+      if (st) st.innerHTML = '<span style="color:var(--muted)">Validating & restoring database...</span>';
+      try {
+        const fd = new FormData();
+        fd.append('file', f);
+        const r = await api('/api/backup/restore', { method: 'POST', body: fd });
+        inp.value = '';
+        if (st) st.innerHTML = `<div class="msg">Database restored! Safety backup saved at <b>${esc(r.preBackup)}</b>. Items: <b>${r.counts.items.toLocaleString('en-IN')}</b>, Sales: <b>${r.counts.sales}</b>, Purchases: <b>${r.counts.purchases}</b>. Reloading...</div>`;
+        setTimeout(() => location.reload(), 1500);
+      } catch (err) {
+        if (st) st.innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+        else alert('Restore failed: ' + err.message);
+      }
+    }
+
     async function loadSettings() {
       const s = await api('/api/settings');
       applyTheme(s.theme);
@@ -4286,6 +4317,7 @@
           <td><b>${money(po.est_total)}</b></td><td><span class="pill ${stCls}">${po.status}</span></td>
           <td>
             <button class="small" onclick="viewPoItems(${po.id})">View</button>
+            <button class="small" onclick="printPurchaseOrder(${po.id})">Print</button>
             <button class="small" onclick="convertPoToBill(${po.id})">Convert to Bill</button>
             <button class="small" onclick="sendPoWhatsApp(${po.id})">WhatsApp</button>
             ${po.status === 'pending' ? `<button class="small" onclick="setPoStatus(${po.id},'received')">Mark Received</button>` : ''}
@@ -4688,13 +4720,90 @@
       $('#held-indicator').textContent = '';
       renderSaleLines();
     };
-    $('#btn-clear-sale').onclick = () => { saleLines = []; if ($('#sale-other')) $('#sale-other').value = 0; $('#sale-msg').innerHTML = ''; renderSaleLines(); };
+    let editingSaleId = null;
+    function setSaleEditMode(id, billNo) {
+      editingSaleId = id || null;
+      const badge = $('#sale-edit-badge');
+      if (badge) {
+        if (editingSaleId) {
+          badge.textContent = `Editing ${billNo}`;
+          badge.classList.remove('hidden');
+        } else {
+          badge.textContent = '';
+          badge.classList.add('hidden');
+        }
+      }
+    }
+
+    async function editSaleBill(id) {
+      const bill = await api('/api/sales/' + id);
+      await show('sale-new');
+      $('#sale-cust').value = bill.customer_id ? String(bill.customer_id) : '';
+      $('#sale-type').value = bill.bill_type || 'gst';
+      $('#sale-tax-mode').value = bill.tax_mode || 'inclusive';
+      $('#sale-date').value = bill.bill_date || localDateStr(0);
+      $('#sale-cust-phone').value = bill.customer_phone || '';
+      $('#sale-cust-name').value = bill.customer_name || '';
+      $('#sale-doc').value = bill.doctor_name || '';
+      $('#sale-pay-mode').value = bill.payment_mode || 'cash';
+      $('#sale-paid').value = Number(bill.paid_amount || 0);
+      if ($('#sale-other')) $('#sale-other').value = Number(bill.other_amount || 0);
+      saleLines = (bill.items || []).map(it => ({
+        item_id: it.item_id,
+        name: it.item_name,
+        pack: it.pack,
+        schedule: it.schedule,
+        composition: it.composition || '',
+        units_per_pack: Math.max(1, it.units_per_pack || 1),
+        batches: (it.batches && it.batches.length) ? it.batches : [{ batch_id: it.batch_id, batch_no: it.batch_no, expiry: it.expiry, mrp: it.mrp, stock_units: it.units_sold }],
+        batch_id: it.batch_id,
+        qty_packs: Number(it.qty_packs || 0),
+        qty_loose: Number(it.qty_loose || 0),
+        rate: Number(it.rate || 0),
+        discount_percent: Number(it.discount_percent || 0),
+        gst_percent: Number(it.gst_percent ?? 12),
+      }));
+      setSaleEditMode(bill.id, bill.bill_no);
+      renderSaleLines();
+      if ($('#sale-pay-mode').value !== 'credit') $('#sale-paid').value = Number(bill.paid_amount || 0);
+      $('#sale-msg').innerHTML = `<div class="msg">Loaded <b>${esc(bill.bill_no)}</b> for editing. Update items and click <b>Save</b> (or <b>Ctrl+S</b>).</div>`;
+    }
+
+    $('#btn-clear-sale').onclick = () => { saleLines = []; setSaleEditMode(null); if ($('#sale-other')) $('#sale-other').value = 0; $('#sale-msg').innerHTML = ''; renderSaleLines(); };
+
+    async function navSaleBill(dir) {
+      try {
+        if (dir === 'next' && !editingSaleId) {
+          $('#sale-msg').innerHTML = '<div class="msg">Already on a new bill. Click <b>◀ Prev</b> to load the last saved bill.</div>';
+          return;
+        }
+        const qs = new URLSearchParams({ dir });
+        if (editingSaleId) qs.set('id', String(editingSaleId));
+        const r = await api('/api/sales/nav?' + qs.toString());
+        if (r && r.id) {
+          await editSaleBill(r.id);
+        } else if (dir === 'next') {
+          $('#btn-clear-sale').click();
+          $('#sale-cust-name').value = '';
+          $('#sale-cust-phone').value = '';
+          $('#sale-doc').value = '';
+          $('#sale-msg').innerHTML = '<div class="msg">Reached latest bill — switched to a blank <b>New Sale Bill</b>.</div>';
+        } else {
+          $('#sale-msg').innerHTML = '<div class="msg">No earlier sale bill found.</div>';
+        }
+      } catch (err) {
+        $('#sale-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      }
+    }
+    if ($('#btn-sale-prev')) $('#btn-sale-prev').onclick = () => navSaleBill('prev');
+    if ($('#btn-sale-next')) $('#btn-sale-next').onclick = () => navSaleBill('next');
 
     async function saveSaleBill(andPrint) {
       $('#sale-msg').innerHTML = '';
       try {
-        const res = await api('/api/sales', {
-          method: 'POST',
+        const isEdit = Boolean(editingSaleId);
+        const res = await api(isEdit ? `/api/sales/${editingSaleId}` : '/api/sales', {
+          method: isEdit ? 'PUT' : 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             customer_id: $('#sale-cust').value ? Number($('#sale-cust').value) : null,
@@ -4712,8 +4821,9 @@
         });
         saleLines = []; $('#sale-cust-name').value = ''; $('#sale-cust-phone').value = ''; $('#sale-doc').value = '';
         if ($('#sale-other')) $('#sale-other').value = 0;
+        setSaleEditMode(null);
         renderSaleLines();
-        $('#sale-msg').innerHTML = `<div class="msg">Saved Sale Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}).</div>`;
+        $('#sale-msg').innerHTML = `<div class="msg">${isEdit ? 'Updated' : 'Saved'} Sale Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}).</div>`;
         if (andPrint) printSaleBill(res.id);
       } catch (err) {
         $('#sale-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
@@ -4739,7 +4849,7 @@
         return `<tr data-sale-id="${s.id}" data-bill-no="${esc(s.bill_no)}" data-cust-name="${esc(s.customer_name)}" data-net="${net}" data-paid="${p}" data-mode="${esc(s.payment_mode)}">
       <td><b>${esc(s.bill_no)}</b></td><td>${esc(s.bill_date)}</td><td>${esc(s.customer_name)}</td><td>${esc(s.doctor_name)}</td>
       <td>${s.item_count}</td><td><span class="pill">${s.payment_mode}</span></td><td><strong>${money(net)}</strong></td><td>${stPill}</td>
-      <td><button class="small" onclick="printSaleBill(${s.id})">Print</button> <button class="small" onclick="openPayModal('sales',${s.id},'${esc(s.bill_no)}',${net},${p},'${s.payment_mode}')">Pay/Edit</button> ${wa}</td>
+      <td><button class="small" onclick="printSaleBill(${s.id})">Print</button> <button class="small" onclick="editSaleBill(${s.id})">Edit</button> <button class="small" onclick="openPayModal('sales',${s.id},'${esc(s.bill_no)}',${net},${p},'${s.payment_mode}')">Pay</button> ${wa}</td>
     </tr>`;
       }).join('') : '<tr><td colspan="9" style="color:var(--muted)">No sale bills match your filter.</td></tr>';
       if ($('#sale-list-sum')) $('#sale-list-sum').innerHTML = `Showing <b>${list.length}</b> bills &nbsp;|&nbsp; Total: <b>${money(tot)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> &nbsp;|&nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;
@@ -4777,6 +4887,7 @@
       if (!e.target.closest || !e.target.closest('#sale-ctx-menu')) hideSaleCtx();
     });
     if ($('#ctx-sale-print')) $('#ctx-sale-print').onclick = () => { if (ctxSaleData) printSaleBill(ctxSaleData.id); hideSaleCtx(); };
+    if ($('#ctx-sale-edit')) $('#ctx-sale-edit').onclick = () => { if (ctxSaleData) editSaleBill(ctxSaleData.id); hideSaleCtx(); };
     if ($('#ctx-sale-pay')) $('#ctx-sale-pay').onclick = () => { if (ctxSaleData) openPayModal('sales', ctxSaleData.id, ctxSaleData.billNo, ctxSaleData.net, ctxSaleData.paid, ctxSaleData.mode); hideSaleCtx(); };
     if ($('#ctx-sale-del')) $('#ctx-sale-del').onclick = async () => {
       if (!ctxSaleData) return;
@@ -5132,6 +5243,69 @@
       }
     };
 
+    async function printPurchaseBill(id) {
+      const [bill, s] = await Promise.all([api('/api/purchases/' + id), api('/api/settings')]);
+      const w = window.open('', '_blank', 'width=860,height=720');
+      const due = Math.max(0, Number(bill.net_amount || 0) - Number(bill.paid_amount || 0));
+      const rows = (bill.items || []).map((it, i) => `<tr>
+        <td>${i + 1}</td><td><b>${esc(it.item_name)}</b><br><small style="color:#64748b">${esc(it.pack || '')}</small></td>
+        <td>${esc(it.batch_no)}</td><td>${esc(it.expiry)}</td>
+        <td class="r">${it.qty}${it.free_qty ? '+' + it.free_qty : ''}</td>
+        <td class="r">${Number(it.mrp || 0).toFixed(2)}</td>
+        <td class="r">${Number(it.purchase_rate || 0).toFixed(2)}</td>
+        <td class="r">${Number(it.discount_percent || 0).toFixed(1)}%</td>
+        <td class="r">${Number(it.gst_percent || 0)}%</td>
+        <td class="r"><b>${Number(it.total_amount || 0).toFixed(2)}</b></td>
+      </tr>`).join('');
+      w.document.write(`<!doctype html><html><head><title>Purchase ${esc(bill.bill_no)}</title><style>
+        body{font-family:Arial,sans-serif;margin:18px;color:#111;font-size:12px}
+        .hdr{display:flex;justify-content:space-between;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:10px}
+        table{width:100%;border-collapse:collapse;margin-top:8px}
+        th,td{border:1px solid #cbd5e1;padding:5px 6px;text-align:left}
+        th{background:#f1f5f9;font-size:11px} .r{text-align:right}
+        .tot{margin-top:10px;display:flex;justify-content:space-between;font-size:13px}
+      </style></head><body>
+        <div class="hdr">
+          <div><h2 style="margin:0">${esc(s.company_name || 'Shree Khodiyar Medical')}</h2><div>${esc(s.address || '')}${s.phone ? ' · Ph: ' + esc(s.phone) : ''}</div><div>GSTIN: ${esc(s.gstin || '-')} · DL: ${esc(s.dl_no || '-')}</div></div>
+          <div style="text-align:right"><h3 style="margin:0">PURCHASE BILL (${bill.bill_type === 'non_gst' ? 'CHALLAN' : 'GST'})</h3><div>No: <b>${esc(bill.bill_no)}</b></div><div>Date: <b>${esc(bill.bill_date)}</b></div></div>
+        </div>
+        <div><b>Supplier:</b> ${esc(bill.supplier_name)} &nbsp;|&nbsp; <b>Sup. Bill No:</b> ${esc(bill.supplier_bill_no || '-')} &nbsp;|&nbsp; <b>GSTIN:</b> ${esc(bill.supplier_gstin || '-')}</div>
+        <table><thead><tr><th>#</th><th>Medicine</th><th>Batch</th><th>Exp</th><th class="r">Qty</th><th class="r">MRP</th><th class="r">P.Rate</th><th class="r">Disc</th><th class="r">GST</th><th class="r">Total</th></tr></thead><tbody>${rows}</tbody></table>
+        <div class="tot">
+          <div>Mode: <b>${esc(bill.payment_mode)}</b> · Paid: <b>₹${Number(bill.paid_amount || 0).toFixed(2)}</b> · Due: <b>₹${due.toFixed(2)}</b></div>
+          <div>Subtotal: ₹${Number(bill.subtotal || 0).toFixed(2)} · Disc: ₹${Number(bill.discount_amount || 0).toFixed(2)} · Tax: ₹${(Number(bill.cgst || 0) + Number(bill.sgst || 0) + Number(bill.igst || 0)).toFixed(2)} · <b>Net: ₹${Number(bill.net_amount || 0).toFixed(2)}</b></div>
+        </div>
+      </body></html>`);
+      w.document.close(); setTimeout(() => w.print(), 250);
+    }
+
+    async function printPurchaseOrder(id) {
+      const [po, s] = await Promise.all([api('/api/purchase-orders/' + id), api('/api/settings')]);
+      const w = window.open('', '_blank', 'width=820,height=680');
+      let estTotal = 0;
+      const rows = (po.items || []).map((it, i) => {
+        const lineTot = Number(it.qty || 0) * Number(it.est_rate || 0);
+        estTotal += lineTot;
+        return `<tr><td>${i + 1}</td><td><b>${esc(it.item_name)}</b></td><td>${esc(it.pack || '-')}</td><td class="r">${it.qty}</td><td class="r">₹${Number(it.est_rate || 0).toFixed(2)}</td><td class="r"><b>₹${lineTot.toFixed(2)}</b></td></tr>`;
+      }).join('');
+      w.document.write(`<!doctype html><html><head><title>PO ${esc(po.po_no)}</title><style>
+        body{font-family:Arial,sans-serif;margin:18px;color:#111;font-size:12px}
+        .hdr{display:flex;justify-content:space-between;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:10px}
+        table{width:100%;border-collapse:collapse;margin-top:8px}
+        th,td{border:1px solid #cbd5e1;padding:6px;text-align:left}
+        th{background:#f1f5f9} .r{text-align:right}
+      </style></head><body>
+        <div class="hdr">
+          <div><h2 style="margin:0">${esc(s.company_name || 'Shree Khodiyar Medical')}</h2><div>${esc(s.address || '')}${s.phone ? ' · Ph: ' + esc(s.phone) : ''}</div></div>
+          <div style="text-align:right"><h3 style="margin:0">PURCHASE ORDER</h3><div>PO No: <b>${esc(po.po_no)}</b></div><div>Date: <b>${esc(po.po_date)}</b>${po.expected_date ? ' · Exp: <b>' + esc(po.expected_date) + '</b>' : ''}</div></div>
+        </div>
+        <div><b>Supplier:</b> ${esc(po.supplier_name)} &nbsp;|&nbsp; <b>Status:</b> ${esc(po.status)}</div>
+        <table><thead><tr><th>#</th><th>Medicine</th><th>Pack</th><th class="r">Qty</th><th class="r">Est. Rate</th><th class="r">Est. Amount</th></tr></thead><tbody>${rows}</tbody></table>
+        <div style="margin-top:12px;text-align:right;font-size:14px;"><b>Estimated Total: ₹${estTotal.toFixed(2)}</b></div>
+      </body></html>`);
+      w.document.close(); setTimeout(() => w.print(), 250);
+    }
+
     async function loadPurchaseList() {
       const qs = new URLSearchParams({
         q: $('#pur-list-q') ? $('#pur-list-q').value.trim() : '',
@@ -5149,7 +5323,7 @@
         return `<tr>
     <td><b>${esc(p.bill_no)}</b></td><td>${esc(p.bill_date)}</td><td>${esc(p.supplier_name)}</td><td>${esc(p.supplier_bill_no)}</td>
     <td>${p.item_count}</td><td><span class="pill">${p.payment_mode}</span></td><td><strong>${money(net)}</strong></td><td>${stPill}</td>
-    <td><button class="small" onclick="viewPurchaseDetail(${p.id})">View</button> <button class="small" onclick="openPayModal('purchases',${p.id},'${esc(p.bill_no)}',${net},${pd},'${p.payment_mode}')">Pay/Edit</button></td></tr>`;
+    <td><button class="small" onclick="viewPurchaseDetail(${p.id})">View</button> <button class="small" onclick="printPurchaseBill(${p.id})">Print</button> <button class="small" onclick="openPayModal('purchases',${p.id},'${esc(p.bill_no)}',${net},${pd},'${p.payment_mode}')">Pay/Edit</button></td></tr>`;
       }).join('')
         : '<tr><td colspan="9" style="color:var(--muted)">No purchase bills match your filter.</td></tr>';
       if ($('#pur-list-sum')) $('#pur-list-sum').innerHTML = `Showing <b>${list.length}</b> bills &nbsp;|&nbsp; Total: <b>${money(tot)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> &nbsp;|&nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;

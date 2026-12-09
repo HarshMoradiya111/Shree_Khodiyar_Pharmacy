@@ -4,8 +4,9 @@ const fs = require('fs');
 const path = require('path');
 
 const dataDir = path.join(__dirname, '..', 'data');
-fs.mkdirSync(dataDir, { recursive: true });
-const db = new DatabaseSync(path.join(dataDir, 'pharmacy.db'));
+const dbPath = process.env.PHARMACY_DB_PATH ? path.resolve(process.env.PHARMACY_DB_PATH) : path.join(dataDir, 'pharmacy.db');
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+const db = new DatabaseSync(dbPath);
 db.pragma = p => db.exec(`PRAGMA ${p};`);
 db.transaction = fn => (...args) => {
   db.exec('BEGIN');
@@ -75,10 +76,6 @@ CREATE TABLE IF NOT EXISTS stock_movements (
 );
 CREATE INDEX IF NOT EXISTS idx_mov_batch ON stock_movements(batch_id);
 CREATE INDEX IF NOT EXISTS idx_batches_item ON batches(item_id);
-CREATE INDEX IF NOT EXISTS idx_sale_items_item ON sale_items(item_id);
-CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id);
-CREATE INDEX IF NOT EXISTS idx_sales_date ON sales(bill_date);
-CREATE INDEX IF NOT EXISTS idx_purchases_date ON purchases(bill_date);
 
 CREATE TABLE IF NOT EXISTS purchases (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -165,6 +162,10 @@ CREATE TABLE IF NOT EXISTS sale_items (
   igst REAL NOT NULL DEFAULT 0,
   total_amount REAL NOT NULL DEFAULT 0
 );
+CREATE INDEX IF NOT EXISTS idx_sale_items_item ON sale_items(item_id);
+CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id);
+CREATE INDEX IF NOT EXISTS idx_sales_date ON sales(bill_date);
+CREATE INDEX IF NOT EXISTS idx_purchases_date ON purchases(bill_date);
 
 CREATE TABLE IF NOT EXISTS sale_returns (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

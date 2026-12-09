@@ -816,13 +816,41 @@ app.patch('/api/sales/:id/payment', (req, res) => {
   res.json({ ok: true, paid_amount: +paid.toFixed(2), payment_mode: mode });
 });
 
+app.get('/api/sales/nav', (req, res) => {
+  const dir = req.query.dir === 'next' ? 'next' : 'prev';
+  const curId = parseInt(req.query.id || '0', 10) || 0;
+  let row = null;
+  if (dir === 'prev') {
+    row = curId > 0
+      ? db.prepare('SELECT id, bill_no FROM sales WHERE id < ? ORDER BY id DESC LIMIT 1').get(curId)
+      : db.prepare('SELECT id, bill_no FROM sales ORDER BY id DESC LIMIT 1').get();
+  } else if (curId > 0) {
+    row = db.prepare('SELECT id, bill_no FROM sales WHERE id > ? ORDER BY id ASC LIMIT 1').get(curId);
+  }
+  res.json(row || { id: null, bill_no: null });
+});
+
 app.get('/api/sales/:id', (req, res) => {
   const bill = db.prepare('SELECT * FROM sales WHERE id=?').get(req.params.id);
   if (!bill) return res.status(404).json({ error: 'Sale bill not found' });
+  const nowYm = new Date().toISOString().slice(0, 7);
+  const batchStmt = db.prepare(`
+    SELECT b.id AS batch_id, b.batch_no, b.expiry, b.mrp, b.purchase_rate,
+      COALESCE(SUM(m.qty), 0) AS stock_units
+    FROM batches b
+    LEFT JOIN stock_movements m ON m.batch_id = b.id
+    WHERE b.item_id = ? AND (b.expiry >= ? OR b.id = ?)
+    GROUP BY b.id
+    HAVING stock_units > 0 OR b.id = ?
+    ORDER BY b.expiry ASC, b.id ASC
+  `);
   const items = db.prepare(`
-    SELECT si.*, i.name AS item_name, i.pack, i.company, i.hsn, i.schedule, i.units_per_pack
+    SELECT si.*, i.name AS item_name, i.pack, i.company, i.hsn, i.schedule, i.units_per_pack, i.composition
     FROM sale_items si JOIN items i ON i.id = si.item_id WHERE si.sale_id=?
-  `).all(req.params.id);
+  `).all(req.params.id).map(si => ({
+    ...si,
+    batches: batchStmt.all(si.item_id, nowYm, si.batch_id, si.batch_id),
+  }));
   res.json({ ...bill, items });
 });
 
@@ -841,10 +869,9 @@ app.delete('/api/sales/:id', (req, res) => {
   res.json({ ok: true, id: bill.id, bill_no: bill.bill_no });
 });
 
-app.post('/api/sales', (req, res) => {
-  const b = req.body;
-  if (!b.bill_date) return res.status(400).json({ error: 'Bill date is required' });
-  if (!Array.isArray(b.items) || b.items.length === 0) return res.status(400).json({ error: 'At least one medicine item is required' });
+function prepareSalePayload(b) {
+  if (!b.bill_date) return { error: 'Bill date is required' };
+  if (!Array.isArray(b.items) || b.items.length === 0) return { error: 'At least one medicine item is required' };
 
   const settings = getSettingsMap();
   const billType = b.bill_type === 'non_gst' ? 'non_gst' : 'gst';
@@ -866,19 +893,19 @@ app.post('/api/sales', (req, res) => {
   for (let idx = 0; idx < b.items.length; idx++) {
     const line = b.items[idx];
     const item = db.prepare('SELECT * FROM items WHERE id=? AND active=1').get(line.item_id);
-    if (!item) return res.status(400).json({ error: `Row ${idx + 1}: invalid item` });
+    if (!item) return { error: `Row ${idx + 1}: invalid item` };
     if (['H', 'H1', 'X', 'Narcotic'].includes(item.schedule) && !doctorName) {
-      return res.status(400).json({ error: `Doctor Name is required for Schedule ${item.schedule} drug (${item.name})` });
+      return { error: `Doctor Name is required for Schedule ${item.schedule} drug (${item.name})` };
     }
     const batch = db.prepare('SELECT * FROM batches WHERE id=? AND item_id=?').get(line.batch_id, item.id);
-    if (!batch) return res.status(400).json({ error: `Row ${idx + 1}: valid batch required for ${item.name}` });
-    if (batch.expiry < nowYm) return res.status(400).json({ error: `Row ${idx + 1}: batch ${batch.batch_no} is expired (${batch.expiry})` });
+    if (!batch) return { error: `Row ${idx + 1}: valid batch required for ${item.name}` };
+    if (batch.expiry < nowYm) return { error: `Row ${idx + 1}: batch ${batch.batch_no} is expired (${batch.expiry})` };
 
     const qtyPacks = Number(line.qty_packs || 0);
     const qtyLoose = Number(line.qty_loose || 0);
     const upp = Math.max(1, item.units_per_pack || 1);
     const unitsSold = qtyPacks * upp + qtyLoose;
-    if (unitsSold <= 0) return res.status(400).json({ error: `Row ${idx + 1}: quantity must be > 0` });
+    if (unitsSold <= 0) return { error: `Row ${idx + 1}: quantity must be > 0` };
 
     const packEquiv = unitsSold / upp;
     const rate = Number(line.rate || batch.mrp || item.sale_rate || item.mrp || 0);
@@ -922,44 +949,91 @@ app.post('/api/sales', (req, res) => {
   const paymentMode = ['cash', 'upi', 'card', 'credit', 'split'].includes(b.payment_mode) ? b.payment_mode : 'cash';
   const paidAmount = paymentMode === 'credit' ? Number(b.paid_amount || 0) : Number(b.paid_amount ?? netAmount);
 
+  return {
+    settings, billType, taxMode, customer, customerName, customerPhone, doctor, doctorName,
+    billDate: b.bill_date, notes: String(b.notes || '').trim(),
+    normalizedLines, subtotal, discountAmount, cgstSum, sgstSum, igstSum,
+    otherAmount, netAmount, roundOff, paymentMode, paidAmount,
+  };
+}
+
+function validateAndDeductSaleStock(normalizedLines) {
+  const batchStockStmt = db.prepare('SELECT COALESCE(SUM(qty), 0) AS stock FROM stock_movements WHERE batch_id=?');
+  const requestedPerBatch = new Map();
+  for (const l of normalizedLines) {
+    requestedPerBatch.set(l.batch.id, (requestedPerBatch.get(l.batch.id) || 0) + l.unitsSold);
+  }
+  for (const [batchId, reqUnits] of requestedPerBatch.entries()) {
+    const avail = batchStockStmt.get(batchId).stock;
+    if (reqUnits > avail) {
+      const line = normalizedLines.find(x => x.batch.id === batchId);
+      throw new Error(`Insufficient stock for ${line.item.name} (Batch ${line.batch.batch_no}): requested ${reqUnits} units, available ${avail}`);
+    }
+  }
+}
+
+function insertSaleLinesAndMovements(saleId, normalizedLines) {
+  const insItem = db.prepare(`INSERT INTO sale_items (sale_id, item_id, batch_id, batch_no, expiry, qty_packs, qty_loose, units_sold, mrp, rate, discount_percent, gst_percent, taxable_amount, cgst, sgst, igst, total_amount)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const insMov = db.prepare(`INSERT INTO stock_movements (batch_id, qty, reason, ref_type, ref_id) VALUES (?,?,?,?,?)`);
+  for (const l of normalizedLines) {
+    insItem.run(saleId, l.item.id, l.batch.id, l.batch.batch_no, l.batch.expiry, l.qtyPacks, l.qtyLoose, l.unitsSold,
+      l.mrp, l.rate, l.discPct, l.gstPct, +l.taxable.toFixed(2), +l.cgst.toFixed(2), +l.sgst.toFixed(2), +l.igst.toFixed(2), +l.total.toFixed(2));
+    insMov.run(l.batch.id, -l.unitsSold, 'sale', 'sale', saleId);
+  }
+}
+
+app.post('/api/sales', (req, res) => {
+  const p = prepareSalePayload(req.body);
+  if (p.error) return res.status(400).json({ error: p.error });
   try {
     const result = db.transaction(() => {
-      const batchStockStmt = db.prepare('SELECT COALESCE(SUM(qty), 0) AS stock FROM stock_movements WHERE batch_id=?');
-      const requestedPerBatch = new Map();
-      for (const l of normalizedLines) {
-        requestedPerBatch.set(l.batch.id, (requestedPerBatch.get(l.batch.id) || 0) + l.unitsSold);
-      }
-      for (const [batchId, reqUnits] of requestedPerBatch.entries()) {
-        const avail = batchStockStmt.get(batchId).stock;
-        if (reqUnits > avail) {
-          const line = normalizedLines.find(x => x.batch.id === batchId);
-          throw new Error(`Insufficient stock for ${line.item.name} (Batch ${line.batch.batch_no}): requested ${reqUnits} units, available ${avail}`);
-        }
-      }
-
+      validateAndDeductSaleStock(p.normalizedLines);
       const nextId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM sales').get().n;
-      const prefix = billType === 'non_gst' ? 'CHL-' : (settings.invoice_prefix || 'INV-');
+      const prefix = p.billType === 'non_gst' ? 'CHL-' : (p.settings.invoice_prefix || 'INV-');
       const billNo = `${prefix}${String(nextId).padStart(4, '0')}`;
 
       const sRes = db.prepare(`INSERT INTO sales (bill_no, customer_id, customer_name, customer_phone, doctor_id, doctor_name, bill_date, bill_type, tax_mode, subtotal, discount_amount, cgst, sgst, igst, round_off, other_amount, net_amount, payment_mode, paid_amount, notes)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-        billNo, customer ? customer.id : null, customerName, customerPhone, doctor ? doctor.id : null, doctorName,
-        b.bill_date, billType, taxMode, +subtotal.toFixed(2), +discountAmount.toFixed(2),
-        +cgstSum.toFixed(2), +sgstSum.toFixed(2), +igstSum.toFixed(2), roundOff, +otherAmount.toFixed(2), netAmount,
-        paymentMode, +paidAmount.toFixed(2), String(b.notes || '').trim()
+        billNo, p.customer ? p.customer.id : null, p.customerName, p.customerPhone, p.doctor ? p.doctor.id : null, p.doctorName,
+        p.billDate, p.billType, p.taxMode, +p.subtotal.toFixed(2), +p.discountAmount.toFixed(2),
+        +p.cgstSum.toFixed(2), +p.sgstSum.toFixed(2), +p.igstSum.toFixed(2), p.roundOff, +p.otherAmount.toFixed(2), p.netAmount,
+        p.paymentMode, +p.paidAmount.toFixed(2), p.notes
       );
       const saleId = Number(sRes.lastInsertRowid);
+      insertSaleLinesAndMovements(saleId, p.normalizedLines);
+      return { id: saleId, bill_no: billNo, net_amount: p.netAmount };
+    })();
+    res.json(result);
+  } catch (e) {
+    const status = String(e.message).startsWith('Insufficient stock') ? 400 : 500;
+    res.status(status).json({ error: e.message });
+  }
+});
 
-      const insItem = db.prepare(`INSERT INTO sale_items (sale_id, item_id, batch_id, batch_no, expiry, qty_packs, qty_loose, units_sold, mrp, rate, discount_percent, gst_percent, taxable_amount, cgst, sgst, igst, total_amount)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-      const insMov = db.prepare(`INSERT INTO stock_movements (batch_id, qty, reason, ref_type, ref_id) VALUES (?,?,?,?,?)`);
+app.put('/api/sales/:id', (req, res) => {
+  const existing = db.prepare('SELECT id, bill_no FROM sales WHERE id=?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Sale bill not found' });
+  const retCount = db.prepare('SELECT COUNT(*) AS c FROM sale_returns WHERE sale_id=?').get(existing.id).c;
+  if (retCount > 0) return res.status(400).json({ error: 'Cannot edit sale bill with linked credit notes / returns' });
 
-      for (const l of normalizedLines) {
-        insItem.run(saleId, l.item.id, l.batch.id, l.batch.batch_no, l.batch.expiry, l.qtyPacks, l.qtyLoose, l.unitsSold,
-          l.mrp, l.rate, l.discPct, l.gstPct, +l.taxable.toFixed(2), +l.cgst.toFixed(2), +l.sgst.toFixed(2), +l.igst.toFixed(2), +l.total.toFixed(2));
-        insMov.run(l.batch.id, -l.unitsSold, 'sale', 'sale', saleId);
-      }
-      return { id: saleId, bill_no: billNo, net_amount: netAmount };
+  const p = prepareSalePayload(req.body);
+  if (p.error) return res.status(400).json({ error: p.error });
+  try {
+    const result = db.transaction(() => {
+      db.prepare("DELETE FROM stock_movements WHERE ref_type='sale' AND ref_id=?").run(existing.id);
+      validateAndDeductSaleStock(p.normalizedLines);
+      db.prepare(`UPDATE sales SET customer_id=?, customer_name=?, customer_phone=?, doctor_id=?, doctor_name=?,
+        bill_date=?, bill_type=?, tax_mode=?, subtotal=?, discount_amount=?, cgst=?, sgst=?, igst=?,
+        round_off=?, other_amount=?, net_amount=?, payment_mode=?, paid_amount=?, notes=? WHERE id=?`).run(
+        p.customer ? p.customer.id : null, p.customerName, p.customerPhone, p.doctor ? p.doctor.id : null, p.doctorName,
+        p.billDate, p.billType, p.taxMode, +p.subtotal.toFixed(2), +p.discountAmount.toFixed(2),
+        +p.cgstSum.toFixed(2), +p.sgstSum.toFixed(2), +p.igstSum.toFixed(2), p.roundOff, +p.otherAmount.toFixed(2), p.netAmount,
+        p.paymentMode, +p.paidAmount.toFixed(2), p.notes, existing.id
+      );
+      db.prepare('DELETE FROM sale_items WHERE sale_id=?').run(existing.id);
+      insertSaleLinesAndMovements(existing.id, p.normalizedLines);
+      return { id: existing.id, bill_no: existing.bill_no, net_amount: p.netAmount };
     })();
     res.json(result);
   } catch (e) {
@@ -1450,6 +1524,71 @@ app.get('/api/backup/full', (req, res) => {
     res.send(zipBuf);
   } catch (e) {
     res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/backup/restore', upload.single('file'), (req, res) => {
+  if (!req.file || !req.file.buffer || req.file.buffer.length < 100) {
+    return res.status(400).json({ error: 'Valid SQLite .db backup file is required' });
+  }
+  if (req.file.buffer.subarray(0, 16).toString('utf8') !== 'SQLite format 3\0') {
+    return res.status(400).json({ error: 'Uploaded file is not a valid SQLite database (.db)' });
+  }
+
+  const { DatabaseSync } = require('node:sqlite');
+  const backupDir = path.join(__dirname, '..', 'data', 'backups');
+  fs.mkdirSync(backupDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const tmpPath = path.join(backupDir, `_restore_tmp_${stamp}.db`);
+  const prePath = path.join(backupDir, `pre-restore-${stamp}.db`);
+
+  try {
+    fs.writeFileSync(tmpPath, req.file.buffer);
+    const checkDb = new DatabaseSync(tmpPath, { readOnly: true });
+    const srcTables = new Set(checkDb.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => r.name));
+    checkDb.close();
+    if (!srcTables.has('items') || !srcTables.has('sales')) {
+      return res.status(400).json({ error: 'Backup .db is missing required pharmacy tables (items, sales)' });
+    }
+
+    db.exec(`VACUUM INTO '${prePath.replace(/'/g, "''")}'`);
+    db.exec(`ATTACH DATABASE '${tmpPath.replace(/'/g, "''")}' AS src_db`);
+    const restoreOrder = [
+      'sale_return_items', 'sale_returns', 'purchase_return_items', 'purchase_returns',
+      'sale_items', 'sales', 'purchase_order_items', 'purchase_orders',
+      'purchase_items', 'purchases', 'stock_movements', 'batches',
+      'vouchers', 'parties', 'items', 'settings', 'users',
+    ];
+    try {
+      db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE;');
+      for (const tbl of restoreOrder) {
+        if (!srcTables.has(tbl)) continue;
+        const mainCols = db.prepare(`PRAGMA main.table_info(${tbl})`).all().map(c => c.name);
+        const srcCols = new Set(db.prepare(`PRAGMA src_db.table_info(${tbl})`).all().map(c => c.name));
+        const common = mainCols.filter(c => srcCols.has(c));
+        if (!common.length) continue;
+        const colList = common.map(c => `"${c}"`).join(',');
+        db.exec(`DELETE FROM main."${tbl}";`);
+        db.exec(`INSERT INTO main."${tbl}" (${colList}) SELECT ${colList} FROM src_db."${tbl}";`);
+      }
+      db.exec('COMMIT; PRAGMA foreign_keys = ON;');
+    } catch (e) {
+      try { db.exec('ROLLBACK; PRAGMA foreign_keys = ON;'); } catch {}
+      throw e;
+    } finally {
+      try { db.exec('DETACH DATABASE src_db;'); } catch {}
+    }
+
+    const counts = {
+      items: db.prepare('SELECT COUNT(*) AS n FROM items').get().n,
+      sales: db.prepare('SELECT COUNT(*) AS n FROM sales').get().n,
+      purchases: db.prepare('SELECT COUNT(*) AS n FROM purchases').get().n,
+    };
+    res.json({ ok: true, preBackup: `data/backups/pre-restore-${stamp}.db`, counts });
+  } catch (e) {
+    res.status(500).json({ error: 'Restore failed: ' + e.message });
+  } finally {
+    try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch {}
   }
 });
 
