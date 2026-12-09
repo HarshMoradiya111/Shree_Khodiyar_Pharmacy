@@ -9,9 +9,12 @@ function Test-NodeRuntime($path) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         return $false
     }
-
-    & $path -e "const { DatabaseSync } = require('node:sqlite'); new DatabaseSync(':memory:').close();" 2>$null
-    return $LASTEXITCODE -eq 0
+    try {
+        $p = Start-Process -FilePath $path -ArgumentList '-e', "new(require('node:sqlite').DatabaseSync)(':memory:').close()" -WindowStyle Hidden -Wait -PassThru
+        return ($p -and $p.ExitCode -eq 0)
+    } catch {
+        return $false
+    }
 }
 
 $node = $null
@@ -25,9 +28,10 @@ if (Test-NodeRuntime $bundledNode) {
 }
 
 if (-not $node) {
-    Write-Host "Downloading Node.js v$nodeVersion (one-time setup)..."
+    Write-Host "Downloading Node.js v$nodeVersion (one-time setup, ~75 MB)..."
     New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $ProgressPreference = 'SilentlyContinue'
     $downloadPath = Join-Path $runtimeDir 'node.exe.download'
     $downloaded = $false
 
@@ -35,10 +39,15 @@ if (-not $node) {
         try {
             Remove-Item -LiteralPath $downloadPath -Force -ErrorAction SilentlyContinue
             Invoke-WebRequest -UseBasicParsing -Uri $nodeUrl -OutFile $downloadPath -TimeoutSec 180
-            if (-not (Test-NodeRuntime $downloadPath)) {
-                throw 'The downloaded Node.js runtime failed its SQLite compatibility check.'
+            if (-not (Test-Path -LiteralPath $downloadPath) -or (Get-Item -LiteralPath $downloadPath).Length -lt 10000000) {
+                throw 'Downloaded file is incomplete.'
             }
             Move-Item -LiteralPath $downloadPath -Destination $bundledNode -Force
+            Unblock-File -LiteralPath $bundledNode -ErrorAction SilentlyContinue
+            if (-not (Test-NodeRuntime $bundledNode)) {
+                Remove-Item -LiteralPath $bundledNode -Force -ErrorAction SilentlyContinue
+                throw 'The downloaded Node.js runtime failed its SQLite compatibility check.'
+            }
             $node = $bundledNode
             $downloaded = $true
             break

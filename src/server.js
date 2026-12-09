@@ -1,6 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
+const zlib = require('zlib');
 const multer = require('multer');
 const path = require('path');
 const { parse } = require('csv-parse/sync');
@@ -882,7 +883,8 @@ app.post('/api/sales', (req, res) => {
   const cgstSum = normalizedLines.reduce((s, l) => s + l.cgst, 0);
   const sgstSum = normalizedLines.reduce((s, l) => s + l.sgst, 0);
   const igstSum = normalizedLines.reduce((s, l) => s + l.igst, 0);
-  const exactNet = normalizedLines.reduce((s, l) => s + l.total, 0);
+  const otherAmount = Number(b.other_amount || 0);
+  const exactNet = normalizedLines.reduce((s, l) => s + l.total, 0) + otherAmount;
   const netAmount = Math.round(exactNet);
   const roundOff = +(netAmount - exactNet).toFixed(2);
   const paymentMode = ['cash', 'upi', 'card', 'credit', 'split'].includes(b.payment_mode) ? b.payment_mode : 'cash';
@@ -907,11 +909,11 @@ app.post('/api/sales', (req, res) => {
       const prefix = billType === 'non_gst' ? 'CHL-' : (settings.invoice_prefix || 'INV-');
       const billNo = `${prefix}${String(nextId).padStart(4, '0')}`;
 
-      const sRes = db.prepare(`INSERT INTO sales (bill_no, customer_id, customer_name, customer_phone, doctor_id, doctor_name, bill_date, bill_type, tax_mode, subtotal, discount_amount, cgst, sgst, igst, round_off, net_amount, payment_mode, paid_amount, notes)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      const sRes = db.prepare(`INSERT INTO sales (bill_no, customer_id, customer_name, customer_phone, doctor_id, doctor_name, bill_date, bill_type, tax_mode, subtotal, discount_amount, cgst, sgst, igst, round_off, other_amount, net_amount, payment_mode, paid_amount, notes)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         billNo, customer ? customer.id : null, customerName, customerPhone, doctor ? doctor.id : null, doctorName,
         b.bill_date, billType, taxMode, +subtotal.toFixed(2), +discountAmount.toFixed(2),
-        +cgstSum.toFixed(2), +sgstSum.toFixed(2), +igstSum.toFixed(2), roundOff, netAmount,
+        +cgstSum.toFixed(2), +sgstSum.toFixed(2), +igstSum.toFixed(2), roundOff, +otherAmount.toFixed(2), netAmount,
         paymentMode, +paidAmount.toFixed(2), String(b.notes || '').trim()
       );
       const saleId = Number(sRes.lastInsertRowid);
@@ -1309,6 +1311,111 @@ app.get('/api/backup', (req, res) => {
   try {
     db.exec(`VACUUM INTO '${filePath.replace(/'/g, "''")}'`);
     res.download(filePath, `pharmacy-backup-${stamp}.db`);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+function buildZipBuffer(entries) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const ent of entries) {
+    const nameBuf = Buffer.from(ent.name.replace(/\\/g, '/'), 'utf8');
+    const raw = Buffer.isBuffer(ent.data) ? ent.data : Buffer.from(String(ent.data), 'utf8');
+    const crc = zlib.crc32(raw) >>> 0;
+    const comp = zlib.deflateRawSync(raw);
+
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(20, 4);
+    lh.writeUInt16LE(0x0800, 6);
+    lh.writeUInt16LE(8, 8);
+    lh.writeUInt16LE(0, 10);
+    lh.writeUInt16LE(0, 12);
+    lh.writeUInt32LE(crc, 14);
+    lh.writeUInt32LE(comp.length, 18);
+    lh.writeUInt32LE(raw.length, 22);
+    lh.writeUInt16LE(nameBuf.length, 26);
+    lh.writeUInt16LE(0, 28);
+    localParts.push(lh, nameBuf, comp);
+
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0);
+    ch.writeUInt16LE(20, 4);
+    ch.writeUInt16LE(20, 6);
+    ch.writeUInt16LE(0x0800, 8);
+    ch.writeUInt16LE(8, 10);
+    ch.writeUInt16LE(0, 12);
+    ch.writeUInt16LE(0, 14);
+    ch.writeUInt32LE(crc, 16);
+    ch.writeUInt32LE(comp.length, 20);
+    ch.writeUInt32LE(raw.length, 24);
+    ch.writeUInt16LE(nameBuf.length, 28);
+    ch.writeUInt16LE(0, 30);
+    ch.writeUInt16LE(0, 32);
+    ch.writeUInt16LE(0, 34);
+    ch.writeUInt16LE(0, 36);
+    ch.writeUInt32LE(0, 38);
+    ch.writeUInt32LE(offset, 42);
+    centralParts.push(ch, nameBuf);
+
+    offset += lh.length + nameBuf.length + comp.length;
+  }
+  const cdBuf = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+  return Buffer.concat([...localParts, cdBuf, eocd]);
+}
+
+function tableToCsv(rows) {
+  if (!rows.length) return '';
+  const cols = Object.keys(rows[0]);
+  const escCsv = v => {
+    const s = v == null ? '' : String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = [cols.map(escCsv).join(',')];
+  for (const r of rows) lines.push(cols.map(c => escCsv(r[c])).join(','));
+  return lines.join('\r\n');
+}
+
+const BACKUP_TABLES = [
+  'items', 'parties', 'batches', 'stock_movements',
+  'purchases', 'purchase_items', 'sales', 'sale_items',
+  'sale_returns', 'sale_return_items', 'purchase_returns', 'purchase_return_items',
+  'vouchers', 'purchase_orders', 'purchase_order_items', 'settings',
+];
+
+app.get('/api/backup/full', (req, res) => {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const folderName = `backup-${stamp}`;
+  const backupFolder = path.join(__dirname, '..', 'data', 'backups', folderName);
+  const csvFolder = path.join(backupFolder, 'csv');
+  fs.mkdirSync(csvFolder, { recursive: true });
+  const dbPath = path.join(backupFolder, 'pharmacy.db');
+  try {
+    db.exec(`VACUUM INTO '${dbPath.replace(/'/g, "''")}'`);
+    const entries = [{ name: 'pharmacy.db', data: fs.readFileSync(dbPath) }];
+    for (const tbl of BACKUP_TABLES) {
+      const rows = db.prepare(`SELECT * FROM ${tbl}`).all();
+      const csvText = tableToCsv(rows);
+      fs.writeFileSync(path.join(csvFolder, `${tbl}.csv`), csvText, 'utf8');
+      entries.push({ name: `csv/${tbl}.csv`, data: csvText });
+    }
+    const zipBuf = buildZipBuffer(entries);
+    const zipName = `pharmacy-full-backup-${stamp}.zip`;
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${zipName}"`);
+    res.setHeader('X-Backup-Dir', `data/backups/${folderName}`);
+    res.send(zipBuf);
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

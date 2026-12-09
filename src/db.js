@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS purchases (
   sgst REAL NOT NULL DEFAULT 0,
   igst REAL NOT NULL DEFAULT 0,
   round_off REAL NOT NULL DEFAULT 0,
+  other_amount REAL NOT NULL DEFAULT 0,
   net_amount REAL NOT NULL DEFAULT 0,
   payment_mode TEXT NOT NULL DEFAULT 'credit',
   paid_amount REAL NOT NULL DEFAULT 0,
@@ -136,6 +137,7 @@ CREATE TABLE IF NOT EXISTS sales (
   sgst REAL NOT NULL DEFAULT 0,
   igst REAL NOT NULL DEFAULT 0,
   round_off REAL NOT NULL DEFAULT 0,
+  other_amount REAL NOT NULL DEFAULT 0,
   net_amount REAL NOT NULL DEFAULT 0,
   payment_mode TEXT NOT NULL DEFAULT 'cash',
   paid_amount REAL NOT NULL DEFAULT 0,
@@ -291,6 +293,9 @@ ensureColumns('items', [
   ['purchase_rate', 'REAL NOT NULL DEFAULT 0'],
   ['sale_rate', 'REAL NOT NULL DEFAULT 0'],
   ['discount_percent', 'REAL NOT NULL DEFAULT 0'],
+]);
+ensureColumns('sales', [
+  ['other_amount', 'REAL NOT NULL DEFAULT 0'],
 ]);
 
 ensureColumns('parties', [

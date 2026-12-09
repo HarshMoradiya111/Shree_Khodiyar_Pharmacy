@@ -1594,6 +1594,8 @@
         </select>
         <button class="icon-btn" onclick="show('import')" title="CSV Import (F4)"><span
             class="ico">📥</span><span>Pur.Import</span></button>
+        <button class="icon-btn" onclick="triggerFullBackup()" title="One-Click Full Backup (.db + All CSVs)"><span
+            class="ico">💾</span><span>Backup</span></button>
         <button class="icon-btn" id="btn-settings" title="Control Room (Ctrl+H)"><span
             class="ico">⚙</span><span>Settings</span></button>
         <button class="icon-btn" id="btn-alerts" title="Expiry & Low Stock Alerts">
@@ -2138,11 +2140,13 @@
                 <div id="smsg"></div>
               </form>
               <div id="cr-backup-box" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line);">
-                <strong>Database Backup (WAL-Safe SQLite Snapshot)</strong>
-                <p style="color:var(--muted);margin:4px 0 10px;">Download a consistent snapshot of all medicines,
-                  batches, bills, and ledgers.</p>
-                <a class="primary" href="/api/backup" style="display:inline-block;text-decoration:none;">Download Backup
-                  (.db)</a>
+                <strong>Database Backup (SQLite .db + All CSV Files)</strong>
+                <p style="color:var(--muted);margin:4px 0 10px;">One-click backup saves a WAL-safe <code>pharmacy.db</code> snapshot plus CSV exports of all tables (medicines, batches, sales, purchases, parties, ledgers, vouchers) to <code>data/backups/</code> and downloads a <code>.zip</code>.</p>
+                <div class="row" style="gap:10px;align-items:center;">
+                  <button type="button" class="primary" onclick="triggerFullBackup()">⬇ One-Click Full Backup (.db + CSVs)</button>
+                  <a class="small" href="/api/backup" style="display:inline-block;text-decoration:none;padding:6px 10px;border:1px solid var(--line);border-radius:6px;">Download .db Only</a>
+                </div>
+                <div id="backup-status" style="margin-top:8px;font-size:13px;"></div>
               </div>
               <div id="cr-users-box" class="hidden" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line);">
                 <strong>Users &amp; Passwords</strong>
@@ -2257,6 +2261,9 @@
                   </label>
                   <label style="flex-direction:row;align-items:center;gap:6px;">Paid ₹
                     <input id="sale-paid" type="number" step="0.01" style="min-width:85px;width:90px;padding:3px 6px;">
+                  </label>
+                  <label style="flex-direction:row;align-items:center;gap:6px;">Other Amt ₹
+                    <input id="sale-other" type="number" step="0.01" value="0" style="min-width:70px;width:80px;padding:3px 6px;">
                   </label>
                 </div>
               </div>
@@ -2791,7 +2798,7 @@
               <label>Add Medicine to Order <input id="po-item-search" placeholder="Name, salt, company or MRP..."
                   autocomplete="off" style="min-width:340px"></label>
               <div id="po-ac" class="panel hidden"
-                style="position:absolute;z-index:30;width:460px;max-height:220px;overflow:auto;padding:4px;margin-top:2px;">
+                style="position:absolute;z-index:30;width:min(820px,calc(100vw - 260px));max-height:290px;overflow:auto;padding:0;margin-top:2px;box-shadow:0 8px 24px rgba(15,23,42,.18);">
               </div>
             </div>
             <table style="margin-top:10px;">
@@ -2970,7 +2977,7 @@
                   placeholder="Name, salt, company, or MRP (e.g. 120)..." autocomplete="off"
                   style="min-width:360px"></label>
               <div id="pur-ac" class="panel hidden"
-                style="position:absolute;z-index:30;width:460px;max-height:240px;overflow:auto;padding:4px;margin-top:2px;">
+                style="position:absolute;z-index:30;width:min(820px,calc(100vw - 260px));max-height:290px;overflow:auto;padding:0;margin-top:2px;box-shadow:0 8px 24px rgba(15,23,42,.18);">
               </div>
             </div>
           </div>
@@ -3345,6 +3352,39 @@
     function applyTheme(t) {
       document.documentElement.setAttribute('data-theme', t || 'blue');
       $('#theme-select').value = t || 'blue';
+    }
+
+    async function triggerFullBackup() {
+      const st = $('#backup-status');
+      if (st) st.innerHTML = '<span style="color:var(--muted)">Creating full backup (.db + CSVs)...</span>';
+      try {
+        const r = await fetch('/api/backup/full');
+        if (r.status === 401) { $('#login-overlay').classList.remove('hidden'); return; }
+        if (!r.ok) {
+          const j = await r.json().catch(() => ({}));
+          throw new Error(j.error || r.statusText);
+        }
+        const blob = await r.blob();
+        const disp = r.headers.get('Content-Disposition') || '';
+        const m = disp.match(/filename="([^"]+)"/);
+        const filename = m ? m[1] : 'pharmacy-full-backup.zip';
+        const dir = r.headers.get('X-Backup-Dir') || 'data/backups/';
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        const msg = `Full backup saved to <b>${esc(dir)}</b> and downloaded <b>${esc(filename)}</b>.`;
+        if (st) st.innerHTML = `<div class="msg">${msg}</div>`;
+        else alert(`Full backup complete!\nSaved in: ${dir}\nDownloaded: ${filename}`);
+        if (view !== 'settings') alert(`Full backup complete!\nSaved in: ${dir}\nDownloaded: ${filename}`);
+      } catch (err) {
+        if (st) st.innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+        else alert('Backup failed: ' + err.message);
+      }
     }
 
     async function loadSettings() {
@@ -3849,7 +3889,7 @@
       el.addEventListener('keydown', e => {
         if (e.key !== 'Enter') return;
         if (selId === '#pur-item-search') {
-          const firstAc = $('#pur-ac').querySelector('[data-ac]');
+          const firstAc = $('#pur-ac').querySelector('tr.sel[data-ac]') || $('#pur-ac').querySelector('[data-ac]');
           if (!$('#pur-ac').classList.contains('hidden') && firstAc) {
             e.preventDefault();
             firstAc.click();
@@ -4099,26 +4139,62 @@
       renderPoLines();
       loadPoList();
     }
-    let poAcTimer;
-    $('#po-item-search').oninput = () => {
-      clearTimeout(poAcTimer);
-      const q = $('#po-item-search').value.trim();
-      if (!q) { $('#po-ac').classList.add('hidden'); return; }
-      poAcTimer = setTimeout(async () => {
-        const list = await api('/api/items?limit=15&q=' + encodeURIComponent(q));
-        if (!list.length) { $('#po-ac').classList.add('hidden'); return; }
-        $('#po-ac').innerHTML = list.map((it, i) => `<div class="sc-item" data-poac="${i}"><span><b>${esc(it.name)}</b> <small style="color:var(--muted)">${esc(it.pack)} · ${esc(it.company)}</small></span><span class="pill">Pur ₹${Number(it.purchase_rate || 0).toFixed(2)}</span></div>`).join('');
-        $('#po-ac').classList.remove('hidden');
-        $('#po-ac').querySelectorAll('[data-poac]').forEach(el => {
-          el.onclick = () => {
-            const it = list[+el.dataset.poac];
-            poLines.push({ item_id: it.id, name: it.name, pack: it.pack, qty: 1, est_rate: Number(it.purchase_rate || 0) });
-            $('#po-item-search').value = ''; $('#po-ac').classList.add('hidden');
-            renderPoLines();
-          };
-        });
-      }, 140);
-    };
+    function bindMedAcTable(inputEl, acEl, attrName, rateLabel, rateFn, onPick) {
+      let timer, selIdx = 0, curList = [];
+      const highlight = () => {
+        const trs = [...acEl.querySelectorAll(`tr[${attrName}]`)];
+        trs.forEach((tr, i) => tr.classList.toggle('sel', i === selIdx));
+        if (trs[selIdx]) trs[selIdx].scrollIntoView({ block: 'nearest' });
+      };
+      inputEl.addEventListener('keydown', e => {
+        if (acEl.classList.contains('hidden') || !curList.length) return;
+        if (e.key === 'ArrowDown') { e.preventDefault(); selIdx = Math.min(selIdx + 1, curList.length - 1); highlight(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); selIdx = Math.max(selIdx - 1, 0); highlight(); }
+        else if (e.key === 'Escape') { acEl.classList.add('hidden'); }
+        else if (e.key === 'Enter' && attrName === 'data-poac') {
+          const row = acEl.querySelector(`tr.sel[${attrName}]`) || acEl.querySelector(`[${attrName}]`);
+          if (row) { e.preventDefault(); row.click(); }
+        }
+      });
+      inputEl.oninput = () => {
+        clearTimeout(timer);
+        const q = inputEl.value.trim();
+        if (!q) { acEl.classList.add('hidden'); curList = []; return; }
+        timer = setTimeout(async () => {
+          const list = await api('/api/items?limit=20&q=' + encodeURIComponent(q));
+          if (!list.length) { acEl.classList.add('hidden'); curList = []; return; }
+          curList = list;
+          selIdx = 0;
+          const rowsHtml = list.map((it, idx) => `<tr class="${idx === 0 ? 'sel' : ''}" ${attrName}="${idx}" style="cursor:pointer;">
+            <td><b>${esc(it.name)}</b></td>
+            <td><small>${esc(it.composition || '-')}</small></td>
+            <td><small>${esc(it.company || '-')}</small></td>
+            <td>${esc(it.pack || '-')}</td>
+            <td><b>₹${Number(rateFn(it) || 0).toFixed(2)}</b></td>
+            <td>₹${Number(it.mrp || 0).toFixed(2)}</td>
+          </tr>`).join('');
+          acEl.innerHTML = `<table>
+            <thead><tr><th>Medicine</th><th>Salt / Composition</th><th>Company</th><th>Pack</th><th>${esc(rateLabel)}</th><th>MRP</th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>`;
+          acEl.classList.remove('hidden');
+          acEl.querySelectorAll(`tr[${attrName}]`).forEach(el => {
+            el.onmouseenter = () => { selIdx = +el.getAttribute(attrName); highlight(); };
+            el.onclick = () => {
+              onPick(list[+el.getAttribute(attrName)]);
+              inputEl.value = '';
+              acEl.classList.add('hidden');
+              curList = [];
+            };
+          });
+        }, 140);
+      };
+    }
+
+    bindMedAcTable($('#po-item-search'), $('#po-ac'), 'data-poac', 'Pur.Rate', it => it.purchase_rate, it => {
+      poLines.push({ item_id: it.id, name: it.name, pack: it.pack, qty: 1, est_rate: Number(it.purchase_rate || 0) });
+      renderPoLines();
+    });
     function renderPoLines() {
       $('#po-tbody').innerHTML = poLines.length ? poLines.map((l, i) => `<tr>
         <td><b>${esc(l.name)}</b></td><td>${esc(l.pack)}</td>
@@ -4492,6 +4568,8 @@
         const amtCell = $(`#sale-tbody td[data-amt="${i}"] strong`);
         if (amtCell) amtCell.textContent = '₹' + c.total.toFixed(2);
       });
+      const otherAmt = Number(($('#sale-other') && $('#sale-other').value) || 0);
+      exactNet += otherAmt;
       const net = Math.round(exactNet);
       $('#sale-sub').textContent = money(sub);
       $('#sale-disc').textContent = money(disc);
@@ -4555,6 +4633,7 @@
       if ($('#sale-pay-mode').value === 'credit') $('#sale-paid').value = 0;
       else renderSaleLines();
     };
+    if ($('#sale-other')) $('#sale-other').oninput = updateSaleTotals;
 
     $('#btn-hold-bill').onclick = () => {
       if (!saleLines.length) return;
@@ -4573,7 +4652,7 @@
       $('#held-indicator').textContent = '';
       renderSaleLines();
     };
-    $('#btn-clear-sale').onclick = () => { saleLines = []; $('#sale-msg').innerHTML = ''; renderSaleLines(); };
+    $('#btn-clear-sale').onclick = () => { saleLines = []; if ($('#sale-other')) $('#sale-other').value = 0; $('#sale-msg').innerHTML = ''; renderSaleLines(); };
 
     async function saveSaleBill(andPrint) {
       $('#sale-msg').innerHTML = '';
@@ -4591,10 +4670,12 @@
             tax_mode: $('#sale-tax-mode').value,
             payment_mode: $('#sale-pay-mode').value,
             paid_amount: Number($('#sale-paid').value || 0),
+            other_amount: Number(($('#sale-other') && $('#sale-other').value) || 0),
             items: saleLines,
           }),
         });
         saleLines = []; $('#sale-cust-name').value = ''; $('#sale-cust-phone').value = ''; $('#sale-doc').value = '';
+        if ($('#sale-other')) $('#sale-other').value = 0;
         renderSaleLines();
         $('#sale-msg').innerHTML = `<div class="msg">Saved Sale Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}).</div>`;
         if (andPrint) printSaleBill(res.id);
@@ -4888,6 +4969,7 @@
               <div>IGST <b>${Number(bill.igst).toFixed(2)}</b></div>
               <div>Rnd Off <b>${Number(bill.round_off || 0).toFixed(2)}</b></div>
             </div>
+            ${Number(bill.other_amount || 0) !== 0 ? `<div style="display:flex;justify-content:space-between;font-size:10px;margin-top:2px;color:#334155;"><span>Other Charges</span><b>₹${Number(bill.other_amount).toFixed(2)}</b></div>` : ''}
             <div class="net-bar">
               <span>Net. Amt.</span>
               <span>₹${Number(bill.net_amount).toFixed(2)}</span>
@@ -4913,32 +4995,15 @@
       renderPurchaseLines();
     }
 
-    let purAcTimer;
-    $('#pur-item-search').oninput = () => {
-      clearTimeout(purAcTimer);
-      const q = $('#pur-item-search').value.trim();
-      if (!q) { $('#pur-ac').classList.add('hidden'); return; }
-      purAcTimer = setTimeout(async () => {
-        const list = await api('/api/items?limit=15&q=' + encodeURIComponent(q));
-        if (!list.length) { $('#pur-ac').classList.add('hidden'); return; }
-        $('#pur-ac').innerHTML = list.map((it, idx) => `<div class="sc-item" data-ac="${idx}"><span><b>${esc(it.name)}</b> <small style="color:var(--muted)">${esc(it.pack)} · ${esc(it.company)}</small></span><span class="pill">MRP ₹${Number(it.mrp || 0).toFixed(2)}</span></div>`).join('');
-        $('#pur-ac').classList.remove('hidden');
-        $('#pur-ac').querySelectorAll('[data-ac]').forEach(el => {
-          el.onclick = () => {
-            const it = list[+el.dataset.ac];
-            purLines.push({
-              item_id: it.id, name: it.name, pack: it.pack,
-              batch_no: '', expiry: '', qty: 1, free_qty: 0,
-              mrp: Number(it.mrp || 0), purchase_rate: Number(it.purchase_rate || 0),
-              discount_percent: 0, gst_percent: Number(it.gst_percent ?? 12),
-            });
-            $('#pur-item-search').value = '';
-            $('#pur-ac').classList.add('hidden');
-            renderPurchaseLines();
-          };
-        });
-      }, 140);
-    };
+    bindMedAcTable($('#pur-item-search'), $('#pur-ac'), 'data-ac', 'Pur.Rate', it => it.purchase_rate, it => {
+      purLines.push({
+        item_id: it.id, name: it.name, pack: it.pack,
+        batch_no: '', expiry: '', qty: 1, free_qty: 0,
+        mrp: Number(it.mrp || 0), purchase_rate: Number(it.purchase_rate || 0),
+        discount_percent: 0, gst_percent: Number(it.gst_percent ?? 12),
+      });
+      renderPurchaseLines();
+    });
 
     $('#pur-supplier').onchange = renderPurchaseLines;
     $('#pur-type').onchange = renderPurchaseLines;
