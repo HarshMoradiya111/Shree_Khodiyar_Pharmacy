@@ -793,6 +793,21 @@ app.get('/api/sales/:id', (req, res) => {
   res.json({ ...bill, items });
 });
 
+app.delete('/api/sales/:id', (req, res) => {
+  const bill = db.prepare('SELECT id, bill_no FROM sales WHERE id=?').get(req.params.id);
+  if (!bill) return res.status(404).json({ error: 'Sale bill not found' });
+  const retCount = db.prepare('SELECT COUNT(*) AS c FROM sale_returns WHERE sale_id=?').get(bill.id).c;
+  if (retCount > 0) {
+    return res.status(400).json({ error: 'Cannot delete sale bill with linked credit notes / returns' });
+  }
+  db.transaction(() => {
+    db.prepare("DELETE FROM stock_movements WHERE ref_type='sale' AND ref_id=?").run(bill.id);
+    db.prepare('DELETE FROM sale_items WHERE sale_id=?').run(bill.id);
+    db.prepare('DELETE FROM sales WHERE id=?').run(bill.id);
+  })();
+  res.json({ ok: true, id: bill.id, bill_no: bill.bill_no });
+});
+
 app.post('/api/sales', (req, res) => {
   const b = req.body;
   if (!b.bill_date) return res.status(400).json({ error: 'Bill date is required' });
@@ -1542,14 +1557,18 @@ app.get('/api/dashboard/sales-summary', (req, res) => {
     const d = new Date(Date.now() + offset * 86400000);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
-  let from = localDt(0), to = from, label = `Today (${from})`;
+  let from = localDt(0), to = from, label = `Today (${from})`, days = 1;
   if (mode === 'yesterday') {
-    from = localDt(-1); to = from; label = `Yesterday (${from})`;
+    from = localDt(-1); to = from; label = `Yesterday (${from})`; days = 1;
+  } else if (mode === 'week') {
+    from = localDt(-6); to = localDt(0); label = `This Week (${from} to ${to})`; days = 7;
   } else if (mode === 'date' && req.query.date) {
-    from = req.query.date; to = req.query.date; label = `Date (${from})`;
+    from = req.query.date; to = req.query.date; label = `Date (${from})`; days = 1;
   } else if (mode === 'month') {
     const ym = (req.query.month || localDt(0).slice(0, 7));
     from = `${ym}-01`; to = `${ym}-31`; label = `Month (${ym})`;
+    const todayYm = localDt(0).slice(0, 7);
+    days = ym === todayYm ? Math.max(1, new Date().getDate()) : 30;
   }
 
   const summary = db.prepare(`
@@ -1561,25 +1580,40 @@ app.get('/api/dashboard/sales-summary', (req, res) => {
     FROM sales WHERE bill_date BETWEEN ? AND ?
   `).get(from, to);
 
+  const nowYm = localDt(0).slice(0, 7);
   const items = db.prepare(`
     SELECT i.id, i.name AS item_name, i.company, i.pack,
       CASE WHEN i.units_per_pack > 1 THEN i.units_per_pack ELSE 1 END AS units_per_pack,
       COUNT(DISTINCT s.id) AS bills,
       COALESCE(SUM(si.units_sold), 0) AS units_sold,
       COALESCE(SUM(si.units_sold * 1.0 / CASE WHEN i.units_per_pack > 1 THEN i.units_per_pack ELSE 1 END), 0) AS strips_sold,
-      COALESCE(SUM(si.total_amount), 0) AS revenue
+      COALESCE(SUM(si.total_amount), 0) AS revenue,
+      COALESCE((SELECT SUM(m.qty) FROM stock_movements m JOIN batches b ON b.id=m.batch_id WHERE b.item_id=i.id AND b.expiry >= ?), 0) AS cur_stock_units
     FROM sale_items si
     JOIN sales s ON s.id = si.sale_id
     JOIN items i ON i.id = si.item_id
     WHERE s.bill_date BETWEEN ? AND ?
     GROUP BY i.id
-    ORDER BY revenue DESC, units_sold DESC
-    LIMIT 200
-  `).all(from, to);
+    ORDER BY strips_sold DESC, revenue DESC
+    LIMIT 250
+  `).all(nowYm, from, to).map(r => {
+    const upp = r.units_per_pack || 1;
+    const avgStripsDay = r.strips_sold / days;
+    const curStrips = Math.max(0, r.cur_stock_units / upp);
+    const daysLeft = avgStripsDay > 0 ? (curStrips / avgStripsDay) : 999;
+    const req15d = Math.max(0, Math.ceil((avgStripsDay * 15) - curStrips));
+    return {
+      ...r,
+      avg_strips_day: +avgStripsDay.toFixed(2),
+      cur_stock_strips: +curStrips.toFixed(2),
+      days_left: daysLeft > 999 ? 999 : +daysLeft.toFixed(1),
+      req_strips_15d: req15d,
+    };
+  });
 
   const totalUnits = items.reduce((s, r) => s + Number(r.units_sold || 0), 0);
   const totalStrips = items.reduce((s, r) => s + Number(r.strips_sold || 0), 0);
-  res.json({ label, summary: { ...summary, total_units: +totalUnits.toFixed(2), total_strips: +totalStrips.toFixed(2) }, items });
+  res.json({ label, days, summary: { ...summary, total_units: +totalUnits.toFixed(2), total_strips: +totalStrips.toFixed(2) }, items });
 });
 
 const PORT = process.env.PORT || 3000;

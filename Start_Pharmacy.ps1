@@ -62,6 +62,7 @@ $serverScript = Join-Path $root 'src\server.js'
 New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
 $stdoutLog = Join-Path $runtimeDir 'server.log'
 $stderrLog = Join-Path $runtimeDir 'server.err.log'
+$pidFile = Join-Path $runtimeDir 'server.pid'
 $serverProcess = $null
 
 function Test-PharmacyServer {
@@ -76,12 +77,42 @@ function Test-PharmacyServer {
     }
 }
 
+if (Test-PharmacyServer) {
+    $logTime = if (Test-Path -LiteralPath $stdoutLog) { (Get-Item -LiteralPath $stdoutLog).LastWriteTime } else { [datetime]::MinValue }
+    $dbScript = Join-Path $root 'src\db.js'
+    $needsRestart = ((Get-Item -LiteralPath $serverScript).LastWriteTime -gt $logTime) -or ((Get-Item -LiteralPath $dbScript).LastWriteTime -gt $logTime)
+    if ($needsRestart) {
+        Write-Host 'Code updated - restarting Shree Khodiyar Pharmacy server...'
+        $pids = @()
+        if (Test-Path -LiteralPath $pidFile) {
+            $savedPid = (Get-Content -LiteralPath $pidFile -ErrorAction SilentlyContinue | Select-Object -First 1) -as [int]
+            if ($savedPid -gt 0) { $pids += $savedPid }
+        }
+        $tcpPids = @(Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess)
+        if ($tcpPids.Count -gt 0) { $pids += $tcpPids }
+        $netstatPids = @(netstat -ano 2>$null | ForEach-Object {
+            if ($_ -match ':3000\s+.*LISTENING\s+(\d+)') { [int]$matches[1] }
+        })
+        if ($netstatPids.Count -gt 0) { $pids += $netstatPids }
+        foreach ($oldPid in ($pids | Where-Object { $_ -gt 0 } | Select-Object -Unique)) {
+            Stop-Process -Id $oldPid -Force -ErrorAction SilentlyContinue
+        }
+        for ($w = 0; $w -lt 10; $w++) {
+            if (-not (Test-PharmacyServer)) { break }
+            Start-Sleep -Milliseconds 300
+        }
+    }
+}
+
 if (-not (Test-PharmacyServer)) {
     Write-Host 'Starting Shree Khodiyar Pharmacy...'
     $previousPort = $env:PORT
     try {
         $env:PORT = '3000'
         $serverProcess = Start-Process -FilePath $node -ArgumentList ('"' + $serverScript + '"') -WorkingDirectory $root -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog -WindowStyle Hidden -PassThru
+        if ($serverProcess -and $serverProcess.Id) {
+            Set-Content -LiteralPath $pidFile -Value $serverProcess.Id -ErrorAction SilentlyContinue
+        }
     } finally {
         $env:PORT = $previousPort
     }
@@ -112,6 +143,21 @@ if (-not (Test-PharmacyServer)) {
 
 $chrome = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
 $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
+
+$icoPath = Join-Path $root 'public\favicon.ico'
+$shortcutPath = Join-Path $root 'Shree Khodiyar Pharmacy.lnk'
+if ((Test-Path -LiteralPath $icoPath) -and -not (Test-Path -LiteralPath $shortcutPath)) {
+    try {
+        $ws = New-Object -ComObject WScript.Shell
+        $sc = $ws.CreateShortcut($shortcutPath)
+        $sc.TargetPath = Join-Path $root 'Start_Pharmacy.bat'
+        $sc.WorkingDirectory = $root
+        $sc.IconLocation = "$icoPath,0"
+        $sc.WindowStyle = 7
+        $sc.Description = 'Launch Shree Khodiyar Medical Pharma'
+        $sc.Save()
+    } catch {}
+}
 if (Test-Path -LiteralPath $chrome) {
     Start-Process -FilePath $chrome -ArgumentList "--app=$url"
 } elseif (Test-Path -LiteralPath $edge) {

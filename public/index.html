@@ -5,6 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shree Khodiyar — Personal Edition</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2">
+  <link rel="manifest" href="/manifest.json">
   <style>
     :root {
       --bg: #f0f2f5;
@@ -2330,6 +2333,12 @@
               <tbody id="sale-list-tbody"></tbody>
             </table>
           </div>
+          <div id="sale-ctx-menu" style="display:none;position:fixed;z-index:250;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 28px rgba(15,23,42,.22);padding:4px;min-width:195px;">
+            <button type="button" id="ctx-sale-print" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;">🖨 Print Bill</button>
+            <button type="button" id="ctx-sale-pay" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;">✏ Pay / Edit</button>
+            <div style="height:1px;background:var(--border);margin:4px 0;"></div>
+            <button type="button" id="ctx-sale-del" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;color:var(--err);font-weight:600;">🗑 Delete Customer Bill</button>
+          </div>
         </section>
 
         <!-- REPORTS: MIS REPORTS -->
@@ -2691,17 +2700,19 @@
             <div class="row" style="align-items:center;">
               <button type="button" class="tab-btn on" id="ds-btn-today" onclick="loadDashSalesSummary('today')">Today</button>
               <button type="button" class="tab-btn" id="ds-btn-yesterday" onclick="loadDashSalesSummary('yesterday')">Yesterday</button>
+              <button type="button" class="tab-btn" id="ds-btn-week" onclick="loadDashSalesSummary('week')">This Week (7d)</button>
               <button type="button" class="tab-btn" id="ds-btn-month" onclick="loadDashSalesSummary('month')">This Month</button>
               <label style="flex-direction:row;align-items:center;gap:6px;">Any Date <input id="ds-date" type="date" style="min-width:130px;padding:4px 6px;"></label>
               <label style="flex-direction:row;align-items:center;gap:6px;">Any Month <input id="ds-month" type="month" style="min-width:135px;padding:4px 6px;"></label>
               <input id="ds-q" placeholder="Filter medicine..." style="min-width:170px;padding:4px 8px;">
+              <label style="flex-direction:row;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;"><input type="checkbox" id="ds-reorder-only" onchange="renderDashSalesItems()"> Needs Reorder Only</label>
               <button type="button" class="small" onclick="exportTableCsv('ds-table','medicine_sales_breakdown.csv')">Export CSV</button>
             </div>
             <div id="ds-summary" style="font-size:13px;margin-top:10px;color:var(--muted);"></div>
           </div>
           <div class="panel" style="padding:0;max-height:500px;overflow:auto;">
             <table id="ds-table">
-              <thead><tr><th>Medicine</th><th>Company</th><th>Pack</th><th>Bills</th><th>Strips / Packs</th><th>Units (Tabs)</th><th>Revenue</th></tr></thead>
+              <thead><tr><th>Medicine</th><th>Company</th><th>Pack</th><th>Bills</th><th>Strips Sold</th><th>Avg / Day</th><th>Cur Stock</th><th>Days Left</th><th>Order Req (15d)</th><th>Revenue</th></tr></thead>
               <tbody id="ds-tbody"></tbody>
             </table>
           </div>
@@ -3393,7 +3404,7 @@
     let dsMode = 'today', dsItems = [];
     async function loadDashSalesSummary(mode) {
       dsMode = mode || dsMode;
-      ['today', 'yesterday', 'month'].forEach(m => {
+      ['today', 'yesterday', 'week', 'month'].forEach(m => {
         const btn = $('#ds-btn-' + m);
         if (btn) btn.classList.toggle('on', dsMode === m);
       });
@@ -3404,16 +3415,33 @@
       dsItems = r.items || [];
       $('#ds-label').textContent = '· ' + r.label;
       $('#ds-total-pill').textContent = money(r.summary.total_sales);
-      $('#ds-summary').innerHTML = `Bills: <b>${r.summary.bills}</b> &nbsp;|&nbsp; Total Sale: <b>${money(r.summary.total_sales)}</b> &nbsp;|&nbsp; Cash: <b>${money(r.summary.cash_sales)}</b> &nbsp;|&nbsp; Digital: <b>${money(r.summary.digital_sales)}</b> &nbsp;|&nbsp; Strips/Packs Sold: <b style="color:var(--accent)">${r.summary.total_strips}</b> &nbsp;|&nbsp; Units/Tabs Sold: <b>${r.summary.total_units}</b>`;
+      $('#ds-summary').innerHTML = `Period: <b>${r.days || 1}d</b> &nbsp;|&nbsp; Bills: <b>${r.summary.bills}</b> &nbsp;|&nbsp; Total Sale: <b>${money(r.summary.total_sales)}</b> &nbsp;|&nbsp; Cash: <b>${money(r.summary.cash_sales)}</b> &nbsp;|&nbsp; Digital: <b>${money(r.summary.digital_sales)}</b> &nbsp;|&nbsp; Strips/Packs Sold: <b style="color:var(--accent)">${r.summary.total_strips}</b> &nbsp;|&nbsp; Units/Tabs Sold: <b>${r.summary.total_units}</b>`;
       renderDashSalesItems();
     }
     function renderDashSalesItems() {
       const q = ($('#ds-q') ? $('#ds-q').value : '').trim().toLowerCase();
-      const rows = q ? dsItems.filter(it => (it.item_name || '').toLowerCase().includes(q) || (it.company || '').toLowerCase().includes(q)) : dsItems;
-      $('#ds-tbody').innerHTML = rows.length ? rows.map(it => `<tr>
-        <td><b>${esc(it.item_name)}</b></td><td>${esc(it.company)}</td><td>${esc(it.pack)}</td><td>${it.bills}</td>
-        <td><b>${Number(it.strips_sold).toFixed(2).replace(/\.00$/, '')}</b></td><td>${it.units_sold}</td><td><b>${money(it.revenue)}</b></td>
-      </tr>`).join('') : '<tr><td colspan="7" style="color:var(--muted)">No medicine sales recorded for this date/month.</td></tr>';
+      const reorderOnly = $('#ds-reorder-only') && $('#ds-reorder-only').checked;
+      const rows = dsItems.filter(it => {
+        if (reorderOnly && !(Number(it.req_strips_15d) > 0)) return false;
+        if (!q) return true;
+        return (it.item_name || '').toLowerCase().includes(q) || (it.company || '').toLowerCase().includes(q);
+      });
+      $('#ds-tbody').innerHTML = rows.length ? rows.map(it => {
+        const dl = it.days_left;
+        const dlBadge = dl == null ? '<span style="color:var(--muted)">—</span>'
+          : `<span class="pill ${dl < 3 ? 'err' : (dl < 7 ? 'warn' : 'ok')}">${dl}d</span>`;
+        const req = Number(it.req_strips_15d) || 0;
+        const reqHtml = req > 0 ? `<b style="color:var(--err)">${req}</b>` : '<span style="color:var(--muted)">0</span>';
+        return `<tr>
+          <td><b>${esc(it.item_name)}</b></td><td>${esc(it.company)}</td><td>${esc(it.pack)}</td><td>${it.bills}</td>
+          <td><b>${Number(it.strips_sold).toFixed(2).replace(/\.00$/, '')}</b></td>
+          <td>${Number(it.avg_strips_day || 0).toFixed(2).replace(/\.00$/, '')}</td>
+          <td>${Number(it.cur_stock_strips || 0).toFixed(2).replace(/\.00$/, '')}</td>
+          <td>${dlBadge}</td>
+          <td>${reqHtml}</td>
+          <td><b>${money(it.revenue)}</b></td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="10" style="color:var(--muted)">No medicine sales recorded for this filter.</td></tr>';
     }
     if ($('#ds-date')) $('#ds-date').onchange = () => { if ($('#ds-date').value) loadDashSalesSummary('date'); };
     if ($('#ds-month')) $('#ds-month').onchange = () => { if ($('#ds-month').value) loadDashSalesSummary('month'); };
@@ -3793,8 +3821,9 @@
       const si = e.target.dataset.si;
       if (f === undefined || si === undefined) return;
       e.preventDefault();
+      e.stopPropagation();
       saleLines[+si][f] = Number(e.target.value || 0);
-      renderSaleLines();
+      updateSaleTotals();
       if (f === 'qty_packs' || f === 'qty_loose') {
         const discEl = $(`#sale-tbody input[data-si="${si}"][data-f="discount_percent"]`);
         if (discEl) { discEl.focus(); discEl.select(); }
@@ -3871,6 +3900,7 @@
       else if (e.key === 'F4') { e.preventDefault(); show('import'); }
       else if (e.ctrlKey && e.key.toLowerCase() === 'n' && view === 'items') { e.preventDefault(); openForm(null); }
       else if (e.ctrlKey && e.key.toLowerCase() === 's' && !$('#item-form').classList.contains('hidden')) { e.preventDefault(); $('#f').requestSubmit(); }
+      else if (e.ctrlKey && e.key.toLowerCase() === 's' && view === 'sale-new') { e.preventDefault(); saveSaleBill(false); }
       else if (e.key === 'Escape') {
         if (!$('#sub-modal').classList.contains('hidden')) $('#sub-modal').classList.add('hidden');
         else if (!$('#calc-modal').classList.contains('hidden')) toggleCalc();
@@ -4430,62 +4460,38 @@
       $('#sub-modal').classList.remove('hidden');
     }
 
-    function renderSaleLines() {
+    function calcSaleLine(l, billType, taxMode) {
+      const units = Number(l.qty_packs || 0) * l.units_per_pack + Number(l.qty_loose || 0);
+      const packEq = units / l.units_per_pack;
+      const gross = packEq * Number(l.rate || 0);
+      const dAmt = gross * (Number(l.discount_percent || 0) / 100);
+      const afterDisc = gross - dAmt;
+      const gstPct = billType === 'non_gst' ? 0 : Number(l.gst_percent || 0);
+      let taxAmt = 0, total = afterDisc;
+      if (taxMode === 'inclusive') {
+        const taxable = gstPct > 0 ? afterDisc / (1 + gstPct / 100) : afterDisc;
+        taxAmt = afterDisc - taxable;
+        total = afterDisc;
+      } else {
+        taxAmt = afterDisc * (gstPct / 100);
+        total = afterDisc + taxAmt;
+      }
+      return { gross, dAmt, taxAmt, total, gstPct };
+    }
+
+    function updateSaleTotals() {
       const cust = saleCustomers.find(x => x.id === Number($('#sale-cust').value));
       const billType = $('#sale-type').value;
       const taxMode = $('#sale-tax-mode').value;
       const isInter = Boolean(billType === 'gst' && storeSettings.state_code && cust && cust.state_code && storeSettings.state_code !== cust.state_code);
-
       let sub = 0, disc = 0, cgst = 0, sgst = 0, igst = 0, exactNet = 0;
-      $('#sale-tbody').innerHTML = saleLines.map((l, i) => {
-        const b = l.batches.find(x => x.batch_id === Number(l.batch_id)) || l.batches[0];
-        l.batch_id = b.batch_id;
-        const units = Number(l.qty_packs || 0) * l.units_per_pack + Number(l.qty_loose || 0);
-        const packEq = units / l.units_per_pack;
-        const gross = packEq * Number(l.rate || 0);
-        const dAmt = gross * (Number(l.discount_percent || 0) / 100);
-        const afterDisc = gross - dAmt;
-        const gstPct = billType === 'non_gst' ? 0 : Number(l.gst_percent || 0);
-        let taxAmt = 0, total = afterDisc;
-        if (taxMode === 'inclusive') {
-          const taxable = gstPct > 0 ? afterDisc / (1 + gstPct / 100) : afterDisc;
-          taxAmt = afterDisc - taxable;
-          total = afterDisc;
-        } else {
-          taxAmt = afterDisc * (gstPct / 100);
-          total = afterDisc + taxAmt;
-        }
-        sub += gross; disc += dAmt; exactNet += total;
-        if (isInter) igst += taxAmt; else { cgst += taxAmt / 2; sgst += taxAmt / 2; }
-        const batchOpts = l.batches.map(bx => `<option value="${bx.batch_id}" ${bx.batch_id === b.batch_id ? 'selected' : ''}>${esc(bx.batch_no)} (${bx.stock_units}u)</option>`).join('');
-        return `<tr>
-      <td><b>${esc(l.name)}</b> ${l.schedule ? `<span class="pill err">${esc(l.schedule)}</span>` : ''}<br>
-        <small style="color:var(--muted)">${esc(l.pack)} · <a href="#" onclick="openSubstitutes(${l.item_id},'${esc(l.name)}');return false">Salt Sub</a></small></td>
-      <td><select data-si="${i}" data-f="batch_id">${batchOpts}</select></td>
-      <td><span class="pill ok">${esc(b.expiry)}</span></td>
-      <td><input data-si="${i}" data-f="qty_packs" type="number" min="0" value="${l.qty_packs}"></td>
-      <td><input data-si="${i}" data-f="qty_loose" type="number" min="0" value="${l.qty_loose}"></td>
-      <td>₹${Number(b.mrp || 0).toFixed(2)}</td>
-      <td><input data-si="${i}" data-f="rate" type="number" step="0.01" value="${l.rate}"></td>
-      <td><input data-si="${i}" data-f="discount_percent" type="number" step="0.01" value="${l.discount_percent}"></td>
-      <td>${gstPct}%</td>
-      <td><strong>₹${total.toFixed(2)}</strong></td>
-      <td><button class="small" onclick="saleLines.splice(${i},1);renderSaleLines()">✕</button></td>
-    </tr>`;
-      }).join('');
-
-      $('#sale-tbody').querySelectorAll('input, select').forEach(el => {
-        el.onchange = () => {
-          const idx = +el.dataset.si, f = el.dataset.f;
-          saleLines[idx][f] = Number(el.value || 0);
-          if (f === 'batch_id') {
-            const nb = saleLines[idx].batches.find(x => x.batch_id === saleLines[idx].batch_id);
-            if (nb && Number(nb.mrp) > 0) saleLines[idx].rate = Number(nb.mrp);
-          }
-          renderSaleLines();
-        };
+      saleLines.forEach((l, i) => {
+        const c = calcSaleLine(l, billType, taxMode);
+        sub += c.gross; disc += c.dAmt; exactNet += c.total;
+        if (isInter) igst += c.taxAmt; else { cgst += c.taxAmt / 2; sgst += c.taxAmt / 2; }
+        const amtCell = $(`#sale-tbody td[data-amt="${i}"] strong`);
+        if (amtCell) amtCell.textContent = '₹' + c.total.toFixed(2);
       });
-
       const net = Math.round(exactNet);
       $('#sale-sub').textContent = money(sub);
       $('#sale-disc').textContent = money(disc);
@@ -4497,6 +4503,52 @@
       if ($('#sale-pay-mode').value !== 'credit') $('#sale-paid').value = net;
       const due = Math.max(0, net - Number($('#sale-paid').value || 0));
       $('#sale-due').textContent = money(due);
+    }
+
+    function renderSaleLines() {
+      const billType = $('#sale-type').value;
+      const taxMode = $('#sale-tax-mode').value;
+      $('#sale-tbody').innerHTML = saleLines.map((l, i) => {
+        const b = l.batches.find(x => x.batch_id === Number(l.batch_id)) || l.batches[0];
+        l.batch_id = b.batch_id;
+        const c = calcSaleLine(l, billType, taxMode);
+        const batchOpts = l.batches.map(bx => `<option value="${bx.batch_id}" ${bx.batch_id === b.batch_id ? 'selected' : ''}>${esc(bx.batch_no)} (${bx.stock_units}u)</option>`).join('');
+        return `<tr>
+      <td><b>${esc(l.name)}</b> ${l.schedule ? `<span class="pill err">${esc(l.schedule)}</span>` : ''}<br>
+        <small style="color:var(--muted)">${esc(l.pack)} · <a href="#" onclick="openSubstitutes(${l.item_id},'${esc(l.name)}');return false">Salt Sub</a></small></td>
+      <td><select data-si="${i}" data-f="batch_id">${batchOpts}</select></td>
+      <td><span class="pill ok">${esc(b.expiry)}</span></td>
+      <td><input data-si="${i}" data-f="qty_packs" type="number" min="0" value="${l.qty_packs}"></td>
+      <td><input data-si="${i}" data-f="qty_loose" type="number" min="0" value="${l.qty_loose}"></td>
+      <td>₹${Number(b.mrp || 0).toFixed(2)}</td>
+      <td><input data-si="${i}" data-f="rate" type="number" step="0.01" value="${l.rate}"></td>
+      <td><input data-si="${i}" data-f="discount_percent" type="number" step="0.01" value="${l.discount_percent}"></td>
+      <td>${c.gstPct}%</td>
+      <td data-amt="${i}"><strong>₹${c.total.toFixed(2)}</strong></td>
+      <td><button class="small" onclick="saleLines.splice(${i},1);renderSaleLines()">✕</button></td>
+    </tr>`;
+      }).join('');
+
+      $('#sale-tbody').querySelectorAll('input').forEach(el => {
+        el.oninput = () => {
+          const idx = +el.dataset.si, f = el.dataset.f;
+          saleLines[idx][f] = Number(el.value || 0);
+          updateSaleTotals();
+        };
+      });
+      $('#sale-tbody').querySelectorAll('select').forEach(el => {
+        el.onchange = () => {
+          const idx = +el.dataset.si, f = el.dataset.f;
+          saleLines[idx][f] = Number(el.value || 0);
+          if (f === 'batch_id') {
+            const nb = saleLines[idx].batches.find(x => x.batch_id === saleLines[idx].batch_id);
+            if (nb && Number(nb.mrp) > 0) saleLines[idx].rate = Number(nb.mrp);
+          }
+          renderSaleLines();
+        };
+      });
+
+      updateSaleTotals();
     }
 
     $('#sale-pay-mode').onchange = () => {
@@ -4567,7 +4619,7 @@
         tot += net; paid += Math.min(net, p);
         const stPill = due > 0.01 ? `<span class="pill err">Due ${money(due)}</span>` : `<span class="pill ok">Paid</span>`;
         const wa = s.customer_phone ? `<a class="small" target="_blank" href="https://wa.me/91${esc(s.customer_phone.replace(/\D/g, ''))}?text=${encodeURIComponent(`Invoice ${s.bill_no} Date ${s.bill_date} Amount Rs.${s.net_amount}`)}">WhatsApp</a>` : '';
-        return `<tr>
+        return `<tr data-sale-id="${s.id}" data-bill-no="${esc(s.bill_no)}" data-cust-name="${esc(s.customer_name)}" data-net="${net}" data-paid="${p}" data-mode="${esc(s.payment_mode)}">
       <td><b>${esc(s.bill_no)}</b></td><td>${esc(s.bill_date)}</td><td>${esc(s.customer_name)}</td><td>${esc(s.doctor_name)}</td>
       <td>${s.item_count}</td><td><span class="pill">${s.payment_mode}</span></td><td><strong>${money(net)}</strong></td><td>${stPill}</td>
       <td><button class="small" onclick="printSaleBill(${s.id})">Print</button> <button class="small" onclick="openPayModal('sales',${s.id},'${esc(s.bill_no)}',${net},${p},'${s.payment_mode}')">Pay/Edit</button> ${wa}</td>
@@ -4580,6 +4632,47 @@
     if ($('#sale-list-period')) $('#sale-list-period').onchange = loadSaleList;
     if ($('#sale-list-status')) $('#sale-list-status').onchange = loadSaleList;
     if ($('#dash-period')) $('#dash-period').onchange = loadDashboard;
+
+    let ctxSaleData = null;
+    const hideSaleCtx = () => { if ($('#sale-ctx-menu')) $('#sale-ctx-menu').style.display = 'none'; };
+    if ($('#sale-list-tbody')) {
+      $('#sale-list-tbody').addEventListener('contextmenu', e => {
+        const tr = e.target.closest('tr[data-sale-id]');
+        if (!tr) return;
+        e.preventDefault();
+        ctxSaleData = {
+          id: +tr.dataset.saleId,
+          billNo: tr.dataset.billNo,
+          custName: tr.dataset.custName,
+          net: +tr.dataset.net,
+          paid: +tr.dataset.paid,
+          mode: tr.dataset.mode,
+        };
+        const menu = $('#sale-ctx-menu');
+        menu.style.display = 'block';
+        const x = Math.min(e.clientX, window.innerWidth - 210);
+        const y = Math.min(e.clientY, window.innerHeight - 130);
+        menu.style.left = x + 'px';
+        menu.style.top = y + 'px';
+      });
+    }
+    document.addEventListener('click', e => {
+      if (!e.target.closest || !e.target.closest('#sale-ctx-menu')) hideSaleCtx();
+    });
+    if ($('#ctx-sale-print')) $('#ctx-sale-print').onclick = () => { if (ctxSaleData) printSaleBill(ctxSaleData.id); hideSaleCtx(); };
+    if ($('#ctx-sale-pay')) $('#ctx-sale-pay').onclick = () => { if (ctxSaleData) openPayModal('sales', ctxSaleData.id, ctxSaleData.billNo, ctxSaleData.net, ctxSaleData.paid, ctxSaleData.mode); hideSaleCtx(); };
+    if ($('#ctx-sale-del')) $('#ctx-sale-del').onclick = async () => {
+      if (!ctxSaleData) return;
+      const target = ctxSaleData;
+      hideSaleCtx();
+      if (!confirm(`Delete customer bill ${target.billNo} (${target.custName})?\nStock deducted by this bill will be restored.`)) return;
+      try {
+        await api('/api/sales/' + target.id, { method: 'DELETE' });
+        await loadSaleList();
+      } catch (err) {
+        alert(err.message);
+      }
+    };
 
     // Global Click-to-Sort for all non-POS tables
     function parseCellVal(text) {
