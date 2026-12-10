@@ -2732,8 +2732,15 @@
               <button type="button" class="tab-btn" id="ds-btn-yesterday" onclick="loadDashSalesSummary('yesterday')">Yesterday</button>
               <button type="button" class="tab-btn" id="ds-btn-week" onclick="loadDashSalesSummary('week')">This Week (7d)</button>
               <button type="button" class="tab-btn" id="ds-btn-month" onclick="loadDashSalesSummary('month')">This Month</button>
+              <button type="button" class="tab-btn" id="ds-btn-2m" onclick="loadDashSalesSummary('2m')">2 Months</button>
+              <button type="button" class="tab-btn" id="ds-btn-3m" onclick="loadDashSalesSummary('3m')">3 Months</button>
+              <button type="button" class="tab-btn" id="ds-btn-6m" onclick="loadDashSalesSummary('6m')">6 Months</button>
+              <button type="button" class="tab-btn" id="ds-btn-year" onclick="loadDashSalesSummary('year')">1 Year</button>
               <label style="flex-direction:row;align-items:center;gap:6px;">Any Date <input id="ds-date" type="date" style="min-width:130px;padding:4px 6px;"></label>
               <label style="flex-direction:row;align-items:center;gap:6px;">Any Month <input id="ds-month" type="month" style="min-width:135px;padding:4px 6px;"></label>
+              <label style="flex-direction:row;align-items:center;gap:6px;">From <input id="ds-from" type="date" style="min-width:125px;padding:4px 6px;"></label>
+              <label style="flex-direction:row;align-items:center;gap:6px;">To <input id="ds-to" type="date" style="min-width:125px;padding:4px 6px;"></label>
+              <button type="button" class="small" onclick="if($('#ds-from').value && $('#ds-to').value) loadDashSalesSummary('range')">Apply Range</button>
               <input id="ds-q" placeholder="Filter medicine..." style="min-width:170px;padding:4px 8px;">
               <label style="flex-direction:row;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;"><input type="checkbox" id="ds-reorder-only" onchange="renderDashSalesItems()"> Needs Reorder Only</label>
               <button type="button" class="small" onclick="exportTableCsv('ds-table','medicine_sales_breakdown.csv')">Export CSV</button>
@@ -3490,13 +3497,17 @@
     let dsMode = 'today', dsItems = [];
     async function loadDashSalesSummary(mode) {
       dsMode = mode || dsMode;
-      ['today', 'yesterday', 'week', 'month'].forEach(m => {
+      ['today', 'yesterday', 'week', 'month', '2m', '3m', '6m', 'year'].forEach(m => {
         const btn = $('#ds-btn-' + m);
         if (btn) btn.classList.toggle('on', dsMode === m);
       });
       const qs = new URLSearchParams({ mode: dsMode });
       if (dsMode === 'date' && $('#ds-date').value) qs.set('date', $('#ds-date').value);
       if (dsMode === 'month' && $('#ds-month').value) qs.set('month', $('#ds-month').value);
+      if (dsMode === 'range' && $('#ds-from').value && $('#ds-to').value) {
+        qs.set('from', $('#ds-from').value);
+        qs.set('to', $('#ds-to').value);
+      }
       const r = await api('/api/dashboard/sales-summary?' + qs.toString());
       dsItems = r.items || [];
       $('#ds-label').textContent = '· ' + r.label;
@@ -4562,19 +4573,17 @@
           el.onmouseenter = () => { saleAcSel = +el.dataset.sac; updateSaleAcHighlight(); };
           el.onclick = () => {
             const it = list[+el.dataset.sac];
-            if (!it.batches.length) {
-              openSubstitutes(it.id, it.name);
-              $('#sale-ac').classList.add('hidden');
-              return;
-            }
-            const fefo = it.batches[0];
+            const batches = (it.batches && it.batches.length)
+              ? it.batches
+              : [{ batch_id: 0, batch_no: 'STORE', expiry: '2029-12', mrp: Number(it.mrp || 0), stock_units: 0 }];
+            const fefo = batches[0];
             const batchMrp = Number(fefo.mrp || it.mrp || 0);
             const itemSr = Number(it.sale_rate || 0);
             const defaultRate = batchMrp > 0 ? (itemSr > 0 && itemSr <= batchMrp ? itemSr : batchMrp) : itemSr;
             saleLines.push({
               item_id: it.id, name: it.name, pack: it.pack, schedule: it.schedule,
               composition: it.composition, units_per_pack: Math.max(1, it.units_per_pack || 1),
-              batches: it.batches, batch_id: fefo.batch_id,
+              batches, batch_id: fefo.batch_id,
               qty_packs: 1, qty_loose: 0,
               rate: defaultRate,
               discount_percent: Number(it.discount_percent || 0),

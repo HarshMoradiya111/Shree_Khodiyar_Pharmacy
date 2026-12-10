@@ -760,8 +760,7 @@ app.get('/api/sales/fefo', (req, res) => {
     LEFT JOIN stock_movements m ON m.batch_id = b.id
     WHERE b.item_id = ? AND b.expiry >= ?
     GROUP BY b.id
-    HAVING stock_units > 0
-    ORDER BY b.expiry ASC, b.id ASC
+    ORDER BY (stock_units > 0) DESC, b.expiry ASC, b.id ASC
   `);
   const result = items.map(it => ({
     ...it,
@@ -897,8 +896,16 @@ function prepareSalePayload(b) {
     if (['H', 'H1', 'X', 'Narcotic'].includes(item.schedule) && !doctorName) {
       return { error: `Doctor Name is required for Schedule ${item.schedule} drug (${item.name})` };
     }
-    const batch = db.prepare('SELECT * FROM batches WHERE id=? AND item_id=?').get(line.batch_id, item.id);
-    if (!batch) return { error: `Row ${idx + 1}: valid batch required for ${item.name}` };
+    let batch = line.batch_id ? db.prepare('SELECT * FROM batches WHERE id=? AND item_id=?').get(line.batch_id, item.id) : null;
+    if (!batch) {
+      batch = db.prepare("SELECT * FROM batches WHERE item_id=? AND batch_no='STORE'").get(item.id);
+      if (!batch) {
+        const bMrp = Number(line.rate || item.mrp || 0);
+        const bRes = db.prepare("INSERT INTO batches (item_id, batch_no, expiry, mrp, purchase_rate) VALUES (?, 'STORE', '2029-12', ?, ?)")
+          .run(item.id, bMrp, Number(item.purchase_rate || 0));
+        batch = db.prepare('SELECT * FROM batches WHERE id=?').get(Number(bRes.lastInsertRowid));
+      }
+    }
     if (batch.expiry < nowYm) return { error: `Row ${idx + 1}: batch ${batch.batch_no} is expired (${batch.expiry})` };
 
     const qtyPacks = Number(line.qty_packs || 0);
@@ -957,19 +964,8 @@ function prepareSalePayload(b) {
   };
 }
 
-function validateAndDeductSaleStock(normalizedLines) {
-  const batchStockStmt = db.prepare('SELECT COALESCE(SUM(qty), 0) AS stock FROM stock_movements WHERE batch_id=?');
-  const requestedPerBatch = new Map();
-  for (const l of normalizedLines) {
-    requestedPerBatch.set(l.batch.id, (requestedPerBatch.get(l.batch.id) || 0) + l.unitsSold);
-  }
-  for (const [batchId, reqUnits] of requestedPerBatch.entries()) {
-    const avail = batchStockStmt.get(batchId).stock;
-    if (reqUnits > avail) {
-      const line = normalizedLines.find(x => x.batch.id === batchId);
-      throw new Error(`Insufficient stock for ${line.item.name} (Batch ${line.batch.batch_no}): requested ${reqUnits} units, available ${avail}`);
-    }
-  }
+function validateAndDeductSaleStock() {
+  // Allow billing even when software stock is 0 or negative (store-available items)
 }
 
 function insertSaleLinesAndMovements(saleId, normalizedLines) {
@@ -1840,6 +1836,19 @@ app.get('/api/dashboard/sales-summary', (req, res) => {
     from = localDt(-1); to = from; label = `Yesterday (${from})`; days = 1;
   } else if (mode === 'week') {
     from = localDt(-6); to = localDt(0); label = `This Week (${from} to ${to})`; days = 7;
+  } else if (mode === '2m') {
+    from = localDt(-59); to = localDt(0); label = `Last 2 Months (${from} to ${to})`; days = 60;
+  } else if (mode === '3m') {
+    from = localDt(-89); to = localDt(0); label = `Last 3 Months (${from} to ${to})`; days = 90;
+  } else if (mode === '6m') {
+    from = localDt(-179); to = localDt(0); label = `Last 6 Months (${from} to ${to})`; days = 180;
+  } else if (mode === 'year') {
+    from = localDt(-364); to = localDt(0); label = `Last 1 Year (${from} to ${to})`; days = 365;
+  } else if (mode === 'range' && req.query.from && req.query.to) {
+    from = req.query.from; to = req.query.to;
+    if (from > to) { const tmp = from; from = to; to = tmp; }
+    days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
+    label = `Range (${from} to ${to})`;
   } else if (mode === 'date' && req.query.date) {
     from = req.query.date; to = req.query.date; label = `Date (${from})`; days = 1;
   } else if (mode === 'month') {
