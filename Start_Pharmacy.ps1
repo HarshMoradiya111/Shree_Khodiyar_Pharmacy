@@ -154,17 +154,23 @@ $chrome = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
 $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
 
 $icoPath = Join-Path $root 'public\favicon.ico'
-$shortcutPath = Join-Path $root 'Shree Khodiyar Pharmacy.lnk'
-if ((Test-Path -LiteralPath $icoPath) -and -not (Test-Path -LiteralPath $shortcutPath)) {
+$desktopDir = [Environment]::GetFolderPath('Desktop')
+$shortcutTargets = @((Join-Path $root 'Shree Khodiyar Pharmacy.lnk'))
+if ($desktopDir -and (Test-Path -LiteralPath $desktopDir)) {
+    $shortcutTargets += (Join-Path $desktopDir 'Shree Khodiyar Pharmacy.lnk')
+}
+if (Test-Path -LiteralPath $icoPath) {
     try {
         $ws = New-Object -ComObject WScript.Shell
-        $sc = $ws.CreateShortcut($shortcutPath)
-        $sc.TargetPath = Join-Path $root 'Start_Pharmacy.bat'
-        $sc.WorkingDirectory = $root
-        $sc.IconLocation = "$icoPath,0"
-        $sc.WindowStyle = 7
-        $sc.Description = 'Launch Shree Khodiyar Medical Pharma'
-        $sc.Save()
+        foreach ($scPath in $shortcutTargets) {
+            $sc = $ws.CreateShortcut($scPath)
+            $sc.TargetPath = Join-Path $root 'Start_Pharmacy.bat'
+            $sc.WorkingDirectory = $root
+            $sc.IconLocation = "$icoPath,0"
+            $sc.WindowStyle = 7
+            $sc.Description = 'Launch Shree Khodiyar Medical Pharma'
+            $sc.Save()
+        }
     } catch {}
 }
 if (Test-Path -LiteralPath $chrome) {
