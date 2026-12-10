@@ -2,10 +2,35 @@ const { DatabaseSync } = require('node:sqlite');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const dataDir = path.join(__dirname, '..', 'data');
 const dbPath = process.env.PHARMACY_DB_PATH ? path.resolve(process.env.PHARMACY_DB_PATH) : path.join(dataDir, 'pharmacy.db');
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+
+const seedGzPath = path.join(__dirname, '..', 'seed', 'pharmacy.db.gz');
+if ((!process.env.PHARMACY_DB_PATH || process.env.PHARMACY_ALLOW_SEED === '1') && fs.existsSync(seedGzPath)) {
+  let needsSeed = !fs.existsSync(dbPath);
+  if (!needsSeed && fs.statSync(dbPath).size < 1024 * 1024) {
+    try {
+      const probe = new DatabaseSync(dbPath, { readOnly: true });
+      const itemsC = probe.prepare("SELECT COUNT(*) AS n FROM items").get().n;
+      const salesC = probe.prepare("SELECT COUNT(*) AS n FROM sales").get().n;
+      const purC = probe.prepare("SELECT COUNT(*) AS n FROM purchases").get().n;
+      probe.close();
+      if (itemsC === 0 && salesC === 0 && purC === 0) needsSeed = true;
+    } catch {
+      needsSeed = true;
+    }
+  }
+  if (needsSeed) {
+    for (const suf of ['', '-wal', '-shm']) {
+      try { if (fs.existsSync(dbPath + suf)) fs.unlinkSync(dbPath + suf); } catch {}
+    }
+    fs.writeFileSync(dbPath, zlib.gunzipSync(fs.readFileSync(seedGzPath)));
+  }
+}
+
 const db = new DatabaseSync(dbPath);
 db.pragma = p => db.exec(`PRAGMA ${p};`);
 db.transaction = fn => (...args) => {
