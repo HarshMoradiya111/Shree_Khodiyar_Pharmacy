@@ -4534,7 +4534,8 @@
       saleAcTimer = setTimeout(async () => {
         const list = await api('/api/sales/fefo?q=' + encodeURIComponent(q));
         if (!list.length) { $('#sale-ac').classList.add('hidden'); saleAcList = []; return; }
-        const enteredMrp = /^\d+(?:\.\d+)?$/.test(q) ? Number(q) : null;
+        const mrpMatch = /^(\d+(?:\.\d+)?)(?:\s*[a-zA-Z]+)?$/.exec(q);
+        const enteredMrp = mrpMatch ? Number(mrpMatch[1]) : null;
         if (enteredMrp !== null) {
           list.sort((a, b) => {
             const ma = a.batches.length ? Number(a.batches[0].mrp || a.mrp || 0) : Number(a.mrp || 0);
@@ -4548,11 +4549,13 @@
         saleAcSel = 0;
         const rowsHtml = list.map((it, idx) => {
           const totalStock = it.batches.reduce((s, b) => s + b.stock_units, 0);
-          const dispMrp = it.batches.length ? Number(it.batches[0].mrp || it.mrp || 0) : Number(it.mrp || 0);
+          const pickB = (enteredMrp !== null && it.batches.find(b => Math.abs(Number(b.mrp || 0) - enteredMrp) < 0.01)) || it.batches[0];
+          const dispMrp = pickB ? Number(pickB.mrp || it.mrp || 0) : Number(it.mrp || 0);
           const isNearbyMrp = enteredMrp !== null && Math.abs(dispMrp - enteredMrp) >= 0.01;
           const rowStyle = isNearbyMrp ? 'opacity:0.42;color:#94a3b8;cursor:pointer;' : 'cursor:pointer;';
           const sch = it.schedule ? `<span class="pill err">${esc(it.schedule)}</span>` : '';
-          const batchInfo = it.batches.length ? `${esc(it.batches[0].batch_no)} (${esc(it.batches[0].expiry)})` : '-';
+          const expDisp = pickB ? (pickB.expiry === '1000-01' ? 'No Exp' : pickB.expiry) : '';
+          const batchInfo = pickB ? `${esc(pickB.batch_no)} (${esc(expDisp)})` : '-';
           const stk = totalStock > 0 ? `<span class="pill ok">${totalStock} u</span>` : `<span class="pill warn">Out</span>`;
           return `<tr class="${idx === 0 ? 'sel' : ''}" data-sac="${idx}" style="${rowStyle}">
             <td><b>${esc(it.name)}</b> ${sch}</td>
@@ -4576,7 +4579,7 @@
             const batches = (it.batches && it.batches.length)
               ? it.batches
               : [{ batch_id: 0, batch_no: 'STORE', expiry: '2029-12', mrp: Number(it.mrp || 0), stock_units: 0 }];
-            const fefo = batches[0];
+            const fefo = (enteredMrp !== null && batches.find(b => Math.abs(Number(b.mrp || 0) - enteredMrp) < 0.01)) || batches[0];
             const batchMrp = Number(fefo.mrp || it.mrp || 0);
             const itemSr = Number(it.sale_rate || 0);
             const defaultRate = batchMrp > 0 ? (itemSr > 0 && itemSr <= batchMrp ? itemSr : batchMrp) : itemSr;
@@ -4616,7 +4619,9 @@
     function calcSaleLine(l, billType, taxMode) {
       const units = Number(l.qty_packs || 0) * l.units_per_pack + Number(l.qty_loose || 0);
       const packEq = units / l.units_per_pack;
-      const gross = packEq * Number(l.rate || 0);
+      const b = (l.batches || []).find(x => x.batch_id === Number(l.batch_id)) || (l.batches && l.batches[0]);
+      const billPrice = Number((b && b.mrp) || l.mrp || l.rate || 0);
+      const gross = packEq * billPrice;
       const dAmt = gross * (Number(l.discount_percent || 0) / 100);
       const afterDisc = gross - dAmt;
       const gstPct = billType === 'non_gst' ? 0 : Number(l.gst_percent || 0);
