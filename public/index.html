@@ -3960,7 +3960,7 @@
       }
     });
 
-    const PUR_HDR_ORDER = ['#pur-supplier', '#pur-sup-bill', '#pur-date', '#pur-pay-mode', '#pur-paid', '#pur-item-search'];
+    const PUR_HDR_ORDER = ['#pur-supplier', '#pur-type', '#pur-sup-bill', '#pur-date', '#pur-pay-mode', '#pur-paid', '#pur-item-search'];
     PUR_HDR_ORDER.forEach((selId, idx) => {
       const el = $(selId);
       if (!el) return;
@@ -3971,10 +3971,6 @@
           if (!$('#pur-ac').classList.contains('hidden') && firstAc) {
             e.preventDefault();
             firstAc.click();
-            setTimeout(() => {
-              const lastBatch = [...document.querySelectorAll('#pur-tbody input[data-f="batch_no"]')].pop();
-              if (lastBatch) { lastBatch.focus(); lastBatch.select(); }
-            }, 20);
           }
           return;
         }
@@ -3990,6 +3986,12 @@
       const idx = inputs.indexOf(e.target);
       if (idx === -1) return;
       e.preventDefault();
+      e.stopPropagation();
+      const pi = e.target.dataset.pi, f = e.target.dataset.f;
+      if (pi !== undefined && f !== undefined) {
+        purLines[+pi][f] = ['batch_no', 'expiry'].includes(f) ? e.target.value : Number(e.target.value || 0);
+        updatePurchaseTotals();
+      }
       if (idx + 1 < inputs.length) {
         inputs[idx + 1].focus();
         if (inputs[idx + 1].select) inputs[idx + 1].select();
@@ -4019,6 +4021,7 @@
       else if (e.ctrlKey && e.key.toLowerCase() === 'n' && view === 'items') { e.preventDefault(); openForm(null); }
       else if (e.ctrlKey && e.key.toLowerCase() === 's' && !$('#item-form').classList.contains('hidden')) { e.preventDefault(); $('#f').requestSubmit(); }
       else if (e.ctrlKey && e.key.toLowerCase() === 's' && view === 'sale-new') { e.preventDefault(); saveSaleBill(false); }
+      else if (e.ctrlKey && e.key.toLowerCase() === 's' && view === 'purchase-new') { e.preventDefault(); $('#btn-save-purchase').click(); }
       else if (e.key === 'Escape') {
         if (!$('#sub-modal').classList.contains('hidden')) $('#sub-modal').classList.add('hidden');
         else if (!$('#calc-modal').classList.contains('hidden')) toggleCalc();
@@ -5166,6 +5169,10 @@
         discount_percent: 0, gst_percent: Number(it.gst_percent ?? 12),
       });
       renderPurchaseLines();
+      setTimeout(() => {
+        const lastBatch = [...document.querySelectorAll('#pur-tbody input[data-f="batch_no"]')].pop();
+        if (lastBatch) { lastBatch.focus(); lastBatch.select(); }
+      }, 20);
     });
 
     $('#pur-supplier').onchange = renderPurchaseLines;
@@ -5183,45 +5190,28 @@
       } catch (err) { $('#qs-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
     };
 
-    function renderPurchaseLines() {
+    function calcPurchaseLine(l, purType) {
+      const gross = Number(l.qty || 0) * Number(l.purchase_rate || 0);
+      const dAmt = gross * (Number(l.discount_percent || 0) / 100);
+      const taxable = gross - dAmt;
+      const gstPct = purType === 'non_gst' ? 0 : Number(l.gst_percent || 0);
+      const tax = taxable * (gstPct / 100);
+      return { gross, dAmt, tax, total: taxable + tax };
+    }
+
+    function updatePurchaseTotals() {
       const supId = Number($('#pur-supplier').value);
       const sup = purSuppliers.find(s => s.id === supId);
       const purType = $('#pur-type').value;
       const isInter = Boolean(purType === 'gst' && storeSettings.state_code && sup && sup.state_code && storeSettings.state_code !== sup.state_code);
-
       let sub = 0, disc = 0, cgst = 0, sgst = 0, igst = 0;
-      $('#pur-tbody').innerHTML = purLines.map((l, i) => {
-        const gross = Number(l.qty || 0) * Number(l.purchase_rate || 0);
-        const dAmt = gross * (Number(l.discount_percent || 0) / 100);
-        const taxable = gross - dAmt;
-        const gstPct = purType === 'non_gst' ? 0 : Number(l.gst_percent || 0);
-        const tax = taxable * (gstPct / 100);
-        const total = taxable + tax;
-        sub += gross; disc += dAmt;
-        if (isInter) igst += tax; else { cgst += tax / 2; sgst += tax / 2; }
-        return `<tr>
-      <td><b>${esc(l.name)}</b><br><small style="color:var(--muted)">${esc(l.pack)}</small></td>
-      <td><input data-pi="${i}" data-f="batch_no" value="${esc(l.batch_no)}" placeholder="Batch" style="min-width:85px;width:90px"></td>
-      <td><input data-pi="${i}" data-f="expiry" value="${esc(l.expiry)}" placeholder="MM/YY" style="min-width:75px;width:80px"></td>
-      <td><input data-pi="${i}" data-f="qty" type="number" step="1" min="0" value="${l.qty}" style="min-width:60px;width:65px"></td>
-      <td><input data-pi="${i}" data-f="free_qty" type="number" step="1" min="0" value="${l.free_qty}" style="min-width:55px;width:60px"></td>
-      <td><input data-pi="${i}" data-f="mrp" type="number" step="0.01" value="${l.mrp}" style="min-width:70px;width:75px"></td>
-      <td><input data-pi="${i}" data-f="purchase_rate" type="number" step="0.01" value="${l.purchase_rate}" style="min-width:75px;width:80px"></td>
-      <td><input data-pi="${i}" data-f="discount_percent" type="number" step="0.01" value="${l.discount_percent}" style="min-width:55px;width:60px"></td>
-      <td><input data-pi="${i}" data-f="gst_percent" type="number" step="0.01" value="${l.gst_percent}" style="min-width:55px;width:60px"></td>
-      <td><strong>₹${total.toFixed(2)}</strong></td>
-      <td><button class="small" onclick="purLines.splice(${i},1);renderPurchaseLines()">✕</button></td>
-    </tr>`;
-      }).join('');
-
-      $('#pur-tbody').querySelectorAll('input').forEach(inp => {
-        inp.onchange = () => {
-          const idx = +inp.dataset.pi, f = inp.dataset.f;
-          purLines[idx][f] = ['batch_no', 'expiry'].includes(f) ? inp.value : Number(inp.value || 0);
-          renderPurchaseLines();
-        };
+      purLines.forEach((l, i) => {
+        const c = calcPurchaseLine(l, purType);
+        sub += c.gross; disc += c.dAmt;
+        if (isInter) igst += c.tax; else { cgst += c.tax / 2; sgst += c.tax / 2; }
+        const amtCell = $(`#pur-tbody td[data-pamt="${i}"] strong`);
+        if (amtCell) amtCell.textContent = '₹' + c.gross.toFixed(2);
       });
-
       const exact = sub - disc + cgst + sgst + igst;
       const net = Math.round(exact);
       $('#pur-sub').textContent = money(sub);
@@ -5231,6 +5221,45 @@
       $('#pur-igst').textContent = money(igst);
       $('#pur-round').textContent = money(net - exact);
       $('#pur-net').textContent = money(net);
+    }
+
+    function renderPurchaseLines() {
+      const purType = $('#pur-type').value;
+      $('#pur-tbody').innerHTML = purLines.map((l, i) => {
+        const c = calcPurchaseLine(l, purType);
+        return `<tr>
+      <td><b>${esc(l.name)}</b><br><small style="color:var(--muted)">${esc(l.pack)}</small></td>
+      <td><input data-pi="${i}" data-f="batch_no" value="${esc(l.batch_no)}" placeholder="Batch" style="min-width:85px;width:90px"></td>
+      <td><input data-pi="${i}" data-f="expiry" value="${esc(l.expiry)}" placeholder="MM/YY" maxlength="5" style="min-width:75px;width:80px"></td>
+      <td><input data-pi="${i}" data-f="qty" type="number" step="1" min="0" value="${l.qty}" style="min-width:60px;width:65px"></td>
+      <td><input data-pi="${i}" data-f="free_qty" type="number" step="1" min="0" value="${l.free_qty}" style="min-width:55px;width:60px"></td>
+      <td><input data-pi="${i}" data-f="mrp" type="number" step="0.01" value="${l.mrp}" style="min-width:70px;width:75px"></td>
+      <td><input data-pi="${i}" data-f="purchase_rate" type="number" step="0.01" value="${l.purchase_rate}" style="min-width:75px;width:80px"></td>
+      <td><input data-pi="${i}" data-f="discount_percent" type="number" step="0.01" value="${l.discount_percent}" style="min-width:55px;width:60px"></td>
+      <td><input data-pi="${i}" data-f="gst_percent" type="number" step="0.01" value="${l.gst_percent}" style="min-width:55px;width:60px"></td>
+      <td data-pamt="${i}"><strong>₹${c.gross.toFixed(2)}</strong></td>
+      <td><button class="small" onclick="purLines.splice(${i},1);renderPurchaseLines()">✕</button></td>
+    </tr>`;
+      }).join('');
+
+      $('#pur-tbody').querySelectorAll('input').forEach(inp => {
+        inp.oninput = e => {
+          const idx = +inp.dataset.pi, f = inp.dataset.f;
+          if (f === 'expiry') {
+            const digits = inp.value.replace(/\D/g, '').slice(0, 4);
+            const isDel = e && e.inputType && e.inputType.startsWith('delete');
+            inp.value = digits.length > 2
+              ? `${digits.slice(0, 2)}/${digits.slice(2)}`
+              : (digits.length === 2 && !isDel ? `${digits}/` : digits);
+            purLines[idx][f] = inp.value;
+          } else {
+            purLines[idx][f] = f === 'batch_no' ? inp.value : Number(inp.value || 0);
+          }
+          updatePurchaseTotals();
+        };
+      });
+
+      updatePurchaseTotals();
     }
 
     $('#btn-clear-purchase').onclick = () => { purLines = []; $('#pur-sup-bill').value = ''; $('#pur-msg').innerHTML = ''; renderPurchaseLines(); };
