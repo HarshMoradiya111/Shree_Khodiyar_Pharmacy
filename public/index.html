@@ -4581,8 +4581,10 @@
               : [{ batch_id: 0, batch_no: 'STORE', expiry: '2029-12', mrp: Number(it.mrp || 0), stock_units: 0 }];
             const fefo = (enteredMrp !== null && batches.find(b => Math.abs(Number(b.mrp || 0) - enteredMrp) < 0.01)) || batches[0];
             const batchMrp = Number(fefo.mrp || it.mrp || 0);
-            const itemSr = Number(it.sale_rate || 0);
-            const defaultRate = batchMrp > 0 ? (itemSr > 0 && itemSr <= batchMrp ? itemSr : batchMrp) : itemSr;
+            const gstPct = Number(it.gst_percent ?? 12);
+            const defaultRate = batchMrp > 0
+              ? (gstPct > 0 ? +(batchMrp / (1 + gstPct / 100)).toFixed(2) : batchMrp)
+              : Number(it.sale_rate || 0);
             saleLines.push({
               item_id: it.id, name: it.name, pack: it.pack, schedule: it.schedule,
               composition: it.composition, units_per_pack: Math.max(1, it.units_per_pack || 1),
