@@ -354,4 +354,77 @@ if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n === 0) {
     .run('admin', hashPassword('admin123'), 'Store Admin', 'admin');
 }
 
+db.exec(`
+CREATE TABLE IF NOT EXISTS sync_map (
+  entity_type TEXT NOT NULL,
+  local_id INTEGER NOT NULL,
+  sync_uuid TEXT NOT NULL UNIQUE,
+  PRIMARY KEY (entity_type, local_id)
+);
+CREATE TABLE IF NOT EXISTS sync_outbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sync_uuid TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id INTEGER NOT NULL DEFAULT 0,
+  action TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  device_id TEXT NOT NULL DEFAULT 'desktop',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  synced_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sync_outbox_pending ON sync_outbox(synced_at);
+CREATE TABLE IF NOT EXISTS sync_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  batch_id TEXT NOT NULL,
+  direction TEXT NOT NULL CHECK (direction IN ('push','pull')),
+  device_id TEXT NOT NULL DEFAULT '',
+  remote_path TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  record_count INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'ok',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS sync_applied (
+  batch_id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL DEFAULT '',
+  applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`);
+
+const syncDefaults = {
+  sync_device_id: 'desktop',
+  sync_github_repo: '',
+  sync_github_token: '',
+  sync_github_branch: 'main',
+  sync_auto_startup: '1',
+};
+for (const [k, v] of Object.entries(syncDefaults)) insSetting.run(k, v);
+
+db.getSyncUuid = function getSyncUuid(entityType, localId) {
+  const row = db.prepare('SELECT sync_uuid FROM sync_map WHERE entity_type=? AND local_id=?').get(entityType, Number(localId));
+  if (row) return row.sync_uuid;
+  const u = crypto.randomUUID();
+  db.prepare('INSERT OR IGNORE INTO sync_map (entity_type, local_id, sync_uuid) VALUES (?,?,?)').run(entityType, Number(localId), u);
+  return u;
+};
+db.setSyncUuid = function setSyncUuid(entityType, localId, syncUuid) {
+  db.prepare('INSERT OR IGNORE INTO sync_map (entity_type, local_id, sync_uuid) VALUES (?,?,?)').run(entityType, Number(localId), String(syncUuid));
+};
+db.findLocalBySyncUuid = function findLocalBySyncUuid(entityType, syncUuid) {
+  const row = db.prepare('SELECT local_id FROM sync_map WHERE entity_type=? AND sync_uuid=?').get(entityType, String(syncUuid));
+  return row ? row.local_id : null;
+};
+db.enqueueSync = function enqueueSync(entityType, entityId, action, payload, existingUuid = null) {
+  try {
+    const dev = db.prepare("SELECT value FROM settings WHERE key='sync_device_id'").get()?.value || 'desktop';
+    const syncUuid = existingUuid || db.getSyncUuid(entityType, entityId);
+    db.prepare('INSERT INTO sync_outbox (sync_uuid, entity_type, entity_id, action, payload_json, device_id) VALUES (?,?,?,?,?,?)')
+      .run(syncUuid, entityType, Number(entityId || 0), action, JSON.stringify(payload || {}), dev);
+    return syncUuid;
+  } catch (e) {
+    console.error('enqueueSync error:', e.message);
+    return null;
+  }
+};
+
 module.exports = db;

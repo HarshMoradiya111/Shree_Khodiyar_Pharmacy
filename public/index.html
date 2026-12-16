@@ -1621,6 +1621,10 @@
             class="ico">📥</span><span>Pur.Import</span></button>
         <button class="icon-btn" onclick="triggerFullBackup()" title="One-Click Full Backup (.db + All CSVs)"><span
             class="ico">💾</span><span>Backup</span></button>
+        <button class="icon-btn" onclick="show('sync')" title="Cloud Sync & Security History">
+          <span class="ico">🔄</span><span>Sync</span>
+          <span class="badge-count hidden" id="sync-hdr-badge">0</span>
+        </button>
         <button class="icon-btn" id="btn-settings" title="Control Room (Ctrl+H)"><span
             class="ico">⚙</span><span>Settings</span></button>
         <button class="icon-btn" id="btn-alerts" title="Expiry & Low Stock Alerts">
@@ -1756,6 +1760,14 @@
         </div>
 
         <div class="nav-group">
+          <div class="nav-item" data-view="sync">
+            <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="23 4 23 10 17 10" />
+              <polyline points="1 20 1 14 7 14" />
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+            </svg>
+            <span class="nav-label">Cloud Sync</span>
+          </div>
           <div class="nav-item" data-view="settings">
             <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="3" />
@@ -2078,6 +2090,86 @@
                 ptr</b>, <b>sale_rate</b>, <b>units_per_pack</b>, <b>rack</b>, <b>schedule</b>, <b>hsn</b>, <b>gst</b>.
               Missing medicines are created automatically and stock is added as Opening Stock.</div>
             <div id="simsg"></div>
+          </div>
+        </section>
+
+        <!-- CLOUD SYNC & SECURITY HISTORY VIEW -->
+        <section id="v-sync" class="hidden">
+          <div class="page-head">
+            <h2 class="page-title">Cloud Sync (Private GitHub Repo)</h2>
+            <div class="breadcrumb">Offline-First Sync &amp; Security Purge</div>
+          </div>
+
+          <div class="panel" style="margin-bottom:14px;">
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
+              <div>
+                <strong>Sync Status:</strong>
+                <span class="pill" id="sync-pending-pill">0 pending</span>
+                <small id="sync-cfg-summary" style="color:var(--muted);margin-left:8px;"></small>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <button type="button" class="primary" id="btn-sync-now">🔄 Sync Now (Pull + Push)</button>
+                <button type="button" id="btn-sync-pull">⬇️ Pull Only</button>
+                <button type="button" id="btn-sync-push">⬆️ Push Only</button>
+              </div>
+            </div>
+            <div id="sync-msg" style="margin-top:8px;"></div>
+          </div>
+
+          <div class="panel" style="margin-bottom:14px;">
+            <h3 style="margin-top:0;font-size:14px;">Private GitHub Sync Settings</h3>
+            <div class="row">
+              <label>This PC Role
+                <select id="sync-device">
+                  <option value="desktop">Shop Desktop (desktop)</option>
+                  <option value="laptop">Home Laptop (laptop)</option>
+                </select>
+              </label>
+              <label>Private GitHub Repo (owner/repo)
+                <input id="sync-repo" placeholder="e.g. HarshMoradiya111/pharmacy-sync" style="min-width:250px">
+              </label>
+              <label>Branch
+                <input id="sync-branch" value="main" style="min-width:90px">
+              </label>
+              <label>GitHub Personal Access Token
+                <input id="sync-token" type="password" placeholder="ghp_... (leave blank to keep saved)" style="min-width:240px">
+              </label>
+            </div>
+            <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;">
+                <input type="checkbox" id="sync-auto" checked> Auto-pull changes on startup when internet is available
+              </label>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="primary" id="btn-save-sync-cfg">Save Sync Config</button>
+                <button type="button" id="btn-disconnect-sync" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;">Disconnect / Remove Config</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;">
+              <div>
+                <h3 style="margin:0;font-size:14px;">Sync History &amp; Security Cleanup</h3>
+                <small style="color:var(--muted);">Removing an entry deletes that synced file from GitHub for security while keeping all bills &amp; stock intact locally.</small>
+              </div>
+              <button type="button" class="small" id="btn-purge-cloud" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;">🧹 Purge All Cloud Sync Data</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date / Time</th>
+                    <th>Direction</th>
+                    <th>Device</th>
+                    <th>Summary</th>
+                    <th>Records</th>
+                    <th>Cloud File</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="sync-history-body"></tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -3659,7 +3751,7 @@
       closeMobileNav();
       view = v;
       const isRoadmap = v.startsWith('roadmap-');
-      for (const id of ['dashboard', 'items', 'parties', 'import', 'settings', 'sale-new', 'sale-list', 'med-sales', 'sale-return', 'purchase-new', 'purchase-list', 'purchase-orders', 'purchase-order-list', 'purchase-return', 'inventory-stock', 'inventory-reorder', 'inventory-adjust', 'acc-vouchers', 'acc-books', 'acc-ledger', 'rep-mis', 'rep-gst', 'rep-h1', 'rep-expiry', 'rep-profit', 'roadmap']) {
+      for (const id of ['dashboard', 'sync', 'items', 'parties', 'import', 'settings', 'sale-new', 'sale-list', 'med-sales', 'sale-return', 'purchase-new', 'purchase-list', 'purchase-orders', 'purchase-order-list', 'purchase-return', 'inventory-stock', 'inventory-reorder', 'inventory-adjust', 'acc-vouchers', 'acc-books', 'acc-ledger', 'rep-mis', 'rep-gst', 'rep-h1', 'rep-expiry', 'rep-profit', 'roadmap']) {
         $('#v-' + id).classList.toggle('hidden', isRoadmap ? id !== 'roadmap' : id !== v);
       }
       if (isRoadmap) {
@@ -3673,6 +3765,7 @@
         el.classList.toggle('active', el.dataset.view === v);
       });
       if (v === 'dashboard') loadDashboard();
+      if (v === 'sync') loadSyncView();
       if (v === 'items') { loadItems(); $('#q').focus(); }
       if (v === 'parties') loadParties();
       if (v === 'settings') { $('#smsg').innerHTML = ''; loadSettings(); }
@@ -5653,6 +5746,116 @@
         e.target.reset(); $('#umsg').innerHTML = '<div class="msg">User saved.</div>'; loadUsers();
       } catch (err) { $('#umsg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
     };
+    // ---------- Offline-First GitHub Sync ----------
+    async function refreshSyncBadge() {
+      try {
+        const s = await api('/api/sync/status');
+        const b = $('#sync-hdr-badge');
+        if (!b) return;
+        b.textContent = String(s.pending_count || 0);
+        b.classList.toggle('hidden', !s.pending_count);
+      } catch {}
+    }
+
+    async function loadSyncView() {
+      try {
+        const s = await api('/api/sync/status');
+        $('#sync-device').value = s.device_id || 'desktop';
+        $('#sync-repo').value = s.repo || '';
+        $('#sync-branch').value = s.branch || 'main';
+        $('#sync-token').value = '';
+        $('#sync-token').placeholder = s.has_token ? `Saved (${s.token_preview}) - leave blank to keep` : 'ghp_... (repo scope)';
+        $('#sync-auto').checked = Boolean(s.auto_startup);
+        $('#sync-pending-pill').textContent = `${s.pending_count || 0} pending`;
+        $('#sync-cfg-summary').textContent = (s.repo && s.has_token)
+          ? `Connected: ${s.repo} (${s.device_id})`
+          : 'Not configured yet';
+
+        const b = $('#sync-hdr-badge');
+        if (b) { b.textContent = String(s.pending_count || 0); b.classList.toggle('hidden', !s.pending_count); }
+
+        const hist = s.history || [];
+        $('#sync-history-body').innerHTML = hist.length ? hist.map(h => `
+          <tr>
+            <td>${esc(h.created_at)}</td>
+            <td><span class="pill">${h.direction === 'push' ? '⬆️ PUSH' : '⬇️ PULL'}</span></td>
+            <td><b>${esc(h.device_id)}</b></td>
+            <td>${esc(h.summary)}</td>
+            <td>${Number(h.record_count || 0)}</td>
+            <td><small style="color:var(--muted)">${esc(h.remote_path || '-')}</small></td>
+            <td><button type="button" class="small" data-del-sync="${h.id}" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;">🗑️ Remove</button></td>
+          </tr>
+        `).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px;">No sync history yet.</td></tr>';
+      } catch (err) {
+        $('#sync-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      }
+    }
+
+    $('#btn-save-sync-cfg').onclick = async () => {
+      $('#sync-msg').innerHTML = '';
+      try {
+        await api('/api/sync/config', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            device_id: $('#sync-device').value,
+            repo: $('#sync-repo').value.trim(),
+            branch: $('#sync-branch').value.trim() || 'main',
+            token: $('#sync-token').value.trim(),
+            auto_startup: $('#sync-auto').checked,
+          }),
+        });
+        $('#sync-msg').innerHTML = '<div class="msg ok">Sync settings saved.</div>';
+        loadSyncView();
+      } catch (err) { $('#sync-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+    };
+
+    async function runSyncAction(endpoint, label) {
+      $('#sync-msg').innerHTML = `<div class="msg ok">${label}...</div>`;
+      try {
+        const res = await api(endpoint, { method: 'POST' });
+        const text = res.pull && res.push
+          ? `Pull: ${res.pull.message} | Push: ${res.push.pushed ? res.push.summary + ' pushed' : res.push.message}`
+          : (res.message || (res.pushed ? `Pushed ${res.summary}` : 'Done'));
+        $('#sync-msg').innerHTML = `<div class="msg ok">${esc(text)}</div>`;
+        loadSyncView();
+      } catch (err) {
+        $('#sync-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      }
+    }
+    $('#btn-sync-now').onclick = () => runSyncAction('/api/sync/now', 'Syncing with GitHub');
+    $('#btn-sync-pull').onclick = () => runSyncAction('/api/sync/pull', 'Pulling changes');
+    $('#btn-sync-push').onclick = () => runSyncAction('/api/sync/push', 'Pushing local changes');
+
+    $('#sync-history-body').addEventListener('click', async e => {
+      const btn = e.target.closest('[data-del-sync]');
+      if (!btn) return;
+      if (!confirm('Remove this sync entry and delete its file from GitHub? (Local bills & stock will stay safe.)')) return;
+      try {
+        const res = await api('/api/sync/history/' + btn.dataset.delSync, { method: 'DELETE' });
+        $('#sync-msg').innerHTML = `<div class="msg ok">Sync entry removed${res.cloud_deleted ? ' and deleted from GitHub' : ''}.</div>`;
+        loadSyncView();
+      } catch (err) { $('#sync-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+    });
+
+    $('#btn-purge-cloud').onclick = async () => {
+      if (!confirm('Delete ALL sync files from your private GitHub repo and clear sync history? (Local database bills & stock are NOT touched.)')) return;
+      try {
+        const res = await api('/api/sync/purge-cloud', { method: 'POST' });
+        $('#sync-msg').innerHTML = `<div class="msg ok">Purged ${res.deleted || 0} sync file(s) from GitHub and cleared history.</div>`;
+        loadSyncView();
+      } catch (err) { $('#sync-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+    };
+
+    $('#btn-disconnect-sync').onclick = async () => {
+      if (!confirm('Remove GitHub repo & token settings from this PC?')) return;
+      try {
+        await api('/api/sync/disconnect', { method: 'POST' });
+        $('#sync-msg').innerHTML = '<div class="msg ok">Sync disconnected from this PC.</div>';
+        loadSyncView();
+      } catch (err) { $('#sync-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+    };
+
     $('#lf').onsubmit = async e => {
       e.preventDefault();
       $('#lmsg').innerHTML = '';
@@ -5663,6 +5866,7 @@
         $('#login-overlay').classList.add('hidden');
         loadSettings();
         loadUsers();
+        refreshSyncBadge();
         show('dashboard');
       } catch (err) { $('#lmsg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
     };
@@ -5680,6 +5884,7 @@
         $('#hdr-user').textContent = currentUser.username + ' · Logout';
         loadSettings();
         loadUsers();
+        refreshSyncBadge();
         show('dashboard');
       } catch {
         $('#login-overlay').classList.remove('hidden');

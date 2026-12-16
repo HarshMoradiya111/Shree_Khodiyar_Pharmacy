@@ -214,7 +214,10 @@ app.post('/api/items', (req, res) => {
             units_per_pack: unitsPerPack, purchase_rate: Number(b.purchase_rate || 0),
             sale_rate: Number(b.sale_rate || 0), discount_percent: Number(b.discount_percent || 0),
         });
-        res.json({ id: r.lastInsertRowid });
+        const newId = Number(r.lastInsertRowid);
+        const createdItem = db.prepare('SELECT * FROM items WHERE id=?').get(newId);
+        if (createdItem) db.enqueueSync('item', newId, 'upsert', createdItem);
+        res.json({ id: newId });
     } catch (e) {
         if (String(e.message).includes('UNIQUE')) return res.status(409).json({ error: 'Item with same name, company and pack already exists' });
         res.status(500).json({ error: e.message });
@@ -233,11 +236,17 @@ app.put('/api/items/:id', (req, res) => {
         units_per_pack: unitsPerPack, purchase_rate: Number(b.purchase_rate || 0),
         sale_rate: Number(b.sale_rate || 0), discount_percent: Number(b.discount_percent || 0),
     });
+    const updatedItem = db.prepare('SELECT * FROM items WHERE id=?').get(req.params.id);
+    if (r.changes && updatedItem) db.enqueueSync('item', req.params.id, 'upsert', updatedItem);
     res.json({ changed: r.changes });
 });
 
 app.delete('/api/items/:id', (req, res) => {
     const r = db.prepare('UPDATE items SET active=0 WHERE id=?').run(req.params.id);
+    if (r.changes) {
+        const it = db.prepare('SELECT id, name, company, pack FROM items WHERE id=?').get(req.params.id);
+        if (it) db.enqueueSync('item', req.params.id, 'deactivate', it);
+    }
     res.json({ changed: r.changes });
 });
 
@@ -270,7 +279,10 @@ app.post('/api/parties', (req, res) => {
         const r = db.prepare(`INSERT INTO parties (name,type,phone,address,gstin,dl_no,credit_limit,credit_days,opening_balance,state_code) VALUES (?,?,?,?,?,?,?,?,?,?)`)
             .run(b.name.trim(), b.type, b.phone || '', b.address || '', b.gstin || '', b.dl_no || '',
                 Number(b.credit_limit || 0), parseInt(b.credit_days || 0, 10) || 0, Number(b.opening_balance || 0), (b.state_code || '').trim());
-        res.json({ id: r.lastInsertRowid });
+        const newId = Number(r.lastInsertRowid);
+        const createdParty = db.prepare('SELECT * FROM parties WHERE id=?').get(newId);
+        if (createdParty) db.enqueueSync('party', newId, 'upsert', createdParty);
+        res.json({ id: newId });
     } catch (e) {
         if (String(e.message).includes('UNIQUE')) return res.status(409).json({ error: 'Party already exists' });
         res.status(500).json({ error: e.message });
@@ -284,6 +296,8 @@ app.put('/api/parties/:id', (req, res) => {
         const r = db.prepare(`UPDATE parties SET name=?, type=?, phone=?, address=?, gstin=?, dl_no=?, credit_limit=?, credit_days=?, opening_balance=?, state_code=? WHERE id=?`)
             .run(b.name.trim(), b.type, b.phone || '', b.address || '', b.gstin || '', b.dl_no || '',
                 Number(b.credit_limit || 0), parseInt(b.credit_days || 0, 10) || 0, Number(b.opening_balance || 0), (b.state_code || '').trim(), req.params.id);
+        const updatedParty = db.prepare('SELECT * FROM parties WHERE id=?').get(req.params.id);
+        if (r.changes && updatedParty) db.enqueueSync('party', req.params.id, 'upsert', updatedParty);
         res.json({ changed: r.changes });
     } catch (e) {
         if (String(e.message).includes('UNIQUE')) return res.status(409).json({ error: 'Party already exists' });
@@ -866,6 +880,34 @@ app.post('/api/purchases', (req, res) => {
             }
             return { id: purchaseId, bill_no: billNo, net_amount: netAmount };
         })();
+        db.enqueueSync('purchase', result.id, 'create', {
+            bill_no: result.bill_no,
+            supplier: { name: supplier.name, type: supplier.type, phone: supplier.phone, gstin: supplier.gstin, state_code: supplier.state_code },
+            bill_type: billType,
+            supplier_bill_no: String(b.supplier_bill_no || '').trim(),
+            bill_date: b.bill_date,
+            payment_mode: paymentMode,
+            paid_amount: +paidAmount.toFixed(2),
+            notes: String(b.notes || '').trim(),
+            subtotal: +subtotal.toFixed(2),
+            discount_amount: +discountAmount.toFixed(2),
+            cgst: +cgstSum.toFixed(2),
+            sgst: +sgstSum.toFixed(2),
+            igst: +igstSum.toFixed(2),
+            round_off: roundOff,
+            net_amount: netAmount,
+            items: normalizedLines.map(l => ({
+                item_sync_uuid: db.getSyncUuid('item', l.item.id),
+                item: {
+                    name: l.item.name, company: l.item.company, pack: l.item.pack,
+                    gst_percent: l.item.gst_percent, units_per_pack: l.item.units_per_pack,
+                },
+                batch_no: l.batchNo, expiry: l.expiry, qty: l.qty, free_qty: l.freeQty,
+                mrp: l.mrp, purchase_rate: l.rate, discount_percent: l.discPct, gst_percent: l.gstPct,
+                taxable_amount: +l.taxable.toFixed(2), cgst: +l.cgst.toFixed(2),
+                sgst: +l.sgst.toFixed(2), igst: +l.igst.toFixed(2), total_amount: +l.total.toFixed(2),
+            })),
+        });
         res.json(result);
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -1038,11 +1080,13 @@ app.delete('/api/sales/:id', (req, res) => {
     if (retCount > 0) {
         return res.status(400).json({ error: 'Cannot delete sale bill with linked credit notes / returns' });
     }
+    const saleUuid = db.getSyncUuid('sale', bill.id);
     db.transaction(() => {
         db.prepare("DELETE FROM stock_movements WHERE ref_type='sale' AND ref_id=?").run(bill.id);
         db.prepare('DELETE FROM sale_items WHERE sale_id=?').run(bill.id);
         db.prepare('DELETE FROM sales WHERE id=?').run(bill.id);
     })();
+    db.enqueueSync('sale', bill.id, 'delete', { bill_no: bill.bill_no }, saleUuid);
     res.json({ ok: true, id: bill.id, bill_no: bill.bill_no });
 });
 
@@ -1180,6 +1224,27 @@ app.post('/api/sales', (req, res) => {
             insertSaleLinesAndMovements(saleId, p.normalizedLines);
             return { id: saleId, bill_no: billNo, net_amount: p.netAmount };
         })();
+        db.enqueueSync('sale', result.id, 'upsert', {
+            bill_no: result.bill_no,
+            customer: p.customer ? { name: p.customer.name, type: p.customer.type, phone: p.customer.phone } : null,
+            customer_name: p.customerName, customer_phone: p.customerPhone,
+            doctor: p.doctor ? { name: p.doctor.name, type: p.doctor.type } : null,
+            doctor_name: p.doctorName, bill_date: p.billDate, bill_type: p.billType, tax_mode: p.taxMode,
+            subtotal: +p.subtotal.toFixed(2), discount_amount: +p.discountAmount.toFixed(2),
+            cgst: +p.cgstSum.toFixed(2), sgst: +p.sgstSum.toFixed(2), igst: +p.igstSum.toFixed(2),
+            round_off: p.roundOff, other_amount: +p.otherAmount.toFixed(2), net_amount: p.netAmount,
+            payment_mode: p.paymentMode, paid_amount: +p.paidAmount.toFixed(2), notes: p.notes,
+            items: p.normalizedLines.map(l => ({
+                item_sync_uuid: db.getSyncUuid('item', l.item.id),
+                item: { name: l.item.name, company: l.item.company, pack: l.item.pack, gst_percent: l.item.gst_percent, units_per_pack: l.item.units_per_pack, mrp: l.item.mrp },
+                batch_no: l.batch ? l.batch.batch_no : (l.batchNo || 'OPENING'),
+                expiry: l.batch ? l.batch.expiry : (l.expiry || '2099-12'),
+                qty_packs: l.qtyPacks, units_sold: l.unitsSold, mrp: l.mrp, sale_rate: l.rate,
+                discount_percent: l.discPct, gst_percent: l.gstPct,
+                taxable_amount: +l.taxable.toFixed(2), cgst: +l.cgst.toFixed(2),
+                sgst: +l.sgst.toFixed(2), igst: +l.igst.toFixed(2), total_amount: +l.total.toFixed(2),
+            })),
+        });
         res.json(result);
     } catch (e) {
         const status = String(e.message).startsWith('Insufficient stock') ? 400 : 500;
@@ -1211,6 +1276,27 @@ app.put('/api/sales/:id', (req, res) => {
             insertSaleLinesAndMovements(existing.id, p.normalizedLines);
             return { id: existing.id, bill_no: existing.bill_no, net_amount: p.netAmount };
         })();
+        db.enqueueSync('sale', result.id, 'upsert', {
+            bill_no: result.bill_no,
+            customer: p.customer ? { name: p.customer.name, type: p.customer.type, phone: p.customer.phone } : null,
+            customer_name: p.customerName, customer_phone: p.customerPhone,
+            doctor: p.doctor ? { name: p.doctor.name, type: p.doctor.type } : null,
+            doctor_name: p.doctorName, bill_date: p.billDate, bill_type: p.billType, tax_mode: p.taxMode,
+            subtotal: +p.subtotal.toFixed(2), discount_amount: +p.discountAmount.toFixed(2),
+            cgst: +p.cgstSum.toFixed(2), sgst: +p.sgstSum.toFixed(2), igst: +p.igstSum.toFixed(2),
+            round_off: p.roundOff, other_amount: +p.otherAmount.toFixed(2), net_amount: p.netAmount,
+            payment_mode: p.paymentMode, paid_amount: +p.paidAmount.toFixed(2), notes: p.notes,
+            items: p.normalizedLines.map(l => ({
+                item_sync_uuid: db.getSyncUuid('item', l.item.id),
+                item: { name: l.item.name, company: l.item.company, pack: l.item.pack, gst_percent: l.item.gst_percent, units_per_pack: l.item.units_per_pack, mrp: l.item.mrp },
+                batch_no: l.batch ? l.batch.batch_no : (l.batchNo || 'OPENING'),
+                expiry: l.batch ? l.batch.expiry : (l.expiry || '2099-12'),
+                qty_packs: l.qtyPacks, units_sold: l.unitsSold, mrp: l.mrp, sale_rate: l.rate,
+                discount_percent: l.discPct, gst_percent: l.gstPct,
+                taxable_amount: +l.taxable.toFixed(2), cgst: +l.cgst.toFixed(2),
+                sgst: +l.sgst.toFixed(2), igst: +l.igst.toFixed(2), total_amount: +l.total.toFixed(2),
+            })),
+        });
         res.json(result);
     } catch (e) {
         const status = String(e.message).startsWith('Insufficient stock') ? 400 : 500;
@@ -2095,8 +2181,404 @@ app.get('/api/dashboard/sales-summary', (req, res) => {
     res.json({ label, days, summary: { ...summary, total_units: +totalUnits.toFixed(2), total_strips: +totalStrips.toFixed(2) }, items });
 });
 
+// ---------- Offline-First GitHub Sync ----------
+function getSyncConfig() {
+    const s = getSettingsMap();
+    return {
+        device_id: (s.sync_device_id || 'desktop').trim() || 'desktop',
+        repo: (s.sync_github_repo || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, ''),
+        token: (s.sync_github_token || '').trim(),
+        branch: (s.sync_github_branch || 'main').trim() || 'main',
+        auto_startup: s.sync_auto_startup !== '0',
+    };
+}
+
+async function githubRequest(cfg, method, repoPath, bodyObj = null) {
+    const base = (process.env.SYNC_GITHUB_API_BASE || 'https://api.github.com').replace(/\/+$/, '');
+    const url = `${base}/repos/${cfg.repo}/contents/${repoPath}${method === 'GET' ? `?ref=${encodeURIComponent(cfg.branch)}` : ''}`;
+    const opts = {
+        method,
+        headers: {
+            Authorization: `Bearer ${cfg.token}`,
+            Accept: 'application/vnd.github+json',
+            'User-Agent': 'ShreeKhodiyarPharmacy-Sync',
+            'X-GitHub-Api-Version': '2022-11-28',
+            ...(bodyObj ? { 'Content-Type': 'application/json' } : {}),
+        },
+        signal: AbortSignal.timeout(12000),
+        ...(bodyObj ? { body: JSON.stringify(bodyObj) } : {}),
+    };
+    const r = await fetch(url, opts);
+    if (r.status === 404) return { status: 404, data: null };
+    const text = await r.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+    if (!r.ok) {
+        const msg = (data && data.message) ? data.message : `GitHub HTTP ${r.status}`;
+        throw new Error(msg);
+    }
+    return { status: r.status, data };
+}
+
+function summarizeChanges(changes) {
+    const counts = {};
+    for (const c of changes) counts[c.entity_type] = (counts[c.entity_type] || 0) + 1;
+    const parts = Object.entries(counts).map(([k, v]) => `${v} ${k}${v > 1 ? 's' : ''}`);
+    return parts.join(', ') || '0 changes';
+}
+
+function resolveOrCreateItemForSync(it, syncUuid = null) {
+    if (syncUuid) {
+        const lid = db.findLocalBySyncUuid('item', syncUuid);
+        if (lid) return lid;
+    }
+    const name = String(it?.name || '').trim();
+    const pack = String(it?.pack || '').trim();
+    const company = String(it?.company || '').trim();
+    let found = db.prepare('SELECT id FROM items WHERE LOWER(TRIM(name))=LOWER(?) AND LOWER(TRIM(pack))=LOWER(?) LIMIT 1').get(name, pack);
+    if (!found && !pack) found = db.prepare('SELECT id FROM items WHERE LOWER(TRIM(name))=LOWER(?) LIMIT 1').get(name);
+    if (found) {
+        if (syncUuid) db.setSyncUuid('item', found.id, syncUuid);
+        return found.id;
+    }
+    const upp = Math.max(1, parseInt(it?.units_per_pack || 1, 10) || 1);
+    const ins = db.prepare(`INSERT INTO items (name, company, pack, composition, hsn, gst_percent, mrp, schedule, rack, barcode, min_stock, units_per_pack, purchase_rate, sale_rate, discount_percent)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        name || 'Synced Item', company, pack, it?.composition || '', it?.hsn || '',
+        Number(it?.gst_percent ?? 12), Number(it?.mrp || 0), it?.schedule || '', it?.rack || '',
+        it?.barcode || null, Number(it?.min_stock || 0), upp,
+        Number(it?.purchase_rate || 0), Number(it?.sale_rate || 0), Number(it?.discount_percent || 0)
+    );
+    const newId = Number(ins.lastInsertRowid);
+    if (syncUuid) db.setSyncUuid('item', newId, syncUuid);
+    return newId;
+}
+
+function resolveOrCreatePartyForSync(p, fallbackType = 'supplier', syncUuid = null) {
+    if (!p || !p.name) return null;
+    if (syncUuid) {
+        const lid = db.findLocalBySyncUuid('party', syncUuid);
+        if (lid) return lid;
+    }
+    const name = String(p.name).trim();
+    const type = ['customer', 'supplier', 'doctor'].includes(p.type) ? p.type : fallbackType;
+    const found = db.prepare('SELECT id FROM parties WHERE LOWER(TRIM(name))=LOWER(?) AND type=? LIMIT 1').get(name, type);
+    if (found) {
+        if (syncUuid) db.setSyncUuid('party', found.id, syncUuid);
+        return found.id;
+    }
+    const ins = db.prepare(`INSERT INTO parties (name, type, phone, address, gstin, dl_no, credit_limit, credit_days, opening_balance, state_code)
+      VALUES (?,?,?,?,?,?,?,?,?,?)`).run(
+        name, type, p.phone || '', p.address || '', p.gstin || '', p.dl_no || '',
+        Number(p.credit_limit || 0), parseInt(p.credit_days || 0, 10) || 0, Number(p.opening_balance || 0), (p.state_code || '').trim()
+    );
+    const newId = Number(ins.lastInsertRowid);
+    if (syncUuid) db.setSyncUuid('party', newId, syncUuid);
+    return newId;
+}
+
+function applySyncChange(ch) {
+    const p = ch.payload || {};
+    if (ch.entity_type === 'item') {
+        if (ch.action === 'deactivate') {
+            const lid = db.findLocalBySyncUuid('item', ch.sync_uuid)
+                || db.prepare('SELECT id FROM items WHERE LOWER(TRIM(name))=LOWER(?) AND LOWER(TRIM(pack))=LOWER(?) LIMIT 1').get(String(p.name || '').trim(), String(p.pack || '').trim())?.id;
+            if (lid) db.prepare('UPDATE items SET active=0 WHERE id=?').run(lid);
+            return;
+        }
+        const lid = resolveOrCreateItemForSync(p, ch.sync_uuid);
+        const upp = Math.max(1, parseInt(p.units_per_pack || 1, 10) || 1);
+        db.prepare(`UPDATE items SET name=?, company=?, pack=?, composition=?, hsn=?, gst_percent=?, mrp=?, schedule=?, rack=?, barcode=?, min_stock=?, units_per_pack=?, purchase_rate=?, sale_rate=?, discount_percent=?, active=1 WHERE id=?`)
+            .run(p.name, p.company || '', p.pack || '', p.composition || '', p.hsn || '', Number(p.gst_percent ?? 12), Number(p.mrp || 0), p.schedule || '', p.rack || '', p.barcode || null, Number(p.min_stock || 0), upp, Number(p.purchase_rate || 0), Number(p.sale_rate || 0), Number(p.discount_percent || 0), lid);
+        return;
+    }
+
+    if (ch.entity_type === 'party') {
+        const lid = resolveOrCreatePartyForSync(p, p.type || 'supplier', ch.sync_uuid);
+        if (lid) {
+            db.prepare(`UPDATE parties SET name=?, type=?, phone=?, address=?, gstin=?, dl_no=?, credit_limit=?, credit_days=?, opening_balance=?, state_code=? WHERE id=?`)
+                .run(p.name, p.type || 'supplier', p.phone || '', p.address || '', p.gstin || '', p.dl_no || '', Number(p.credit_limit || 0), parseInt(p.credit_days || 0, 10) || 0, Number(p.opening_balance || 0), (p.state_code || '').trim(), lid);
+        }
+        return;
+    }
+
+    if (ch.entity_type === 'purchase' && ch.action === 'create') {
+        if (db.findLocalBySyncUuid('purchase', ch.sync_uuid)) return;
+        const supId = resolveOrCreatePartyForSync(p.supplier, 'supplier');
+        let billNo = String(p.bill_no || '').trim();
+        if (!billNo || db.prepare('SELECT id FROM purchases WHERE bill_no=?').get(billNo)) {
+            const nextId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM purchases').get().n;
+            billNo = `${billNo ? billNo + '-' : 'PUR-'}${String(nextId).padStart(4, '0')}`;
+        }
+        const pRes = db.prepare(`INSERT INTO purchases (bill_no, supplier_id, supplier_bill_no, bill_date, bill_type, subtotal, discount_amount, cgst, sgst, igst, round_off, net_amount, payment_mode, paid_amount, notes)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+            billNo, supId, p.supplier_bill_no || '', p.bill_date, p.bill_type || 'gst',
+            Number(p.subtotal || 0), Number(p.discount_amount || 0), Number(p.cgst || 0), Number(p.sgst || 0), Number(p.igst || 0),
+            Number(p.round_off || 0), Number(p.net_amount || 0), p.payment_mode || 'credit', Number(p.paid_amount || 0), p.notes || ''
+        );
+        const purchaseId = Number(pRes.lastInsertRowid);
+        db.setSyncUuid('purchase', purchaseId, ch.sync_uuid);
+
+        const findBatch = db.prepare('SELECT id FROM batches WHERE item_id=? AND batch_no=? AND expiry=?');
+        const insBatch = db.prepare('INSERT INTO batches (item_id, batch_no, expiry, mrp, purchase_rate) VALUES (?,?,?,?,?)');
+        const updBatch = db.prepare('UPDATE batches SET mrp=?, purchase_rate=? WHERE id=?');
+        const insItem = db.prepare(`INSERT INTO purchase_items (purchase_id, item_id, batch_id, batch_no, expiry, qty, free_qty, mrp, purchase_rate, discount_percent, gst_percent, taxable_amount, cgst, sgst, igst, total_amount)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+        const insMov = db.prepare('INSERT INTO stock_movements (batch_id, qty, reason, ref_type, ref_id) VALUES (?,?,?,?,?)');
+        const updItemRates = db.prepare('UPDATE items SET mrp=CASE WHEN ?>0 THEN ? ELSE mrp END, purchase_rate=CASE WHEN ?>0 THEN ? ELSE purchase_rate END WHERE id=?');
+
+        for (const l of (p.items || [])) {
+            const itemId = resolveOrCreateItemForSync(l.item, l.item_sync_uuid);
+            const upp = Math.max(1, parseInt(l.item?.units_per_pack || 1, 10) || 1);
+            let batch = findBatch.get(itemId, l.batch_no, l.expiry);
+            let batchId;
+            if (!batch) batchId = Number(insBatch.run(itemId, l.batch_no, l.expiry, Number(l.mrp || 0), Number(l.purchase_rate || 0)).lastInsertRowid);
+            else { batchId = batch.id; updBatch.run(Number(l.mrp || 0), Number(l.purchase_rate || 0), batchId); }
+            insItem.run(purchaseId, itemId, batchId, l.batch_no, l.expiry, Number(l.qty || 0), Number(l.free_qty || 0), Number(l.mrp || 0), Number(l.purchase_rate || 0), Number(l.discount_percent || 0), Number(l.gst_percent || 0), Number(l.taxable_amount || 0), Number(l.cgst || 0), Number(l.sgst || 0), Number(l.igst || 0), Number(l.total_amount || 0));
+            const unitsAdded = (Number(l.qty || 0) + Number(l.free_qty || 0)) * upp;
+            insMov.run(batchId, unitsAdded, 'purchase', 'purchase', purchaseId);
+            updItemRates.run(Number(l.mrp || 0), Number(l.mrp || 0), Number(l.purchase_rate || 0), Number(l.purchase_rate || 0), itemId);
+        }
+        return;
+    }
+
+    if (ch.entity_type === 'sale') {
+        let saleId = db.findLocalBySyncUuid('sale', ch.sync_uuid);
+        if (ch.action === 'delete') {
+            if (saleId) {
+                db.prepare("DELETE FROM stock_movements WHERE ref_type='sale' AND ref_id=?").run(saleId);
+                db.prepare('DELETE FROM sale_items WHERE sale_id=?').run(saleId);
+                db.prepare('DELETE FROM sales WHERE id=?').run(saleId);
+            }
+            return;
+        }
+        const custId = p.customer ? resolveOrCreatePartyForSync(p.customer, 'customer') : null;
+        const docId = p.doctor ? resolveOrCreatePartyForSync(p.doctor, 'doctor') : null;
+        if (saleId) {
+            db.prepare("DELETE FROM stock_movements WHERE ref_type='sale' AND ref_id=?").run(saleId);
+            db.prepare('DELETE FROM sale_items WHERE sale_id=?').run(saleId);
+            db.prepare(`UPDATE sales SET customer_id=?, customer_name=?, customer_phone=?, doctor_id=?, doctor_name=?, bill_date=?, bill_type=?, tax_mode=?, subtotal=?, discount_amount=?, cgst=?, sgst=?, igst=?, round_off=?, other_amount=?, net_amount=?, payment_mode=?, paid_amount=?, notes=? WHERE id=?`)
+                .run(custId, p.customer_name || 'Walk-in Customer', p.customer_phone || '', docId, p.doctor_name || '', p.bill_date, p.bill_type || 'gst', p.tax_mode || 'inclusive', Number(p.subtotal || 0), Number(p.discount_amount || 0), Number(p.cgst || 0), Number(p.sgst || 0), Number(p.igst || 0), Number(p.round_off || 0), Number(p.other_amount || 0), Number(p.net_amount || 0), p.payment_mode || 'cash', Number(p.paid_amount || 0), p.notes || '', saleId);
+        } else {
+            let billNo = String(p.bill_no || '').trim();
+            if (!billNo || db.prepare('SELECT id FROM sales WHERE bill_no=?').get(billNo)) {
+                const nextId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM sales').get().n;
+                billNo = `${billNo ? billNo + '-' : 'INV-'}${String(nextId).padStart(4, '0')}`;
+            }
+            const sRes = db.prepare(`INSERT INTO sales (bill_no, customer_id, customer_name, customer_phone, doctor_id, doctor_name, bill_date, bill_type, tax_mode, subtotal, discount_amount, cgst, sgst, igst, round_off, other_amount, net_amount, payment_mode, paid_amount, notes)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+                billNo, custId, p.customer_name || 'Walk-in Customer', p.customer_phone || '', docId, p.doctor_name || '', p.bill_date, p.bill_type || 'gst', p.tax_mode || 'inclusive',
+                Number(p.subtotal || 0), Number(p.discount_amount || 0), Number(p.cgst || 0), Number(p.sgst || 0), Number(p.igst || 0), Number(p.round_off || 0), Number(p.other_amount || 0), Number(p.net_amount || 0),
+                p.payment_mode || 'cash', Number(p.paid_amount || 0), p.notes || ''
+            );
+            saleId = Number(sRes.lastInsertRowid);
+            db.setSyncUuid('sale', saleId, ch.sync_uuid);
+        }
+        const findBatch = db.prepare('SELECT id FROM batches WHERE item_id=? AND batch_no=? LIMIT 1');
+        const insBatch = db.prepare('INSERT INTO batches (item_id, batch_no, expiry, mrp, purchase_rate) VALUES (?,?,?,?,0)');
+        const insLine = db.prepare(`INSERT INTO sale_items (sale_id, item_id, batch_id, batch_no, expiry, qty_packs, units_sold, mrp, rate, discount_percent, gst_percent, taxable_amount, cgst, sgst, igst, total_amount)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+        const insMov = db.prepare("INSERT INTO stock_movements (batch_id, qty, reason, ref_type, ref_id) VALUES (?,?,'sale','sale',?)");
+        for (const l of (p.items || [])) {
+            const itemId = resolveOrCreateItemForSync(l.item, l.item_sync_uuid);
+            const batchNo = String(l.batch_no || 'OPENING');
+            const expiry = String(l.expiry || '2099-12');
+            let b = findBatch.get(itemId, batchNo);
+            const batchId = b ? b.id : Number(insBatch.run(itemId, batchNo, expiry, Number(l.mrp || 0)).lastInsertRowid);
+            insLine.run(saleId, itemId, batchId, batchNo, expiry, Number(l.qty_packs || 0), Number(l.units_sold || 0), Number(l.mrp || 0), Number(l.sale_rate || 0), Number(l.discount_percent || 0), Number(l.gst_percent || 0), Number(l.taxable_amount || 0), Number(l.cgst || 0), Number(l.sgst || 0), Number(l.igst || 0), Number(l.total_amount || 0));
+            insMov.run(batchId, -Math.abs(Number(l.units_sold || 0)), saleId);
+        }
+    }
+}
+
+async function pushSyncToGithub() {
+    const cfg = getSyncConfig();
+    if (!cfg.repo || !cfg.token) throw new Error('Configure GitHub Repo and Token in Sync settings first');
+    const pending = db.prepare('SELECT * FROM sync_outbox WHERE synced_at IS NULL ORDER BY id ASC').all();
+    if (!pending.length) return { pushed: 0, message: 'No pending local changes to push' };
+
+    const batchId = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+    const changes = pending.map(r => ({
+        sync_uuid: r.sync_uuid,
+        entity_type: r.entity_type,
+        action: r.action,
+        payload: JSON.parse(r.payload_json || '{}'),
+        created_at: r.created_at,
+    }));
+    const doc = { batch_id: batchId, device_id: cfg.device_id, created_at: new Date().toISOString(), changes };
+    const remotePath = `sync/${cfg.device_id}/${batchId}.json`;
+    await githubRequest(cfg, 'PUT', remotePath, {
+        message: `Sync push from ${cfg.device_id} (${changes.length} changes)`,
+        content: Buffer.from(JSON.stringify(doc, null, 2), 'utf8').toString('base64'),
+        branch: cfg.branch,
+    });
+
+    const summary = summarizeChanges(changes);
+    db.transaction(() => {
+        const upd = db.prepare("UPDATE sync_outbox SET synced_at=datetime('now') WHERE id=?");
+        for (const r of pending) upd.run(r.id);
+        db.prepare('INSERT INTO sync_history (batch_id, direction, device_id, remote_path, summary, record_count, status) VALUES (?,?,?,?,?,?,?)')
+            .run(batchId, 'push', cfg.device_id, remotePath, summary, changes.length, 'ok');
+    })();
+    return { pushed: changes.length, batch_id: batchId, remote_path: remotePath, summary };
+}
+
+async function pullSyncFromGithub() {
+    const cfg = getSyncConfig();
+    if (!cfg.repo || !cfg.token) throw new Error('Configure GitHub Repo and Token in Sync settings first');
+    const root = await githubRequest(cfg, 'GET', 'sync');
+    if (root.status === 404 || !Array.isArray(root.data)) return { pulled: 0, batches: 0, message: 'No remote sync data found yet' };
+
+    let totalPulled = 0, batchesApplied = 0;
+    const devFolders = root.data.filter(d => d.type === 'dir' && d.name !== cfg.device_id);
+    for (const folder of devFolders) {
+        const filesRes = await githubRequest(cfg, 'GET', folder.path);
+        if (!Array.isArray(filesRes.data)) continue;
+        const jsonFiles = filesRes.data.filter(f => f.type === 'file' && f.name.endsWith('.json')).sort((a, b) => a.name.localeCompare(b.name));
+        for (const f of jsonFiles) {
+            const batchId = f.name.replace(/\.json$/i, '');
+            if (db.prepare('SELECT 1 FROM sync_applied WHERE batch_id=?').get(batchId)) continue;
+            const fileRes = await githubRequest(cfg, 'GET', f.path);
+            if (!fileRes.data || !fileRes.data.content) continue;
+            const parsed = JSON.parse(Buffer.from(fileRes.data.content, 'base64').toString('utf8'));
+            const changes = Array.isArray(parsed.changes) ? parsed.changes : [];
+            const srcDevice = parsed.device_id || folder.name;
+            if (srcDevice === cfg.device_id) continue;
+
+            db.transaction(() => {
+                for (const ch of changes) applySyncChange(ch);
+                db.prepare('INSERT OR IGNORE INTO sync_applied (batch_id, device_id) VALUES (?,?)').run(batchId, srcDevice);
+                db.prepare('INSERT INTO sync_history (batch_id, direction, device_id, remote_path, summary, record_count, status) VALUES (?,?,?,?,?,?,?)')
+                    .run(batchId, 'pull', srcDevice, f.path, summarizeChanges(changes), changes.length, 'ok');
+            })();
+            totalPulled += changes.length;
+            batchesApplied++;
+        }
+    }
+    return { pulled: totalPulled, batches: batchesApplied, message: batchesApplied ? `Pulled ${totalPulled} changes from ${batchesApplied} batch(es)` : 'Already up to date' };
+}
+
+app.get('/api/sync/status', (req, res) => {
+    const cfg = getSyncConfig();
+    const pendingCount = db.prepare('SELECT COUNT(*) AS n FROM sync_outbox WHERE synced_at IS NULL').get().n;
+    const history = db.prepare('SELECT * FROM sync_history ORDER BY id DESC LIMIT 100').all();
+    res.json({
+        device_id: cfg.device_id,
+        repo: cfg.repo,
+        branch: cfg.branch,
+        auto_startup: cfg.auto_startup,
+        has_token: Boolean(cfg.token),
+        token_preview: cfg.token ? `${cfg.token.slice(0, 4)}••••${cfg.token.slice(-4)}` : '',
+        pending_count: pendingCount,
+        history,
+    });
+});
+
+app.put('/api/sync/config', (req, res) => {
+    const b = req.body || {};
+    const upd = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
+    if (b.device_id !== undefined) upd.run('sync_device_id', String(b.device_id || 'desktop').trim() || 'desktop');
+    if (b.repo !== undefined) upd.run('sync_github_repo', String(b.repo || '').trim());
+    if (b.branch !== undefined) upd.run('sync_github_branch', String(b.branch || 'main').trim() || 'main');
+    if (b.auto_startup !== undefined) upd.run('sync_auto_startup', b.auto_startup ? '1' : '0');
+    if (b.token && String(b.token).trim()) upd.run('sync_github_token', String(b.token).trim());
+    res.json({ ok: true });
+});
+
+app.post('/api/sync/push', async (req, res) => {
+    try { res.json(await pushSyncToGithub()); }
+    catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/sync/pull', async (req, res) => {
+    try { res.json(await pullSyncFromGithub()); }
+    catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/sync/now', async (req, res) => {
+    try {
+        const pull = await pullSyncFromGithub();
+        const push = await pushSyncToGithub();
+        res.json({ pull, push });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+app.delete('/api/sync/history/:id', async (req, res) => {
+    try {
+        const row = db.prepare('SELECT * FROM sync_history WHERE id=?').get(req.params.id);
+        if (!row) return res.status(404).json({ error: 'Sync history entry not found' });
+        const cfg = getSyncConfig();
+        let cloudDeleted = false;
+        if (row.remote_path && cfg.repo && cfg.token) {
+            try {
+                const info = await githubRequest(cfg, 'GET', row.remote_path);
+                if (info.status !== 404 && info.data && info.data.sha) {
+                    await githubRequest(cfg, 'DELETE', row.remote_path, {
+                        message: `Remove sync batch ${row.batch_id} for security`,
+                        sha: info.data.sha,
+                        branch: cfg.branch,
+                    });
+                    cloudDeleted = true;
+                }
+            } catch (e) {
+                if (!req.query.localOnly) return res.status(500).json({ error: `Cloud delete failed: ${e.message}` });
+            }
+        }
+        db.prepare('DELETE FROM sync_history WHERE id=?').run(row.id);
+        res.json({ ok: true, cloud_deleted: cloudDeleted });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+app.post('/api/sync/purge-cloud', async (req, res) => {
+    try {
+        const cfg = getSyncConfig();
+        if (!cfg.repo || !cfg.token) return res.status(400).json({ error: 'GitHub sync is not configured' });
+        const root = await githubRequest(cfg, 'GET', 'sync');
+        let deleted = 0;
+        if (root.status !== 404 && Array.isArray(root.data)) {
+            for (const folder of root.data.filter(d => d.type === 'dir')) {
+                const filesRes = await githubRequest(cfg, 'GET', folder.path);
+                if (!Array.isArray(filesRes.data)) continue;
+                for (const f of filesRes.data.filter(x => x.type === 'file')) {
+                    await githubRequest(cfg, 'DELETE', f.path, {
+                        message: `Purge sync file ${f.name} for security`,
+                        sha: f.sha,
+                        branch: cfg.branch,
+                    });
+                    deleted++;
+                }
+            }
+        }
+        db.prepare('DELETE FROM sync_history').run();
+        res.json({ ok: true, deleted });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+app.post('/api/sync/disconnect', (req, res) => {
+    const upd = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
+    upd.run('sync_github_repo', '');
+    upd.run('sync_github_token', '');
+    db.prepare('DELETE FROM sync_outbox').run();
+    db.prepare('DELETE FROM sync_history').run();
+    res.json({ ok: true });
+});
+
 const PORT = process.env.PORT || 3000;
 if (require.main === module) {
-    app.listen(PORT, () => console.log(`Pharmacy app running at http://localhost:${PORT}`));
+    app.listen(PORT, () => {
+        console.log(`Pharmacy app running at http://localhost:${PORT}`);
+        const cfg = getSyncConfig();
+        if (cfg.auto_startup && cfg.repo && cfg.token) {
+            pullSyncFromGithub()
+                .then(r => { if (r.pulled) console.log(`Startup sync: ${r.message}`); })
+                .catch(e => console.log(`Startup sync skipped (offline or error): ${e.message}`));
+        }
+    });
 }
 module.exports = app;
