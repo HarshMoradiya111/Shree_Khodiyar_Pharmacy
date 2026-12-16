@@ -1625,6 +1625,9 @@
           <span class="ico">🔄</span><span>Sync</span>
           <span class="badge-count hidden" id="sync-hdr-badge">0</span>
         </button>
+        <button class="icon-btn" onclick="openWaModal()" title="Link Store WhatsApp (QR Scan)">
+          <span class="ico">💬</span><span>WA Link</span>
+        </button>
         <button class="icon-btn" id="btn-settings" title="Control Room (Ctrl+H)"><span
             class="ico">⚙</span><span>Settings</span></button>
         <button class="icon-btn" id="btn-alerts" title="Expiry & Low Stock Alerts">
@@ -1908,6 +1911,7 @@
                   <option value="500">500</option>
                 </select></label>
               <button class="primary" id="btn-new">New Item (Ctrl+N)</button>
+              <button class="small" id="btn-edit-item">✏️ Edit Selected</button>
               <button class="small" id="btn-barcode-print">Print Barcode Label</button>
             </div>
             <div class="hint">Up/Down to move, Enter to edit the selected item, Delete to remove it.</div>
@@ -1944,6 +1948,7 @@
               <label>Rack <input name="rack" style="min-width:75px"></label>
               <label>Barcode <input name="barcode" style="min-width:110px"></label>
               <label>Min stock <input name="min_stock" type="number" style="min-width:75px"></label>
+              <label>Stock (Packs) <input name="stock_packs" type="number" step="0.01" style="min-width:85px"></label>
               <button class="primary" type="submit">Save (Ctrl+S)</button>
               <button type="button" class="small" id="btn-cancel">Cancel (Esc)</button>
             </form>
@@ -1963,8 +1968,10 @@
                   <th>MRP</th>
                   <th>Pur</th>
                   <th>Sale</th>
+                  <th>Stock</th>
                   <th>Sch</th>
                   <th>Rack</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody id="tbody"></tbody>
@@ -3419,6 +3426,22 @@
   </div>
 
   <!-- QUICK ADD SUPPLIER MODAL -->
+  <div class="modal-backdrop hidden" id="wa-modal">
+    <div class="panel" style="width:390px;max-width:95vw;text-align:center;">
+      <h3 style="margin-top:0;">Link Store WhatsApp</h3>
+      <p id="wa-status-txt" style="font-size:12.5px;color:var(--muted);margin:6px 0;">Checking WhatsApp status...</p>
+      <div id="wa-qr-wrap" class="hidden" style="margin:12px auto;">
+        <img id="wa-qr-img" alt="WhatsApp QR" style="width:220px;height:220px;border:1px solid var(--border);border-radius:8px;padding:6px;background:#fff;">
+        <p style="font-size:11.5px;color:var(--muted);margin-top:6px;">Open WhatsApp on your phone → Linked Devices → Link a Device → Scan QR</p>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:12px;">
+        <button type="button" class="primary small" id="btn-wa-connect">Connect / Show QR</button>
+        <button type="button" class="small" id="btn-wa-disconnect" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;">Disconnect</button>
+        <button type="button" class="small" onclick="closeWaModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop hidden" id="sup-modal">
     <div class="panel" style="width:440px;max-width:95vw;">
       <h3>Add New Supplier</h3>
@@ -3885,12 +3908,19 @@
     if ($('#item-stock-filter')) $('#item-stock-filter').onchange = () => { itemPage = 0; sel = 0; loadItems(); };
     if ($('#item-page-size')) $('#item-page-size').onchange = () => { itemPage = 0; sel = 0; loadItems(); };
     function renderItems() {
-      $('#tbody').innerHTML = rows.map((r, i) => `<tr class="${i === sel ? 'sel' : ''}" data-i="${i}">
-    <td>${esc(r.name)}</td><td>${esc(r.company)}</td><td>${esc(r.pack)}</td><td>${r.units_per_pack || 1}</td><td>${esc(r.composition)}</td>
-    <td>${r.gst_percent}</td><td>${Number(r.mrp || 0).toFixed(2)}</td><td>${Number(r.purchase_rate || 0).toFixed(2)}</td><td>${Number(r.sale_rate || 0).toFixed(2)}</td><td>${esc(r.schedule)}</td><td>${esc(r.rack)}</td></tr>`).join('');
+      $('#tbody').innerHTML = rows.map((r, i) => {
+        const upp = Math.max(1, Number(r.units_per_pack || 1));
+        const stockPacks = +((Number(r.stock_units || 0) / upp).toFixed(2));
+        return `<tr class="${i === sel ? 'sel' : ''}" data-i="${i}">
+    <td>${esc(r.name)}</td><td>${esc(r.company)}</td><td>${esc(r.pack)}</td><td>${upp}</td><td>${esc(r.composition)}</td>
+    <td>${r.gst_percent}</td><td>${Number(r.mrp || 0).toFixed(2)}</td><td>${Number(r.purchase_rate || 0).toFixed(2)}</td><td>${Number(r.sale_rate || 0).toFixed(2)}</td><td><b>${stockPacks}</b></td><td>${esc(r.schedule)}</td><td>${esc(r.rack)}</td><td><button type="button" class="small" data-item-edit="${i}">✏️ Edit</button></td></tr>`;
+      }).join('');
       document.querySelectorAll('#tbody tr').forEach(tr => {
         tr.onclick = () => { sel = +tr.dataset.i; renderItems(); };
         tr.ondblclick = () => openForm(rows[+tr.dataset.i]);
+      });
+      document.querySelectorAll('#tbody [data-item-edit]').forEach(btn => {
+        btn.onclick = e => { e.stopPropagation(); sel = +btn.dataset.itemEdit; renderItems(); openForm(rows[sel]); };
       });
       const s = document.querySelector('#tbody tr.sel'); if (s) s.scrollIntoView({ block: 'nearest' });
     }
@@ -3900,14 +3930,25 @@
       editingId = item ? item.id : null;
       $('#form-title').textContent = item ? 'Edit Item' : 'New Item';
       const f = $('#f'); f.reset();
-      if (item) for (const k of ['name', 'company', 'pack', 'units_per_pack', 'composition', 'hsn', 'gst_percent', 'mrp', 'purchase_rate', 'sale_rate', 'discount_percent', 'schedule', 'rack', 'barcode', 'min_stock']) {
-        if (f.elements[k]) f.elements[k].value = item[k] ?? '';
+      if (item) {
+        for (const k of ['name', 'company', 'pack', 'units_per_pack', 'composition', 'hsn', 'gst_percent', 'mrp', 'purchase_rate', 'sale_rate', 'discount_percent', 'schedule', 'rack', 'barcode', 'min_stock']) {
+          if (f.elements[k]) f.elements[k].value = item[k] ?? '';
+        }
+        const upp = Math.max(1, Number(item.units_per_pack || 1));
+        if (f.elements.stock_packs) f.elements.stock_packs.value = +((Number(item.stock_units || 0) / upp).toFixed(2));
+      } else if (f.elements.stock_packs) {
+        f.elements.stock_packs.value = 0;
       }
       $('#item-form').classList.remove('hidden'); $('#form-msg').innerHTML = '';
       f.elements.name.focus();
     }
     function closeForm() { $('#item-form').classList.add('hidden'); $('#q').focus(); }
     $('#btn-new').onclick = () => openForm(null);
+    $('#btn-edit-item').onclick = () => {
+      const it = rows[sel];
+      if (!it) return alert('Select a medicine in the table first.');
+      openForm(it);
+    };
     $('#btn-barcode-print').onclick = () => {
       const it = rows[sel];
       if (!it) return alert('Select an item in the table first.');
@@ -4177,6 +4218,25 @@
         else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); renderItems(); }
         else if (e.key === 'Enter' && rows[sel] && $('#item-form').classList.contains('hidden')) { e.preventDefault(); openForm(rows[sel]); }
         else if (e.key === 'Delete' && !typing && rows[sel] && confirm('Remove ' + rows[sel].name + '?')) { api('/api/items/' + rows[sel].id, { method: 'DELETE' }).then(loadItems); }
+      }
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      const el = e.target;
+      if (!el || !['INPUT', 'SELECT'].includes(el.tagName)) return;
+      if (['submit', 'button', 'file', 'checkbox', 'radio', 'search'].includes((el.type || '').toLowerCase())) return;
+      if (el.closest('#lf')) return;
+      if (['q', 'p-search', 'ds-q', 'stk-q', 'po-sup-search', 'po-item-search', 'sale-item-search', 'pur-item-search', 'pur-supplier-search', 'global-jump', 'sl-q', 'pl-q'].includes(el.id)) return;
+      const scope = el.closest('form, tbody, .panel');
+      if (!scope) return;
+      const fields = [...scope.querySelectorAll('input:not([type="hidden"]):not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([disabled]), select:not([disabled]), button[type="submit"]:not([disabled])')]
+        .filter(f => f.offsetParent !== null && !f.readOnly);
+      const idx = fields.indexOf(el);
+      if (idx >= 0 && idx < fields.length - 1) {
+        e.preventDefault();
+        fields[idx + 1].focus();
+        if (fields[idx + 1].select) fields[idx + 1].select();
       }
     });
 
@@ -4997,7 +5057,7 @@
         if ($('#sale-other')) $('#sale-other').value = 0;
         setSaleEditMode(null);
         renderSaleLines();
-        $('#sale-msg').innerHTML = `<div class="msg">${isEdit ? 'Updated' : 'Saved'} Sale Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}).</div>`;
+        $('#sale-msg').innerHTML = `<div class="msg">${isEdit ? 'Updated' : 'Saved'} Sale Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}). &nbsp; <button type="button" class="small" onclick="printSaleBill(${res.id})">🖨 Print</button> <button type="button" class="small" style="background:#dcfce7;color:#166534;border-color:#86efac;" onclick="sendBillWhatsApp(${res.id})">💬 Send on WhatsApp</button></div>`;
         if (andPrint) printSaleBill(res.id);
       } catch (err) {
         $('#sale-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
@@ -5019,7 +5079,7 @@
         const net = Number(s.net_amount || 0), p = Number(s.paid_amount || 0), due = Math.max(0, net - p);
         tot += net; paid += Math.min(net, p);
         const stPill = due > 0.01 ? `<span class="pill err">Due ${money(due)}</span>` : `<span class="pill ok">Paid</span>`;
-        const wa = s.customer_phone ? `<a class="small" target="_blank" href="https://wa.me/91${esc(s.customer_phone.replace(/\D/g, ''))}?text=${encodeURIComponent(`Invoice ${s.bill_no} Date ${s.bill_date} Amount Rs.${s.net_amount}`)}">WhatsApp</a>` : '';
+        const wa = `<button type="button" class="small" style="background:#dcfce7;color:#166534;border-color:#86efac;" onclick="sendBillWhatsApp(${s.id})">💬 WhatsApp</button>`;
         return `<tr data-sale-id="${s.id}" data-bill-no="${esc(s.bill_no)}" data-cust-name="${esc(s.customer_name)}" data-net="${net}" data-paid="${p}" data-mode="${esc(s.payment_mode)}">
       <td><b>${esc(s.bill_no)}</b></td><td>${esc(s.bill_date)}</td><td>${esc(s.customer_name)}</td><td>${esc(s.doctor_name)}</td>
       <td>${s.item_count}</td><td><span class="pill">${s.payment_mode}</span></td><td><strong>${money(net)}</strong></td><td>${stPill}</td>
@@ -5107,13 +5167,94 @@
       rows.forEach(r => tbody.appendChild(r));
     });
 
-    async function printSaleBill(id) {
-      const [bill, s] = await Promise.all([api('/api/sales/' + id), api('/api/settings')]);
-      const fmt = s.print_format || 'thermal80';
+    let waPollTimer = null, pendingWaBillId = null;
+    function closeWaModal() {
+      $('#wa-modal').classList.add('hidden');
+      if (waPollTimer) { clearInterval(waPollTimer); waPollTimer = null; }
+    }
+    async function refreshWaModal() {
+      try {
+        const s = await api('/api/whatsapp/status');
+        if (s.status === 'ready') {
+          $('#wa-status-txt').innerHTML = `<b style="color:var(--ok)">✅ Connected</b> (${esc(s.phone || 'WhatsApp Linked')})`;
+          $('#wa-qr-wrap').classList.add('hidden');
+          if (waPollTimer) { clearInterval(waPollTimer); waPollTimer = null; }
+          if (pendingWaBillId) {
+            const bid = pendingWaBillId;
+            pendingWaBillId = null;
+            closeWaModal();
+            sendBillWhatsApp(bid);
+          }
+        } else if (s.status === 'qr' && s.qrDataUrl) {
+          $('#wa-status-txt').textContent = 'Scan this QR code with your store WhatsApp:';
+          $('#wa-qr-img').src = s.qrDataUrl;
+          $('#wa-qr-wrap').classList.remove('hidden');
+        } else if (s.status === 'initializing') {
+          $('#wa-status-txt').textContent = 'Starting WhatsApp Web... please wait a few seconds for QR code.';
+          $('#wa-qr-wrap').classList.add('hidden');
+        } else if (s.status === 'error') {
+          $('#wa-status-txt').innerHTML = `<span style="color:var(--err)">${esc(s.error || 'WhatsApp error')}</span>`;
+          $('#wa-qr-wrap').classList.add('hidden');
+        } else {
+          $('#wa-status-txt').textContent = 'Not connected. Click "Connect / Show QR" to link your WhatsApp.';
+          $('#wa-qr-wrap').classList.add('hidden');
+        }
+      } catch {}
+    }
+    async function openWaModal(billId = null) {
+      if (billId) pendingWaBillId = billId;
+      $('#wa-modal').classList.remove('hidden');
+      await api('/api/whatsapp/connect', { method: 'POST' });
+      await refreshWaModal();
+      if (waPollTimer) clearInterval(waPollTimer);
+      waPollTimer = setInterval(refreshWaModal, 2000);
+    }
+    $('#btn-wa-connect').onclick = async () => { await api('/api/whatsapp/connect', { method: 'POST' }); refreshWaModal(); };
+    $('#btn-wa-disconnect').onclick = async () => {
+      if (!confirm('Disconnect WhatsApp from this PC?')) return;
+      await api('/api/whatsapp/disconnect', { method: 'POST' });
+      refreshWaModal();
+    };
+
+    async function sendBillWhatsApp(id) {
+      try {
+        const waSt = await api('/api/whatsapp/status');
+        if (waSt.status !== 'ready') {
+          openWaModal(id);
+          return;
+        }
+        const [bill, s] = await Promise.all([api('/api/sales/' + id), api('/api/settings')]);
+        let rawPhone = String(bill.customer_phone || '').replace(/\D/g, '');
+        if (rawPhone.length < 10) {
+          const entered = prompt('Enter customer WhatsApp mobile number (10 digits):', rawPhone);
+          if (entered === null) return;
+          rawPhone = String(entered).replace(/\D/g, '');
+        }
+        if (rawPhone.length < 10) return alert('Please enter a valid 10-digit mobile number.');
+
+        const doc = buildSaleBillDoc(bill, { ...s, print_format: 'half_a4' }, false);
+        const caption = `Bill *${bill.bill_no}* (₹${Number(bill.net_amount || 0).toFixed(2)}) - *${s.company_name || 'SHREE KHODIYAR MEDICAL'}*`;
+        const res = await api('/api/whatsapp/send-bill', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: rawPhone, html: doc.html, billNo: bill.bill_no, caption }),
+        });
+        alert(`✅ Bill ${bill.bill_no} PDF sent on WhatsApp to +${res.to}`);
+      } catch (err) {
+        if (String(err.message || '').includes('not connected')) {
+          openWaModal(id);
+          return;
+        }
+        alert(err.message || 'Could not send WhatsApp PDF');
+      }
+    }
+
+    function buildSaleBillDoc(bill, s, autoPrint = true) {
+      const fmt = s.print_format || 'half_a4';
       const isThermal = fmt === 'thermal80';
       const isChallan = bill.bill_type === 'non_gst';
-      const w = window.open('', '_blank', 'width=860,height=740');
       const due = Math.max(0, Number(bill.net_amount || 0) - Number(bill.paid_amount || 0));
+      const printScript = autoPrint ? '<script>window.print()<\\/script>' : '';
 
       const rowsHtml = bill.items.map((it, i) => isThermal
         ? `<tr>
@@ -5136,11 +5277,13 @@
             <td class="r"><b>${Number(it.total_amount).toFixed(2)}</b></td>
           </tr>`).join('');
 
-      const logoSvg = `<svg width="40" height="40" viewBox="0 0 200 200" role="img" aria-label="SKM combined monogram"><defs><linearGradient id="m1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22358A"/><stop offset="1" stop-color="#101B4D"/></linearGradient></defs><rect width="200" height="200" rx="64" fill="url(#m1)"/><g fill="none" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"><path d="M64 74C64 54 32 54 32 76C32 98 64 94 64 120C64 144 32 142 32 124" stroke="#FFFFFF"/><path d="M88 62V138M88 100L120 66M88 100L120 134" stroke="#2EC4B6"/><path d="M120 138V62L144 100L168 62V138" stroke="#FFFFFF"/></g></svg>`;
-      const logoBanner = `<div style="background:#FFFFFF;border-radius:10px;padding:6px 12px;display:inline-flex;align-items:center;gap:10px;box-shadow:0 2px 6px rgba(0,0,0,.15)"><div style="flex-shrink:0;display:flex">${logoSvg}</div><div style="display:flex;flex-direction:column;align-items:flex-start;gap:3px"><div style="font-size:15px;line-height:1;font-weight:900;letter-spacing:-0.3px;color:#16255E">Shree Khodiyar</div><div style="display:flex;align-items:center;gap:5px"><div style="width:16px;height:2.5px;border-radius:2px;background:#2EC4B6"></div><div style="font-size:7.5px;line-height:1;font-weight:800;letter-spacing:2px;color:#0B7A70">MEDICAL PHARMA</div></div></div></div>`;
+      const logoSvg = `<svg width="32" height="32" viewBox="0 0 200 200" role="img" aria-label="SKM combined monogram"><defs><linearGradient id="m1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22358A"/><stop offset="1" stop-color="#101B4D"/></linearGradient></defs><rect width="200" height="200" rx="64" fill="url(#m1)"/><g fill="none" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"><path d="M64 74C64 54 32 54 32 76C32 98 64 94 64 120C64 144 32 142 32 124" stroke="#FFFFFF"/><path d="M88 62V138M88 100L120 66M88 100L120 134" stroke="#2EC4B6"/><path d="M120 138V62L144 100L168 62V138" stroke="#FFFFFF"/></g></svg>`;
+      const logoBanner = `<div style="background:#FFFFFF;border:1px solid #cbd5e1;border-radius:8px;padding:4px 9px;display:inline-flex;align-items:center;gap:8px;flex-shrink:0"><div style="flex-shrink:0;display:flex">${logoSvg}</div><div style="display:flex;flex-direction:column;align-items:flex-start;gap:2px"><div style="font-size:13px;line-height:1;font-weight:900;letter-spacing:-0.3px;color:#16255E;white-space:nowrap">Shree Khodiyar</div><div style="display:flex;align-items:center;gap:4px"><div style="width:12px;height:2px;border-radius:2px;background:#2EC4B6"></div><div style="font-size:7px;line-height:1;font-weight:800;letter-spacing:1.6px;color:#0B7A70;white-space:nowrap">MEDICAL PHARMA</div></div></div></div>`;
 
       const thermalHtml = `<!doctype html><html><head><title>${esc(bill.bill_no)}</title><style>
-        *{box-sizing:border-box} body{font:11.5px/1.35 "Segoe UI",Arial,sans-serif;margin:8px auto;color:#111;width:290px}
+        *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+        @page{margin:4mm}
+        body{font:11.5px/1.35 "Segoe UI",Arial,sans-serif;margin:8px auto;color:#111;width:290px}
         .c{text-align:center} .r{text-align:right} .dash{border-top:1px dashed #444;margin:6px 0}
         h2{margin:0;font-size:15px;letter-spacing:.3px} p{margin:1px 0;font-size:10.5px}
         table{width:100%;border-collapse:collapse;margin:4px 0}
@@ -5148,7 +5291,7 @@
         td{padding:3px 2px;font-size:10.5px;vertical-align:top;border-bottom:1px dotted #ddd}
         .tot{background:#f1f5f9;padding:6px;border-radius:4px;margin-top:6px;border:1px solid #cbd5e1}
       </style></head><body>
-        <div style="display:flex;justify-content:flex-end;margin-bottom:4px;">${logoBanner}</div>
+        <div style="display:flex;justify-content:center;margin-bottom:6px;">${logoBanner}</div>
         <div class="c">
           <h2>${esc(s.company_name || 'Shree Khodiyar Medical')}</h2>
           ${s.address ? `<p>${esc(s.address)}</p>` : ''}
@@ -5164,11 +5307,22 @@
           <p>Subtotal <span style="float:right">₹${Number(bill.subtotal || bill.net_amount).toFixed(2)}</span></p>
           ${Number(bill.discount_amount) > 0 ? `<p>Discount <span style="float:right">-₹${Number(bill.discount_amount).toFixed(2)}</span></p>` : ''}
           ${!isChallan ? `<p>CGST + SGST <span style="float:right">₹${(Number(bill.cgst) + Number(bill.sgst)).toFixed(2)}</span></p>` : ''}
+          ${Number(bill.other_amount || 0) !== 0 ? `<p>Other Amount <span style="float:right">₹${Number(bill.other_amount).toFixed(2)}</span></p>` : ''}
           <p style="font-size:13px;font-weight:700;border-top:1px solid #94a3b8;padding-top:3px;margin-top:3px;">NET PAYABLE <span style="float:right">₹${Number(bill.net_amount).toFixed(2)}</span></p>
           <p>Mode: ${esc(bill.payment_mode.toUpperCase())} ${due > 0.01 ? `<span style="float:right;color:#b91c1c"><b>Due: ₹${due.toFixed(2)}</b></span>` : `<span style="float:right"><b>PAID</b></span>`}</p>
         </div>
         <p class="c" style="margin-top:8px;">Thank you! Wishing you good health.</p>
-        <script>window.print()<\/script></body></html>`;
+        ${printScript}</body></html>`;
+
+      const fmtBillDate = d => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ''));
+        return m ? `${m[3]}/${m[2]}/${m[1]}` : esc(d || '');
+      };
+      const fmtBillExp = ex => {
+        const m = /^(\d{4})-(\d{2})/.exec(String(ex || ''));
+        if (m) return `${m[2]}-${m[1].slice(2)}`;
+        return esc(String(ex || '').replace('/', '-'));
+      };
 
       const a4RowsHtml = bill.items.map(it => {
         const qtyVal = it.qty_packs + (it.qty_loose ? '+' + it.qty_loose + 'L' : '');
@@ -5178,9 +5332,10 @@
           <td class="r">${qtyVal}</td>
           <td class="c">${it.units_per_pack || 1}</td>
           <td><b>${esc(it.item_name)}</b></td>
-          <td>${esc((it.company || '').slice(0, 12))}</td>
+          <td>${esc((it.company || '').slice(0, 10))}</td>
+          <td class="c">${esc(it.rack || '')}</td>
           <td>${esc(it.batch_no)}</td>
-          <td class="c">${esc(it.expiry)}</td>
+          <td class="c">${fmtBillExp(it.expiry)}</td>
           <td class="r">${Number(it.mrp).toFixed(2)}</td>
           <td class="r">${gross.toFixed(2)}</td>
           <td class="c">${isChallan ? '0' : it.gst_percent}</td>
@@ -5190,82 +5345,85 @@
       }).join('');
 
       const a4Html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(bill.bill_no)}</title><style>
-        *{box-sizing:border-box}
-        body{font:11px/1.35 "Noto Sans Gujarati","Segoe UI",Arial,sans-serif;margin:10px auto;color:#111;max-width:840px;background:#fff}
-        .sheet{border:1.5px solid #166534;background:#fff}
-        .top-grid{display:grid;grid-template-columns:2.4fr 1fr;border-bottom:1px solid #166534}
-        .top-left{padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-right:1px solid #166534;background:#f7fcf9}
-        .brand-wrap{display:flex;align-items:center;gap:10px}
-        .offer-txt{font-size:20px;font-weight:800;color:#166534;letter-spacing:.2px;white-space:nowrap}
-        .addr-box{font-size:10px;line-height:1.35;color:#1e293b;text-align:left;max-width:230px}
-        .svc-24{font-size:15px;font-weight:800;color:#166534;margin-top:2px}
-        .top-right{padding:6px 10px;font-size:10.5px;display:flex;flex-direction:column;justify-content:center;gap:3px;background:#f7fcf9}
-        .meta-grid{display:grid;grid-template-columns:2.4fr 1fr;border-bottom:1px solid #166534;font-size:11px}
-        .meta-left{padding:5px 10px;border-right:1px solid #166534;display:flex;flex-direction:column;gap:2px}
-        .meta-right{padding:5px 10px;display:flex;flex-direction:column;gap:2px}
-        .tbl-area{position:relative;min-height:230px;border-bottom:1px solid #166534}
-        .wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;font-size:38px;font-weight:800;color:rgba(22,101,52,0.08);letter-spacing:2px}
-        table{width:100%;border-collapse:collapse;position:relative;z-index:1}
-        th{background:#eef8f1;color:#14532d;border-bottom:1px solid #166534;border-right:1px solid #86efac;padding:4px 5px;font-size:10.5px;font-weight:700;text-align:left}
+        *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+        @page{size:A4 landscape;margin:8mm}
+        body{font:11px/1.3 "Noto Sans Gujarati","Segoe UI",Arial,sans-serif;margin:10px auto;color:#111;width:100%;max-width:960px;background:#fff}
+        .sheet{border:1.5px solid #1b7a3d;background:#f4fbf6;width:100%}
+        .hdr-row{display:grid;grid-template-columns:1.55fr 1fr 240px;border-bottom:1px solid #1b7a3d}
+        .hdr-brand{padding:7px 10px;display:flex;align-items:center;gap:10px;border-right:1px solid #1b7a3d;min-width:0}
+        .offer-txt{font-size:18px;font-weight:900;color:#1b7a3d;letter-spacing:.2px;white-space:nowrap}
+        .hdr-addr{padding:6px 10px;border-right:1px solid #1b7a3d;display:flex;flex-direction:column;justify-content:center;font-size:9.5px;line-height:1.3;color:#111}
+        .svc-24{font-size:15px;font-weight:900;color:#1b7a3d;margin-top:2px;text-align:center}
+        .hdr-reg{padding:6px 10px;font-size:10px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+        .hdr-reg-line{display:flex;justify-content:space-between;gap:8px}
+        .meta-row{display:grid;grid-template-columns:1fr 240px;border-bottom:1px solid #1b7a3d;font-size:10.5px}
+        .meta-left{padding:4px 10px;border-right:1px solid #1b7a3d;display:flex;flex-direction:column;gap:2px}
+        .meta-right{padding:4px 10px;display:flex;flex-direction:column;gap:2px}
+        .meta-line{display:flex;justify-content:space-between;gap:8px}
+        .tbl-area{position:relative;height:255px;border-bottom:1px solid #1b7a3d;display:flex;flex-direction:column}
+        .wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;font-size:44px;font-weight:900;color:rgba(27,122,61,0.10);letter-spacing:2px}
+        table{width:100%;height:100%;border-collapse:collapse;position:relative;z-index:1;table-layout:fixed}
+        th{background:#eef8f1;color:#1b7a3d;border-bottom:1px solid #1b7a3d;border-right:1px solid #1b7a3d;padding:4px 4px;font-size:10px;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden}
         th:last-child{border-right:0}
-        td{padding:3.5px 5px;font-size:10.5px;border-right:1px solid #d1fae5;vertical-align:top}
+        td{padding:3px 4px;font-size:10px;border-right:1px solid #1b7a3d;vertical-align:top;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
         td:last-child{border-right:0}
+        tbody tr.filler td{height:100%;padding:0}
         .r{text-align:right} .c{text-align:center}
-        .foot-grid{display:grid;grid-template-columns:1.35fr 1fr}
-        .terms{padding:6px 10px;border-right:1px solid #166534;font-size:10px;color:#14532d;line-height:1.45;display:flex;flex-direction:column;justify-content:space-between}
+        .foot-grid{display:grid;grid-template-columns:1.15fr 1fr}
+        .terms{padding:6px 10px;border-right:1px solid #1b7a3d;font-size:9.5px;color:#1b7a3d;line-height:1.45;display:flex;flex-direction:column;justify-content:space-between}
         .terms p{margin:1px 0}
-        .sig{text-align:right;font-weight:700;color:#14532d;margin-top:6px;font-size:10.5px}
-        .totals{padding:6px 10px;font-size:10.5px}
-        .tot-top{display:flex;justify-content:space-between;font-weight:700;border-bottom:1px solid #86efac;padding-bottom:3px;margin-bottom:4px}
-        .tax-row{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:right;font-size:10px;color:#334155}
-        .tax-row b{display:block;color:#111;font-size:10.5px}
-        .net-bar{display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding-top:4px;border-top:1px solid #166534;font-size:14px;font-weight:800;color:#14532d}
-        @media print{body{margin:0}}
+        .sig{text-align:right;font-weight:700;color:#1b7a3d;margin-top:6px;font-size:10.5px}
+        .totals{padding:6px 12px;font-size:10.5px;display:flex;flex-direction:column;justify-content:space-between}
+        .tot-top{display:flex;justify-content:flex-end;gap:28px;font-weight:700;font-size:11px;padding-bottom:3px;border-bottom:1px solid #a7d7b8}
+        .tax-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:right;font-size:10px;color:#1b7a3d;margin-top:4px}
+        .tax-row b{display:block;color:#111;font-size:11px}
+        .net-bar{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:4px;font-size:15px;font-weight:900;color:#1b7a3d}
+        .net-val{font-size:18px;font-weight:900;color:#111}
+        @media print{body{margin:0;max-width:100%}}
       </style></head><body>
       <div class="sheet">
-        <div class="top-grid">
-          <div class="top-left">
-            <div class="brand-wrap">
-              ${logoBanner}
-              <div class="offer-txt">૨૦% રાહતદરે દવાઓ</div>
-            </div>
-            <div class="addr-box">
-              <div><b>ADDRESS :</b> ${esc(s.address || 'Shree Khodiyar Medical')}${s.phone ? ' · Ph: ' + esc(s.phone) : ''}</div>
-              <div class="svc-24">૨૪ કલાક સેવાઓ</div>
-            </div>
+        <div class="hdr-row">
+          <div class="hdr-brand">
+            ${logoBanner}
+            <div class="offer-txt">૨૦% રાહતદરે દવાઓ</div>
           </div>
-          <div class="top-right">
-            <div><b>D.L. NO. :</b> ${esc(s.dl_no || '-')}</div>
-            <div><b>GSTIN :</b> ${esc(s.gstin || '-')}</div>
+          <div class="hdr-addr">
+            <div><b>ADDRESS :</b> ${esc(s.address || 'SHREE KHODIYAR MEDICAL')}${s.phone ? ' · Ph: ' + esc(s.phone) : ''}</div>
+            <div class="svc-24">આપની સેવામાં</div>
+          </div>
+          <div class="hdr-reg">
+            <div class="hdr-reg-line"><b>D.L. NO.</b><span>${esc(s.dl_no || '-')}</span></div>
+            <div class="hdr-reg-line"><b>GSTIN :</b><span>${esc(s.gstin || '-')}</span></div>
           </div>
         </div>
-        <div class="meta-grid">
+        <div class="meta-row">
           <div class="meta-left">
             <div><b>Patient Name :</b> ${esc(bill.customer_name)} ${bill.customer_phone ? '(' + esc(bill.customer_phone) + ')' : ''}</div>
             <div><b>Doctor :</b> ${esc(bill.doctor_name || '')}</div>
           </div>
           <div class="meta-right">
-            <div><b>${isChallan ? 'Challan No. :' : 'Tax Invoice No. :'}</b> ${esc(bill.bill_no)}</div>
-            <div><b>Date :</b> ${esc(bill.bill_date)}</div>
+            <div class="meta-line"><b>${isChallan ? 'Challan No. :' : 'Tax Invoice No. :'}</b><span><b>${esc(bill.bill_no)}</b></span></div>
+            <div class="meta-line"><b>Date :</b><span><b>${fmtBillDate(bill.bill_date)}</b></span></div>
           </div>
         </div>
         <div class="tbl-area">
           <div class="wm">શ્રી ખોડિયાર મેડિકલ</div>
           <table>
             <thead><tr>
-              <th class="r" style="width:42px">Qty.</th>
-              <th class="c" style="width:38px">Unit</th>
+              <th style="width:36px">Qty.</th>
+              <th style="width:34px">Unit</th>
               <th>Product</th>
-              <th style="width:82px">Mfg</th>
-              <th style="width:76px">Batch No.</th>
-              <th class="c" style="width:52px">Exp.</th>
-              <th class="r" style="width:58px">MRP</th>
-              <th class="r" style="width:62px">Amount</th>
-              <th class="c" style="width:42px">GST%</th>
-              <th class="r" style="width:56px">Discount</th>
-              <th class="r" style="width:72px">Total Amount</th>
+              <th style="width:68px">Mfg</th>
+              <th style="width:36px">Loc</th>
+              <th style="width:74px">Batch No.</th>
+              <th style="width:46px">Exp.</th>
+              <th style="width:52px">MRP</th>
+              <th style="width:56px">Amount</th>
+              <th style="width:38px">GST%</th>
+              <th style="width:54px">Discount</th>
+              <th style="width:70px">Total Amount</th>
             </tr></thead>
-            <tbody>${a4RowsHtml}</tbody>
+            <tbody>${a4RowsHtml}<tr class="filler"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody>
           </table>
         </div>
         <div class="foot-grid">
@@ -5281,8 +5439,8 @@
           </div>
           <div class="totals">
             <div class="tot-top">
-              <span>Gross: ₹${Number(bill.subtotal || bill.net_amount).toFixed(2)}</span>
-              <span>TOTAL SAVE : ₹${Number(bill.discount_amount || 0).toFixed(2)}</span>
+              <span>${Number(bill.subtotal || bill.net_amount).toFixed(2)}</span>
+              <span>TOTAL SAVE &nbsp;&nbsp; ${Number(bill.discount_amount || 0).toFixed(2)}</span>
             </div>
             <div class="tax-row">
               <div>CGST <b>${Number(bill.cgst).toFixed(2)}</b></div>
@@ -5290,17 +5448,24 @@
               <div>IGST <b>${Number(bill.igst).toFixed(2)}</b></div>
               <div>Rnd Off <b>${Number(bill.round_off || 0).toFixed(2)}</b></div>
             </div>
-            ${Number(bill.other_amount || 0) !== 0 ? `<div style="display:flex;justify-content:space-between;font-size:10px;margin-top:2px;color:#334155;"><span>Other Charges</span><b>₹${Number(bill.other_amount).toFixed(2)}</b></div>` : ''}
+            ${Number(bill.other_amount || 0) !== 0 ? `<div style="display:flex;justify-content:space-between;font-size:10px;margin-top:2px;color:#1b7a3d;"><span>Other Charges</span><b>${Number(bill.other_amount).toFixed(2)}</b></div>` : ''}
             <div class="net-bar">
               <span>Net. Amt.</span>
-              <span>₹${Number(bill.net_amount).toFixed(2)}</span>
+              <span class="net-val">${Number(bill.net_amount).toFixed(2)}</span>
             </div>
           </div>
         </div>
       </div>
-      <script>window.print()<\/script></body></html>`;
+      ${printScript}</body></html>`;
 
-      w.document.write(isThermal ? thermalHtml : a4Html);
+      return { isThermal, html: isThermal ? thermalHtml : a4Html };
+    }
+
+    async function printSaleBill(id) {
+      const [bill, s] = await Promise.all([api('/api/sales/' + id), api('/api/settings')]);
+      const doc = buildSaleBillDoc(bill, s, true);
+      const w = window.open('', '_blank', 'width=860,height=740');
+      w.document.write(doc.html);
       w.document.close();
     }
 

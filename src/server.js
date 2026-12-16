@@ -4,6 +4,8 @@ const fs = require('fs');
 const zlib = require('zlib');
 const multer = require('multer');
 const path = require('path');
+const os = require('os');
+const { execFile } = require('child_process');
 const { parse } = require('csv-parse/sync');
 const db = require('./db');
 
@@ -177,7 +179,7 @@ function buildSmartItemsQuery(rawQ, preferInStock = false, stockedOnly = false) 
 
 function querySmartItems(rawQ, limit = 50, preferInStock = false, offset = 0, stockedOnly = false) {
     const { whereSql, whereParams, orderSql, orderParams } = buildSmartItemsQuery(rawQ, preferInStock, stockedOnly);
-    return db.prepare(`SELECT * FROM items WHERE ${whereSql} ${orderSql} LIMIT ? OFFSET ?`)
+    return db.prepare(`SELECT items.*, COALESCE((SELECT SUM(m.qty) FROM stock_movements m JOIN batches b ON b.id=m.batch_id WHERE b.item_id=items.id), 0) AS stock_units FROM items WHERE ${whereSql} ${orderSql} LIMIT ? OFFSET ?`)
         .all(...whereParams, ...orderParams, limit, offset);
 }
 
@@ -189,7 +191,7 @@ app.get('/api/items', (req, res) => {
     if (req.query.paged === '1') {
         const { whereSql, whereParams, orderSql, orderParams } = buildSmartItemsQuery(req.query.q, preferStock, stockedOnly);
         const total = db.prepare(`SELECT COUNT(*) AS n FROM items WHERE ${whereSql}`).get(...whereParams).n;
-        const items = db.prepare(`SELECT * FROM items WHERE ${whereSql} ${orderSql} LIMIT ? OFFSET ?`)
+        const items = db.prepare(`SELECT items.*, COALESCE((SELECT SUM(m.qty) FROM stock_movements m JOIN batches b ON b.id=m.batch_id WHERE b.item_id=items.id), 0) AS stock_units FROM items WHERE ${whereSql} ${orderSql} LIMIT ? OFFSET ?`)
             .all(...whereParams, ...orderParams, limit, offset);
         return res.json({ items, total, limit, offset });
     }
@@ -215,6 +217,13 @@ app.post('/api/items', (req, res) => {
             sale_rate: Number(b.sale_rate || 0), discount_percent: Number(b.discount_percent || 0),
         });
         const newId = Number(r.lastInsertRowid);
+        const initPacks = Number(b.stock_packs || 0);
+        if (Number.isFinite(initPacks) && initPacks > 0) {
+            const batchId = Number(db.prepare('INSERT INTO batches (item_id, batch_no, expiry, mrp, purchase_rate) VALUES (?,?,?,?,?)')
+                .run(newId, 'OPENING', '2099-12', Number(b.mrp || 0), Number(b.purchase_rate || 0)).lastInsertRowid);
+            db.prepare('INSERT INTO stock_movements (batch_id, qty, reason, ref_type, ref_id) VALUES (?,?,?,?,?)')
+                .run(batchId, Math.round(initPacks * unitsPerPack), 'opening', 'manual_edit', newId);
+        }
         const createdItem = db.prepare('SELECT * FROM items WHERE id=?').get(newId);
         if (createdItem) db.enqueueSync('item', newId, 'upsert', createdItem);
         res.json({ id: newId });
@@ -226,18 +235,43 @@ app.post('/api/items', (req, res) => {
 
 app.put('/api/items/:id', (req, res) => {
     const b = req.body;
+    const itemId = Number(req.params.id);
+    const oldItem = db.prepare('SELECT * FROM items WHERE id=?').get(itemId);
+    if (!oldItem) return res.status(404).json({ error: 'Item not found' });
     const unitsPerPack = Math.max(1, parseInt(b.units_per_pack || 1, 10) || 1);
+    const newMrp = Number(b.mrp || 0);
+    const newPurRate = Number(b.purchase_rate || 0);
     const r = db.prepare(`UPDATE items SET name=@name, company=@company, pack=@pack, composition=@composition, hsn=@hsn,
     gst_percent=@gst_percent, mrp=@mrp, schedule=@schedule, rack=@rack, barcode=@barcode, min_stock=@min_stock,
     units_per_pack=@units_per_pack, purchase_rate=@purchase_rate, sale_rate=@sale_rate, discount_percent=@discount_percent WHERE id=@id`).run({
-        id: req.params.id, name: b.name, company: b.company || '', pack: b.pack || '', composition: b.composition || '',
-        hsn: b.hsn || '', gst_percent: Number(b.gst_percent ?? 12), mrp: Number(b.mrp || 0), schedule: b.schedule || '',
+        id: itemId, name: b.name, company: b.company || '', pack: b.pack || '', composition: b.composition || '',
+        hsn: b.hsn || '', gst_percent: Number(b.gst_percent ?? 12), mrp: newMrp, schedule: b.schedule || '',
         rack: b.rack || '', barcode: b.barcode || null, min_stock: Number(b.min_stock || 0),
-        units_per_pack: unitsPerPack, purchase_rate: Number(b.purchase_rate || 0),
+        units_per_pack: unitsPerPack, purchase_rate: newPurRate,
         sale_rate: Number(b.sale_rate || 0), discount_percent: Number(b.discount_percent || 0),
     });
-    const updatedItem = db.prepare('SELECT * FROM items WHERE id=?').get(req.params.id);
-    if (r.changes && updatedItem) db.enqueueSync('item', req.params.id, 'upsert', updatedItem);
+
+    if (newMrp > 0 && Math.abs(newMrp - Number(oldItem.mrp || 0)) > 0.001) {
+        const latestB = db.prepare('SELECT id FROM batches WHERE item_id=? ORDER BY id DESC LIMIT 1').get(itemId);
+        if (latestB) db.prepare('UPDATE batches SET mrp=? WHERE id=?').run(newMrp, latestB.id);
+    }
+
+    if (b.stock_packs !== undefined && b.stock_packs !== '' && Number.isFinite(Number(b.stock_packs))) {
+        const curUnits = db.prepare('SELECT COALESCE(SUM(m.qty), 0) AS u FROM stock_movements m JOIN batches bt ON bt.id=m.batch_id WHERE bt.item_id=?').get(itemId).u;
+        const targetUnits = Math.round(Number(b.stock_packs) * unitsPerPack);
+        const delta = targetUnits - curUnits;
+        if (Math.abs(delta) > 0.0001) {
+            let batchRow = db.prepare('SELECT id FROM batches WHERE item_id=? ORDER BY id DESC LIMIT 1').get(itemId);
+            const batchId = batchRow
+                ? batchRow.id
+                : Number(db.prepare('INSERT INTO batches (item_id, batch_no, expiry, mrp, purchase_rate) VALUES (?,?,?,?,?)').run(itemId, 'OPENING', '2099-12', newMrp, newPurRate).lastInsertRowid);
+            db.prepare('INSERT INTO stock_movements (batch_id, qty, reason, ref_type, ref_id) VALUES (?,?,?,?,?)')
+                .run(batchId, delta, 'manual_edit', 'manual_edit', itemId);
+        }
+    }
+
+    const updatedItem = db.prepare('SELECT * FROM items WHERE id=?').get(itemId);
+    if (r.changes && updatedItem) db.enqueueSync('item', itemId, 'upsert', updatedItem);
     res.json({ changed: r.changes });
 });
 
@@ -2567,6 +2601,161 @@ app.post('/api/sync/disconnect', (req, res) => {
     db.prepare('DELETE FROM sync_outbox').run();
     db.prepare('DELETE FROM sync_history').run();
     res.json({ ok: true });
+});
+
+function findSystemBrowser() {
+    const browserCandidates = [
+        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+        'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    ];
+    return browserCandidates.find(p => fs.existsSync(p)) || null;
+}
+
+function generatePdfFromHtml(html) {
+    return new Promise((resolve, reject) => {
+        const browser = findSystemBrowser();
+        if (!browser) return reject(new Error('Edge or Chrome not found for PDF export'));
+        const uid = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+        const tmpHtml = path.join(os.tmpdir(), `bill_${uid}.html`);
+        const tmpPdf = path.join(os.tmpdir(), `bill_${uid}.pdf`);
+        const tmpProf = path.join(os.tmpdir(), `prof_${uid}`);
+        fs.writeFileSync(tmpHtml, html, 'utf8');
+        const fileUrl = 'file:///' + tmpHtml.replace(/\\/g, '/');
+        execFile(browser, ['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${tmpProf}`, '--no-pdf-header-footer', `--print-to-pdf=${tmpPdf}`, fileUrl], { timeout: 25000 }, err => {
+            try {
+                if (!fs.existsSync(tmpPdf)) return reject(err || new Error('PDF generation failed'));
+                resolve(fs.readFileSync(tmpPdf));
+            } finally {
+                try { fs.unlinkSync(tmpHtml); } catch {}
+                try { fs.unlinkSync(tmpPdf); } catch {}
+                try { fs.rmSync(tmpProf, { recursive: true, force: true }); } catch {}
+            }
+        });
+    });
+}
+
+app.post('/api/sales/:id/pdf', async (req, res) => {
+    const html = String((req.body && req.body.html) || '');
+    if (!html.trim()) return res.status(400).json({ error: 'Bill HTML is required' });
+    try {
+        const pdfBuf = await generatePdfFromHtml(html);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="Bill_${req.params.id}.pdf"`);
+        res.send(pdfBuf);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// ---------- Direct WhatsApp PDF Sending (whatsapp-web.js) ----------
+const waState = { client: null, status: 'disconnected', qrDataUrl: null, phone: '', error: '' };
+
+function startWhatsAppClient() {
+    if (waState.client) return;
+    const { Client, LocalAuth } = require('whatsapp-web.js');
+    const QRCode = require('qrcode');
+    const browser = findSystemBrowser();
+    if (!browser) {
+        waState.status = 'error';
+        waState.error = 'Chrome or Edge not found on this PC';
+        return;
+    }
+    waState.status = 'initializing';
+    waState.error = '';
+    waState.qrDataUrl = null;
+    const client = new Client({
+        authStrategy: new LocalAuth({ dataPath: path.join(__dirname, '..', 'runtime', 'wa_session') }),
+        puppeteer: {
+            executablePath: browser,
+            headless: true,
+            args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu'],
+        },
+    });
+    waState.client = client;
+    client.on('qr', async qr => {
+        try {
+            waState.qrDataUrl = await QRCode.toDataURL(qr, { width: 240, margin: 1 });
+            waState.status = 'qr';
+        } catch {}
+    });
+    client.on('ready', () => {
+        waState.status = 'ready';
+        waState.qrDataUrl = null;
+        waState.error = '';
+        waState.phone = client.info && client.info.wid ? client.info.wid.user : '';
+    });
+    client.on('auth_failure', msg => {
+        waState.status = 'error';
+        waState.error = msg || 'WhatsApp authentication failed';
+        waState.client = null;
+    });
+    client.on('disconnected', () => {
+        waState.status = 'disconnected';
+        waState.qrDataUrl = null;
+        waState.phone = '';
+        waState.client = null;
+    });
+    client.initialize().catch(e => {
+        waState.status = 'error';
+        waState.error = e.message || 'WhatsApp init failed';
+        waState.client = null;
+    });
+}
+
+app.get('/api/whatsapp/status', (req, res) => {
+    res.json({ status: waState.status, qrDataUrl: waState.qrDataUrl, phone: waState.phone, error: waState.error });
+});
+
+app.post('/api/whatsapp/connect', (req, res) => {
+    try {
+        startWhatsAppClient();
+        res.json({ status: waState.status, qrDataUrl: waState.qrDataUrl, phone: waState.phone, error: waState.error });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+app.post('/api/whatsapp/disconnect', async (req, res) => {
+    try {
+        if (waState.client) {
+            try { await waState.client.logout(); } catch {}
+            try { await waState.client.destroy(); } catch {}
+            waState.client = null;
+        }
+        waState.status = 'disconnected';
+        waState.qrDataUrl = null;
+        waState.phone = '';
+        waState.error = '';
+        const sessDir = path.join(__dirname, '..', 'runtime', 'wa_session');
+        try { fs.rmSync(sessDir, { recursive: true, force: true }); } catch {}
+        res.json({ ok: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+app.post('/api/whatsapp/send-bill', async (req, res) => {
+    try {
+        if (waState.status !== 'ready' || !waState.client) {
+            return res.status(409).json({ needsAuth: true, error: 'WhatsApp is not connected. Please scan the QR code first.' });
+        }
+        const { phone, html, billNo, caption } = req.body || {};
+        const digits = String(phone || '').replace(/\D/g, '');
+        if (digits.length < 10) return res.status(400).json({ error: 'Valid 10-digit WhatsApp number required' });
+        if (!html || !String(html).trim()) return res.status(400).json({ error: 'Bill HTML required' });
+        const waDigits = digits.length === 10 ? ('91' + digits) : (digits.length === 11 && digits.startsWith('0') ? ('91' + digits.slice(1)) : digits);
+
+        const pdfBuf = await generatePdfFromHtml(String(html));
+        const { MessageMedia } = require('whatsapp-web.js');
+        const media = new MessageMedia('application/pdf', pdfBuf.toString('base64'), `${billNo || 'Bill'}.pdf`);
+        const chatId = `${waDigits}@c.us`;
+        await waState.client.sendMessage(chatId, media, { caption: caption || '' });
+        res.json({ ok: true, to: waDigits });
+    } catch (e) {
+        res.status(500).json({ error: e.message || 'Failed to send WhatsApp PDF' });
+    }
 });
 
 const PORT = process.env.PORT || 3000;

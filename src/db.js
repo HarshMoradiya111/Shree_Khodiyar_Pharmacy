@@ -300,7 +300,7 @@ const defaultSettings = {
   state_code: '27',
   invoice_prefix: 'INV-',
   purchase_prefix: 'PUR-',
-  print_format: 'thermal80',
+  print_format: 'half_a4',
   tax_mode: 'inclusive',
   theme: 'blue',
 };
