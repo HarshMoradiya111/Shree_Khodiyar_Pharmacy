@@ -2438,6 +2438,8 @@
             <div class="row">
               <label>Search Bill No / Customer / Phone <input id="sale-list-q" placeholder="INV- or customer..."
                   style="min-width:210px"></label>
+              <label>Search Medicine / MRP <input id="sale-list-med" placeholder="Medicine or MRP (e.g. 425 or 425 m)..."
+                  style="min-width:230px"></label>
               <label>Period
                 <select id="sale-list-period">
                   <option value="all">All Time</option>
@@ -5066,9 +5068,28 @@
     $('#btn-save-sale').onclick = () => saveSaleBill(false);
     $('#btn-save-print-sale').onclick = () => saveSaleBill(true);
 
+    function relativeAgoLabel(dateStr) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || ''));
+      if (!m) return '';
+      const billDt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      const now = new Date();
+      const todayDt = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const days = Math.round((todayDt - billDt) / 86400000);
+      if (days <= 0) return 'Today';
+      if (days === 1) return 'Yesterday';
+      if (days < 7) return `${days} days ago`;
+      if (days < 14) return '1 week ago';
+      if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
+      if (days < 60) return '1 month ago';
+      if (days < 365) return `${Math.floor(days / 30)} months ago`;
+      const yrs = Math.floor(days / 365);
+      return yrs === 1 ? '1 year ago' : `${yrs} years ago`;
+    }
+
     async function loadSaleList() {
       const qs = new URLSearchParams({
         q: $('#sale-list-q').value.trim(),
+        med: $('#sale-list-med') ? $('#sale-list-med').value.trim() : '',
         period: $('#sale-list-period') ? $('#sale-list-period').value : 'all',
         status: $('#sale-list-status') ? $('#sale-list-status').value : 'all',
         sort: $('#sale-list-sort') ? $('#sale-list-sort').value : 'date_desc',
@@ -5079,9 +5100,12 @@
         const net = Number(s.net_amount || 0), p = Number(s.paid_amount || 0), due = Math.max(0, net - p);
         tot += net; paid += Math.min(net, p);
         const stPill = due > 0.01 ? `<span class="pill err">Due ${money(due)}</span>` : `<span class="pill ok">Paid</span>`;
+        const ago = relativeAgoLabel(s.bill_date);
+        const agoBadge = ago ? `<br><small class="pill" style="background:#f1f5f9;color:#475569;">${esc(ago)}</small>` : '';
+        const matchNote = s.matched_items ? `<br><small style="color:var(--accent);font-weight:600;">${esc(s.matched_items)}</small>` : '';
         const wa = `<button type="button" class="small" style="background:#dcfce7;color:#166534;border-color:#86efac;" onclick="sendBillWhatsApp(${s.id})">💬 WhatsApp</button>`;
         return `<tr data-sale-id="${s.id}" data-bill-no="${esc(s.bill_no)}" data-cust-name="${esc(s.customer_name)}" data-net="${net}" data-paid="${p}" data-mode="${esc(s.payment_mode)}">
-      <td><b>${esc(s.bill_no)}</b></td><td>${esc(s.bill_date)}</td><td>${esc(s.customer_name)}</td><td>${esc(s.doctor_name)}</td>
+      <td><b>${esc(s.bill_no)}</b></td><td>${esc(s.bill_date)}${agoBadge}</td><td>${esc(s.customer_name)}${matchNote}</td><td>${esc(s.doctor_name)}</td>
       <td>${s.item_count}</td><td><span class="pill">${s.payment_mode}</span></td><td><strong>${money(net)}</strong></td><td>${stPill}</td>
       <td><button class="small" onclick="printSaleBill(${s.id})">Print</button> <button class="small" onclick="editSaleBill(${s.id})">Edit</button> <button class="small" onclick="openPayModal('sales',${s.id},'${esc(s.bill_no)}',${net},${p},'${s.payment_mode}')">Pay</button> ${wa}</td>
     </tr>`;
@@ -5089,6 +5113,7 @@
       if ($('#sale-list-sum')) $('#sale-list-sum').innerHTML = `Showing <b>${list.length}</b> bills &nbsp;|&nbsp; Total: <b>${money(tot)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> &nbsp;|&nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;
     }
     let slTimer; $('#sale-list-q').oninput = () => { clearTimeout(slTimer); slTimer = setTimeout(loadSaleList, 150); };
+    if ($('#sale-list-med')) $('#sale-list-med').oninput = () => { clearTimeout(slTimer); slTimer = setTimeout(loadSaleList, 200); };
     if ($('#sale-list-sort')) $('#sale-list-sort').onchange = loadSaleList;
     if ($('#sale-list-period')) $('#sale-list-period').onchange = loadSaleList;
     if ($('#sale-list-status')) $('#sale-list-status').onchange = loadSaleList;

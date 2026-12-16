@@ -1040,6 +1040,7 @@ app.get('/api/sales/substitutes', (req, res) => {
 
 app.get('/api/sales', (req, res) => {
     const q = `%${(req.query.q || '').trim()}%`;
+    const medRaw = (req.query.med || '').trim();
     const fromDate = periodFromDate(req.query.period || 'all');
     const status = req.query.status || 'all';
     const statusSql = status === 'due' ? 'AND (s.net_amount - s.paid_amount) > 0.01' : (status === 'paid' ? 'AND (s.net_amount - s.paid_amount) <= 0.01' : '');
@@ -1048,15 +1049,55 @@ app.get('/api/sales', (req, res) => {
         : (sortKey === 'party_desc' ? 's.customer_name DESC, s.bill_date DESC'
             : (SORT_MAP[sortKey] || SORT_MAP.date_desc).replace(/(\w+) (ASC|DESC)/g, 's.$1 $2'));
 
+    let medWhereSql = '';
+    const medParams = [];
+    let matchedSelectSql = "'' AS matched_items";
+    if (medRaw) {
+        const conds = [];
+        const rangeMatch = /^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/.exec(medRaw);
+        if (rangeMatch) {
+            conds.push('(si.mrp BETWEEN ? AND ? OR i.mrp BETWEEN ? AND ?)');
+            const lo = Number(rangeMatch[1]), hi = Number(rangeMatch[2]);
+            medParams.push(lo, hi, lo, hi);
+        } else {
+            const tokens = medRaw.split(/\s+/).filter(Boolean);
+            for (const tok of tokens) {
+                const mrpNumSplit = /^(\d+(?:\.\d+)?)([a-zA-Z]+)$/.exec(tok);
+                if (mrpNumSplit) {
+                    const num = Number(mrpNumSplit[1]);
+                    const txt = `%${mrpNumSplit[2]}%`;
+                    conds.push('(ABS(si.mrp - ?) < 0.01 OR ABS(i.mrp - ?) < 0.01)');
+                    conds.push('(i.name LIKE ? OR i.composition LIKE ? OR i.company LIKE ?)');
+                    medParams.push(num, num, txt, txt, txt);
+                } else if (/^\d+(?:\.\d+)?$/.test(tok)) {
+                    const num = Number(tok);
+                    const like = `%${tok}%`;
+                    conds.push('(ABS(si.mrp - ?) < 0.01 OR ABS(i.mrp - ?) < 0.01 OR CAST(si.mrp AS TEXT) LIKE ? OR i.name LIKE ?)');
+                    medParams.push(num, num, like, like);
+                } else {
+                    const like = `%${tok}%`;
+                    conds.push('(i.name LIKE ? OR i.composition LIKE ? OR i.company LIKE ?)');
+                    medParams.push(like, like, like);
+                }
+            }
+        }
+        if (conds.length) {
+            const condStr = conds.join(' AND ');
+            medWhereSql = `AND EXISTS (SELECT 1 FROM sale_items si JOIN items i ON i.id = si.item_id WHERE si.sale_id = s.id AND ${condStr})`;
+            matchedSelectSql = `(SELECT GROUP_CONCAT(DISTINCT i.name || ' (MRP ₹' || printf('%.2f', si.mrp) || ')') FROM sale_items si JOIN items i ON i.id = si.item_id WHERE si.sale_id = s.id AND ${condStr}) AS matched_items`;
+        }
+    }
+
     const rows = db.prepare(`
     SELECT s.*,
-      (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) AS item_count
+      (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) AS item_count,
+      ${matchedSelectSql}
     FROM sales s
     WHERE (s.bill_no LIKE ? OR s.customer_name LIKE ? OR s.customer_phone LIKE ?)
-      AND s.bill_date >= ? ${statusSql}
+      AND s.bill_date >= ? ${statusSql} ${medWhereSql}
     ORDER BY ${orderSql}
     LIMIT 200
-  `).all(q, q, q, fromDate);
+  `).all(...(medWhereSql ? medParams : []), q, q, q, fromDate, ...medParams);
     res.json(rows);
 });
 
