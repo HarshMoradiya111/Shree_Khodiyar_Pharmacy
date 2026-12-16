@@ -606,6 +606,172 @@ app.delete('/api/purchase-orders/:id', (req, res) => {
     res.json({ changed: db.prepare('DELETE FROM purchase_orders WHERE id=?').run(req.params.id).changes });
 });
 
+app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'CSV file is required' });
+  const rawText = req.file.buffer.toString('utf8');
+  if (!rawText.trim()) return res.status(400).json({ error: 'CSV file is empty' });
+
+  const normKey = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const pickAny = (row, keys) => {
+    for (const k of Object.keys(row)) {
+      if (keys.includes(normKey(k))) return String(row[k] ?? '').trim();
+    }
+    return '';
+  };
+  const parseNum = v => {
+    const n = parseFloat(String(v || '').replace(/[₹,\s%]/g, ''));
+    return Number.isFinite(n) ? n : 0;
+  };
+  const normCsvDate = s => {
+    const t = String(s || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
+    if (/^\d{8}$/.test(t)) return `${t.slice(4, 8)}-${t.slice(2, 4)}-${t.slice(0, 2)}`;
+    const m = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/.exec(t);
+    if (m) {
+      const yr = m[3].length === 2 ? '20' + m[3] : m[3];
+      return `${yr}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    }
+    return '';
+  };
+
+  let header = { supplier_id: null, supplier_name: '', supplier_bill_no: '', bill_date: '' };
+  let parsedRows = [];
+
+  try {
+    const rawLines = rawText.split(/\r?\n/).filter(l => l.trim());
+    const firstCols = parse(rawLines[0], { relax_column_count: true })[0] || [];
+    const isHT = firstCols[0] === 'H' || firstCols[0] === 'T';
+
+    if (isHT) {
+      for (const line of rawLines) {
+        const c = parse(line, { relax_column_count: true })[0] || [];
+        if (c[0] === 'H') {
+          header.supplier_bill_no = String(c[1] || '').trim();
+          header.supplier_name = String(c[2] || '').trim();
+          header.bill_date = normCsvDate(c[3]);
+        } else if (c[0] === 'T') {
+          const name = String(c[2] || '').trim();
+          if (!name) continue;
+          parsedRows.push({
+            name,
+            company: String(c[5] || '').trim(),
+            pack: '',
+            hsn: '',
+            batch_no: String(c[6] || '').trim() || 'IMP',
+            expiry: String(c[7] || '').replace(/^'/, '').trim() || '12/28',
+            qty: parseNum(c[9]) || parseNum(c[3]) || 1,
+            free_qty: parseNum(c[10]) || 0,
+            purchase_rate: parseNum(c[8]) || parseNum(c[18]) || 0,
+            mrp: parseNum(c[17]) || parseNum(c[11]) || 0,
+            discount_percent: parseNum(c[13]) || 0,
+            gst_percent: parseNum(c[12]) || 12,
+            amount: parseNum(c[16]) || 0,
+          });
+        }
+      }
+    } else {
+      const records = parse(req.file.buffer, { columns: true, skip_empty_lines: true, bom: true, relax_column_count: true, trim: true });
+      for (const row of records) {
+        const supNm = pickAny(row, ['supplier', 'suppliername', 'party', 'partyname', 'distributor', 'vendor']);
+        if (supNm && !header.supplier_name) header.supplier_name = supNm;
+        const bNo = pickAny(row, ['billno', 'supplierbillno', 'invoiceno', 'invno', 'challanno', 'refno']);
+        if (bNo && !header.supplier_bill_no) header.supplier_bill_no = bNo;
+        const bDt = pickAny(row, ['billdate', 'invoicedate', 'date', 'invdate']);
+        if (bDt && !header.bill_date) header.bill_date = normCsvDate(bDt);
+
+        const name = pickAny(row, ['name', 'medicinename', 'item', 'itemname', 'product', 'productname', 'description', 'particulars', 'drugname']);
+        if (!name) continue;
+
+        const qty = parseNum(pickAny(row, ['qty', 'quantity', 'billedqty', 'pqty', 'purqty', 'packs', 'strips'])) || 1;
+        const freeQty = parseNum(pickAny(row, ['free', 'freeqty', 'sch', 'scheme', 'bonus']));
+        const mrp = parseNum(pickAny(row, ['mrp', 'mrprate', 'price', 'maxretailprice']));
+        let pRate = parseNum(pickAny(row, ['purchaserate', 'purrate', 'prate', 'ptr', 'rate', 'unitrate', 'basicrate', 'netrate', 'cost']));
+        const amount = parseNum(pickAny(row, ['amount', 'total', 'totalamount', 'netamt', 'netamount', 'gross', 'grossamount', 'value']));
+        if (pRate <= 0 && amount > 0 && qty > 0) pRate = +(amount / qty).toFixed(2);
+        const discPct = parseNum(pickAny(row, ['disc', 'discper', 'discount', 'discountpercent', 'discpct']));
+
+        let gstRaw = pickAny(row, ['gst', 'gstper', 'gstpercent', 'tax', 'taxper', 'igst', 'igstper']);
+        let gstPct = gstRaw !== '' ? parseNum(gstRaw) : NaN;
+        if (isNaN(gstPct)) {
+          const cg = pickAny(row, ['cgst', 'cgstper']);
+          const sg = pickAny(row, ['sgst', 'sgstper']);
+          if (cg !== '' || sg !== '') gstPct = parseNum(cg) + parseNum(sg);
+        }
+
+        parsedRows.push({
+          name,
+          company: pickAny(row, ['company', 'mfg', 'manufacturer', 'manufacturername', 'mfr', 'brand']),
+          pack: pickAny(row, ['pack', 'packing', 'packsize', 'packsizelabel', 'unit']),
+          hsn: pickAny(row, ['hsn', 'hsncode', 'hsncd']),
+          batch_no: pickAny(row, ['batch', 'batchno', 'batchnumber', 'lot', 'lotno']) || 'IMP',
+          expiry: pickAny(row, ['expiry', 'exp', 'expdate', 'expirydate', 'expdt']) || '12/28',
+          qty,
+          free_qty: freeQty,
+          mrp,
+          purchase_rate: pRate,
+          discount_percent: discPct,
+          gst_percent: Number.isFinite(gstPct) ? gstPct : null,
+          amount,
+        });
+      }
+    }
+  } catch (e) {
+    return res.status(400).json({ error: 'Could not parse purchase CSV: ' + e.message });
+  }
+
+  if (!parsedRows.length) return res.status(400).json({ error: 'No medicine rows found in CSV' });
+
+  const findItem = db.prepare("SELECT * FROM items WHERE active=1 AND (LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(LTRIM(name, '*& ')) = LOWER(TRIM(?))) LIMIT 1");
+  const insItem = db.prepare(`INSERT INTO items (name, company, pack, units_per_pack, composition, hsn, gst_percent, mrp, purchase_rate, sale_rate, active)
+    VALUES (?,?,?,1,'',?,?,?,?,?,1)`);
+  const findSup = db.prepare("SELECT id, name FROM parties WHERE type='supplier' AND LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1");
+  const insSup = db.prepare("INSERT INTO parties (name, type, state_code) VALUES (?, 'supplier', '24')");
+
+  let matched = 0, created = 0;
+  const itemsOut = [];
+
+  db.transaction(() => {
+    if (header.supplier_name) {
+      let sup = findSup.get(header.supplier_name);
+      if (!sup) {
+        const sr = insSup.run(header.supplier_name);
+        sup = { id: Number(sr.lastInsertRowid), name: header.supplier_name };
+      }
+      header.supplier_id = sup.id;
+    }
+
+    for (const r of parsedRows) {
+      let it = findItem.get(r.name, r.name);
+      if (it) {
+        matched++;
+      } else {
+        const g = r.gst_percent != null ? r.gst_percent : 12;
+        const ir = insItem.run(r.name, r.company, r.pack, r.hsn, g, r.mrp, r.purchase_rate, r.mrp);
+        it = db.prepare('SELECT * FROM items WHERE id=?').get(Number(ir.lastInsertRowid));
+        created++;
+      }
+      const normExp = normalizeExpiry(r.expiry) || '2028-12';
+      const expMMYY = /^\d{4}-\d{2}$/.test(normExp) ? `${normExp.slice(5, 7)}/${normExp.slice(2, 4)}` : r.expiry;
+      itemsOut.push({
+        item_id: it.id,
+        name: it.name,
+        pack: r.pack || it.pack || '',
+        batch_no: r.batch_no,
+        expiry: expMMYY,
+        qty: r.qty,
+        free_qty: r.free_qty,
+        mrp: r.mrp || Number(it.mrp || 0),
+        purchase_rate: r.purchase_rate || Number(it.purchase_rate || 0),
+        discount_percent: r.discount_percent,
+        gst_percent: r.gst_percent != null ? r.gst_percent : Number(it.gst_percent ?? 12),
+        csv_amount: r.amount > 0 ? r.amount : null,
+      });
+    }
+  })();
+
+  res.json({ header, items: itemsOut, stats: { rows: itemsOut.length, matched, created } });
+});
+
 app.post('/api/purchases', (req, res) => {
     const b = req.body;
     if (!b.supplier_id) return res.status(400).json({ error: 'Supplier is required' });

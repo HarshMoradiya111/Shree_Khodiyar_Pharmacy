@@ -717,6 +717,31 @@
       background: var(--accent-soft);
     }
 
+    #sale-ac tbody tr.sel,
+    #po-ac tbody tr.sel,
+    #pur-ac tbody tr.sel,
+    .ac-item.sel {
+      background: #1e293b;
+      color: #ffffff;
+    }
+
+    #sale-ac tbody tr.sel td,
+    #sale-ac tbody tr.sel small,
+    #po-ac tbody tr.sel td,
+    #po-ac tbody tr.sel small,
+    #pur-ac tbody tr.sel td,
+    #pur-ac tbody tr.sel small,
+    .ac-item.sel small {
+      color: #cbd5e1 !important;
+    }
+
+    #sale-ac tbody tr:hover:not(.sel),
+    #po-ac tbody tr:hover:not(.sel),
+    #pur-ac tbody tr:hover:not(.sel),
+    .ac-item:hover:not(.sel) {
+      background: #f1f5f9;
+    }
+
     .pill {
       display: inline-block;
       padding: 2px 7px;
@@ -2984,6 +3009,12 @@
             <div class="row">
               <label>Supplier*
                 <div style="display:flex;gap:6px;align-items:center;">
+                  <div style="position:relative;">
+                    <input id="pur-supplier-search" placeholder="Search supplier..." autocomplete="off" style="min-width:170px">
+                    <div id="pur-sup-ac" class="panel hidden"
+                      style="position:absolute;z-index:35;left:0;min-width:260px;max-height:240px;overflow:auto;padding:0;margin-top:2px;box-shadow:0 8px 24px rgba(15,23,42,.18);">
+                    </div>
+                  </div>
                   <select id="pur-supplier" style="min-width:210px"></select>
                   <button type="button" class="small" id="btn-quick-sup" title="Add New Supplier">+ New</button>
                 </div>
@@ -3002,12 +3033,18 @@
               <label>Paid Amount <input id="pur-paid" type="number" step="0.01" value="0"
                   style="min-width:100px"></label>
             </div>
-            <div style="margin-top:12px;position:relative;">
-              <label>Add Medicine to Bill <input id="pur-item-search"
-                  placeholder="Name, salt, company, or MRP (e.g. 120)..." autocomplete="off"
-                  style="min-width:360px"></label>
-              <div id="pur-ac" class="panel hidden"
-                style="position:absolute;z-index:30;width:min(820px,calc(100vw - 260px));max-height:290px;overflow:auto;padding:0;margin-top:2px;box-shadow:0 8px 24px rgba(15,23,42,.18);">
+            <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
+              <div style="position:relative;">
+                <label>Add Medicine to Bill <input id="pur-item-search"
+                    placeholder="Name, salt, company, or MRP (e.g. 120)..." autocomplete="off"
+                    style="min-width:360px"></label>
+                <div id="pur-ac" class="panel hidden"
+                  style="position:absolute;z-index:30;width:min(820px,calc(100vw - 260px));max-height:290px;overflow:auto;padding:0;margin-top:2px;box-shadow:0 8px 24px rgba(15,23,42,.18);">
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;padding-bottom:2px;">
+                <input type="file" id="pur-csv-file" accept=".csv,.txt" style="max-width:210px;font-size:12px;">
+                <button type="button" class="small" id="btn-import-pur-csv">📥 Import Bill CSV</button>
               </div>
             </div>
           </div>
@@ -3960,12 +3997,23 @@
       }
     });
 
-    const PUR_HDR_ORDER = ['#pur-supplier', '#pur-type', '#pur-sup-bill', '#pur-date', '#pur-pay-mode', '#pur-paid', '#pur-item-search'];
+    const PUR_HDR_ORDER = ['#pur-supplier-search', '#pur-supplier', '#pur-type', '#pur-sup-bill', '#pur-date', '#pur-pay-mode', '#pur-paid', '#pur-item-search'];
     PUR_HDR_ORDER.forEach((selId, idx) => {
       const el = $(selId);
       if (!el) return;
       el.addEventListener('keydown', e => {
         if (e.key !== 'Enter') return;
+        if (selId === '#pur-supplier-search') {
+          const ac = $('#pur-sup-ac');
+          const picked = ac && !ac.classList.contains('hidden') && (ac.querySelector('.ac-item.sel[data-sup-id]') || ac.querySelector('.ac-item[data-sup-id]'));
+          if (picked) {
+            e.preventDefault();
+            picked.click();
+            const typeEl = $('#pur-type');
+            if (typeEl) typeEl.focus();
+            return;
+          }
+        }
         if (selId === '#pur-item-search') {
           const firstAc = $('#pur-ac').querySelector('tr.sel[data-ac]') || $('#pur-ac').querySelector('[data-ac]');
           if (!$('#pur-ac').classList.contains('hidden') && firstAc) {
@@ -4220,12 +4268,25 @@
       renderPoLines();
       loadPoList();
     }
+    function scrollAcRowIntoView(acEl, tr) {
+      if (!acEl || !tr) return;
+      const thead = acEl.querySelector('thead');
+      const headH = thead ? thead.offsetHeight : 0;
+      const top = tr.offsetTop;
+      const bottom = top + tr.offsetHeight;
+      if (top - headH < acEl.scrollTop) {
+        acEl.scrollTop = Math.max(0, top - headH);
+      } else if (bottom > acEl.scrollTop + acEl.clientHeight) {
+        acEl.scrollTop = bottom - acEl.clientHeight;
+      }
+    }
+
     function bindMedAcTable(inputEl, acEl, attrName, rateLabel, rateFn, onPick) {
       let timer, selIdx = 0, curList = [];
       const highlight = () => {
         const trs = [...acEl.querySelectorAll(`tr[${attrName}]`)];
         trs.forEach((tr, i) => tr.classList.toggle('sel', i === selIdx));
-        if (trs[selIdx]) trs[selIdx].scrollIntoView({ block: 'nearest' });
+        scrollAcRowIntoView(acEl, trs[selIdx]);
       };
       inputEl.addEventListener('keydown', e => {
         if (acEl.classList.contains('hidden') || !curList.length) return;
@@ -4511,9 +4572,10 @@
 
     let saleAcTimer, saleAcSel = 0, saleAcList = [];
     function updateSaleAcHighlight() {
-      const trs = [...$('#sale-ac').querySelectorAll('tr[data-sac]')];
+      const ac = $('#sale-ac');
+      const trs = [...ac.querySelectorAll('tr[data-sac]')];
       trs.forEach((tr, i) => tr.classList.toggle('sel', i === saleAcSel));
-      if (trs[saleAcSel]) trs[saleAcSel].scrollIntoView({ block: 'nearest' });
+      scrollAcRowIntoView(ac, trs[saleAcSel]);
     }
     $('#sale-item-search').addEventListener('keydown', e => {
       if ($('#sale-ac').classList.contains('hidden') || !saleAcList.length) return;
@@ -5175,7 +5237,72 @@
       }, 20);
     });
 
-    $('#pur-supplier').onchange = renderPurchaseLines;
+    function syncPurSupplierSearch() {
+      const s = purSuppliers.find(x => String(x.id) === String($('#pur-supplier').value));
+      if ($('#pur-supplier-search')) $('#pur-supplier-search').value = s ? s.name : '';
+    }
+
+    function renderPurSupplierAc(q) {
+      const ac = $('#pur-sup-ac');
+      const term = String(q || '').trim().toLowerCase();
+      const list = term
+        ? purSuppliers.filter(s =>
+            (s.name || '').toLowerCase().includes(term) ||
+            (s.phone || '').toLowerCase().includes(term) ||
+            (s.gstin || '').toLowerCase().includes(term)
+          ).slice(0, 25)
+        : purSuppliers.slice(0, 25);
+      if (!list.length) {
+        ac.innerHTML = '<div style="padding:8px 10px;color:var(--muted);font-size:12px;">No matching supplier</div>';
+        ac.classList.remove('hidden');
+        return;
+      }
+      ac.innerHTML = list.map((s, idx) =>
+        `<div class="ac-item${idx === 0 ? ' sel' : ''}" data-sup-id="${s.id}" style="padding:7px 10px;cursor:pointer;border-bottom:1px solid var(--border);font-size:12px;">
+          <b>${esc(s.name)}</b>${s.state_code ? ` <small style="color:var(--muted)">(State ${esc(s.state_code)})</small>` : ''}${s.phone ? `<br><small style="color:var(--muted)">${esc(s.phone)}</small>` : ''}
+        </div>`
+      ).join('');
+      ac.classList.remove('hidden');
+    }
+
+    $('#pur-supplier-search').addEventListener('input', e => renderPurSupplierAc(e.target.value));
+    $('#pur-supplier-search').addEventListener('focus', e => {
+      if (purSuppliers.length) renderPurSupplierAc(e.target.value);
+    });
+    $('#pur-supplier-search').addEventListener('keydown', e => {
+      const ac = $('#pur-sup-ac');
+      if (e.key === 'Escape') { ac.classList.add('hidden'); return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      if (ac.classList.contains('hidden')) {
+        if (purSuppliers.length) renderPurSupplierAc(e.target.value);
+        if (ac.classList.contains('hidden')) return;
+        e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      const rows = [...ac.querySelectorAll('.ac-item[data-sup-id]')];
+      if (!rows.length) return;
+      let i = rows.findIndex(r => r.classList.contains('sel'));
+      if (i >= 0) rows[i].classList.remove('sel');
+      i = e.key === 'ArrowDown' ? (i + 1) % rows.length : (i <= 0 ? rows.length - 1 : i - 1);
+      rows[i].classList.add('sel');
+      rows[i].scrollIntoView({ block: 'nearest' });
+    });
+    $('#pur-sup-ac').addEventListener('click', e => {
+      const row = e.target.closest('[data-sup-id]');
+      if (!row) return;
+      $('#pur-supplier').value = row.dataset.supId;
+      syncPurSupplierSearch();
+      $('#pur-sup-ac').classList.add('hidden');
+      renderPurchaseLines();
+    });
+    document.addEventListener('click', e => {
+      if (!e.target.closest('#pur-supplier-search') && !e.target.closest('#pur-sup-ac')) {
+        $('#pur-sup-ac').classList.add('hidden');
+      }
+    });
+
+    $('#pur-supplier').onchange = () => { syncPurSupplierSearch(); renderPurchaseLines(); };
     $('#pur-type').onchange = renderPurchaseLines;
     $('#btn-quick-sup').onclick = () => { $('#qsf').reset(); $('#qs-msg').innerHTML = ''; $('#sup-modal').classList.remove('hidden'); };
     $('#qsf').onsubmit = async e => {
@@ -5186,12 +5313,15 @@
         $('#sup-modal').classList.add('hidden');
         await initPurchaseView();
         $('#pur-supplier').value = String(res.id);
+        syncPurSupplierSearch();
         renderPurchaseLines();
       } catch (err) { $('#qs-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
     };
 
     function calcPurchaseLine(l, purType) {
-      const gross = Number(l.qty || 0) * Number(l.purchase_rate || 0);
+      const gross = (l.csv_amount != null && Number.isFinite(Number(l.csv_amount)))
+        ? Number(l.csv_amount)
+        : Number(l.qty || 0) * Number(l.purchase_rate || 0);
       const dAmt = gross * (Number(l.discount_percent || 0) / 100);
       const taxable = gross - dAmt;
       const gstPct = purType === 'non_gst' ? 0 : Number(l.gst_percent || 0);
@@ -5254,6 +5384,7 @@
             purLines[idx][f] = inp.value;
           } else {
             purLines[idx][f] = f === 'batch_no' ? inp.value : Number(inp.value || 0);
+            if (f === 'qty' || f === 'purchase_rate') purLines[idx].csv_amount = null;
           }
           updatePurchaseTotals();
         };
@@ -5261,6 +5392,39 @@
 
       updatePurchaseTotals();
     }
+
+    $('#btn-import-pur-csv').onclick = async () => {
+      const fileInp = $('#pur-csv-file');
+      const file = fileInp && fileInp.files && fileInp.files[0];
+      if (!file) {
+        $('#pur-msg').innerHTML = '<div class="msg err">Please choose a CSV bill file first.</div>';
+        return;
+      }
+      $('#pur-msg').innerHTML = '<div class="msg ok">Importing CSV bill...</div>';
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const r = await fetch('/api/purchases/parse-csv', { method: 'POST', body: fd });
+        const res = await r.json();
+        if (!r.ok) throw new Error(res.error || 'CSV import failed');
+        if (res.header && res.header.supplier_id) {
+          purSuppliers = await api('/api/parties?type=supplier');
+          $('#pur-supplier').innerHTML =
+            purSuppliers.map(s => `<option value="${s.id}">${esc(s.name)}${s.state_code ? ' (State ' + esc(s.state_code) + ')' : ''}</option>`).join('');
+          $('#pur-supplier').value = String(res.header.supplier_id);
+          syncPurSupplierSearch();
+        }
+        if (res.header && res.header.supplier_bill_no) $('#pur-sup-bill').value = res.header.supplier_bill_no;
+        if (res.header && res.header.bill_date) $('#pur-date').value = res.header.bill_date;
+        purLines = (res.items || []).map(x => ({ ...x }));
+        renderPurchaseLines();
+        fileInp.value = '';
+        const st = res.stats || {};
+        $('#pur-msg').innerHTML = `<div class="msg ok">Imported ${st.rows ?? purLines.length} items (${st.matched ?? 0} matched, ${st.created ?? 0} created). Review &amp; press Ctrl+S to save.</div>`;
+      } catch (err) {
+        $('#pur-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      }
+    };
 
     $('#btn-clear-purchase').onclick = () => { purLines = []; $('#pur-sup-bill').value = ''; $('#pur-msg').innerHTML = ''; renderPurchaseLines(); };
     $('#btn-save-purchase').onclick = async () => {
