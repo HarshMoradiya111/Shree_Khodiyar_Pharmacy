@@ -3103,8 +3103,15 @@
         <!-- NEW PURCHASE BILL VIEW -->
         <section id="v-purchase-new" class="hidden">
           <div class="page-head">
-            <h2 class="page-title">New Purchase Bill</h2>
-            <div class="breadcrumb">Purchase / New Purchase Bill</div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <h2 class="page-title" id="pur-new-title" style="margin:0;">New Purchase Bill</h2>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="small" id="btn-pur-new-prev" title="Previous Bill from Purchase List">◀ Prev Bill</button>
+                <button type="button" class="small" id="btn-pur-new-next" title="Next Bill from Purchase List">Next Bill ▶</button>
+                <button type="button" class="small hidden" id="btn-pur-new-reset" title="Switch back to New Purchase Bill">+ New Bill</button>
+              </div>
+            </div>
+            <div class="breadcrumb" id="pur-new-breadcrumb">Purchase / New Purchase Bill</div>
           </div>
           <div class="panel">
             <div class="row">
@@ -5554,11 +5561,15 @@
 
     async function initPurchaseView() {
       if (!$('#pur-date').value) $('#pur-date').value = new Date().toISOString().slice(0, 10);
+      const prevSup = $('#pur-supplier').value;
       storeSettings = await api('/api/settings');
       purSuppliers = await api('/api/parties?type=supplier');
       $('#pur-supplier').innerHTML = '<option value="">-- Select Supplier --</option>' +
         purSuppliers.map(s => `<option value="${s.id}">${esc(s.name)}${s.state_code ? ' (State ' + esc(s.state_code) + ')' : ''}</option>`).join('');
+      if (prevSup) $('#pur-supplier').value = prevSup;
+      syncPurSupplierSearch();
       renderPurchaseLines();
+      updatePurEditorNavButtons();
     }
 
     bindMedAcTable($('#pur-item-search'), $('#pur-ac'), 'data-ac', 'Pur.Rate', it => it.purchase_rate, it => {
@@ -5764,27 +5775,129 @@
       }
     };
 
-    $('#btn-clear-purchase').onclick = () => { purLines = []; $('#pur-sup-bill').value = ''; $('#pur-msg').innerHTML = ''; renderPurchaseLines(); };
+    let editingPurchaseId = null, curPurEditorIdx = -1;
+    function toMmYy(exp) {
+      const m = /^(\d{4})-(\d{2})$/.exec(String(exp || '').trim());
+      return m ? `${m[2]}/${m[1].slice(2)}` : String(exp || '');
+    }
+    function updatePurEditorNavButtons() {
+      const prevBtn = $('#btn-pur-new-prev');
+      const nextBtn = $('#btn-pur-new-next');
+      const resetBtn = $('#btn-pur-new-reset');
+      if (resetBtn) resetBtn.classList.toggle('hidden', !editingPurchaseId);
+      if (prevBtn) prevBtn.disabled = (editingPurchaseId !== null && curPurEditorIdx <= 0 && purListRows.length > 0);
+      if (nextBtn) nextBtn.disabled = (editingPurchaseId === null || curPurEditorIdx < 0 || curPurEditorIdx >= purListRows.length - 1);
+    }
+    function resetPurchaseEditor() {
+      editingPurchaseId = null;
+      curPurEditorIdx = -1;
+      purLines = [];
+      if ($('#pur-new-title')) $('#pur-new-title').textContent = 'New Purchase Bill';
+      if ($('#pur-new-breadcrumb')) $('#pur-new-breadcrumb').textContent = 'Purchase / New Purchase Bill';
+      if ($('#btn-save-purchase')) $('#btn-save-purchase').textContent = 'Save Purchase Bill';
+      $('#pur-supplier').value = '';
+      if ($('#pur-supplier-search')) $('#pur-supplier-search').value = '';
+      $('#pur-type').value = 'gst';
+      $('#pur-sup-bill').value = '';
+      $('#pur-date').value = new Date().toISOString().slice(0, 10);
+      $('#pur-pay-mode').value = 'credit';
+      $('#pur-paid').value = '0';
+      $('#pur-msg').innerHTML = '';
+      renderPurchaseLines();
+      updatePurEditorNavButtons();
+    }
+    async function editPurchaseBill(id) {
+      if (!purListRows.length) {
+        const res = await api('/api/purchases?paged=1&limit=200&offset=0&sort=date_desc');
+        purListRows = Array.isArray(res) ? res : (res.items || []);
+      }
+      curPurEditorIdx = purListRows.findIndex(r => r.id === Number(id));
+      const b = await api('/api/purchases/' + id);
+      editingPurchaseId = Number(b.id);
+      if (!purSuppliers.length) {
+        purSuppliers = await api('/api/parties?type=supplier');
+        $('#pur-supplier').innerHTML = '<option value="">-- Select Supplier --</option>' +
+          purSuppliers.map(s => `<option value="${s.id}">${esc(s.name)}${s.state_code ? ' (State ' + esc(s.state_code) + ')' : ''}</option>`).join('');
+      }
+      if (!document.querySelector('#v-purchase-new:not(.hidden)')) {
+        showView('purchase-new');
+      }
+      $('#pur-supplier').value = String(b.supplier_id || '');
+      syncPurSupplierSearch();
+      $('#pur-type').value = b.bill_type === 'non_gst' ? 'non_gst' : 'gst';
+      $('#pur-sup-bill').value = b.supplier_bill_no || '';
+      $('#pur-date').value = b.bill_date || new Date().toISOString().slice(0, 10);
+      $('#pur-pay-mode').value = ['credit', 'cash', 'bank', 'upi'].includes(b.payment_mode) ? (b.payment_mode === 'upi' ? 'bank' : b.payment_mode) : 'credit';
+      $('#pur-paid').value = Number(b.paid_amount || 0);
+      purLines = (b.items || []).map(it => ({
+        item_id: it.item_id,
+        name: it.item_name,
+        pack: it.pack || '',
+        batch_no: it.batch_no || '',
+        expiry: toMmYy(it.expiry),
+        qty: Number(it.qty || 0),
+        free_qty: Number(it.free_qty || 0),
+        mrp: Number(it.mrp || 0),
+        purchase_rate: Number(it.purchase_rate || 0),
+        discount_percent: Number(it.discount_percent || 0),
+        gst_percent: Number(it.gst_percent || 0),
+      }));
+      if ($('#pur-new-title')) $('#pur-new-title').textContent = `Edit Purchase Bill — ${b.bill_no}`;
+      if ($('#pur-new-breadcrumb')) $('#pur-new-breadcrumb').textContent = `Purchase / Edit ${b.bill_no}`;
+      if ($('#btn-save-purchase')) $('#btn-save-purchase').textContent = 'Update Purchase Bill';
+      $('#pur-msg').innerHTML = `<div class="msg ok">Loaded <b>${esc(b.bill_no)}</b> (${esc(b.supplier_name)}, ${esc(b.bill_date)}). Edit and click Update Purchase Bill.</div>`;
+      renderPurchaseLines();
+      updatePurEditorNavButtons();
+    }
+    async function navigatePurchaseFromEditor(dir) {
+      if (!purListRows.length) {
+        const res = await api('/api/purchases?paged=1&limit=200&offset=0&sort=date_desc');
+        purListRows = Array.isArray(res) ? res : (res.items || []);
+      }
+      if (!purListRows.length) return;
+      let nextIdx;
+      if (editingPurchaseId === null || curPurEditorIdx < 0) {
+        nextIdx = 0;
+      } else {
+        nextIdx = curPurEditorIdx + dir;
+      }
+      if (nextIdx >= 0 && nextIdx < purListRows.length) {
+        await editPurchaseBill(purListRows[nextIdx].id);
+      }
+    }
+    if ($('#btn-pur-new-prev')) $('#btn-pur-new-prev').onclick = () => navigatePurchaseFromEditor(-1);
+    if ($('#btn-pur-new-next')) $('#btn-pur-new-next').onclick = () => navigatePurchaseFromEditor(1);
+    if ($('#btn-pur-new-reset')) $('#btn-pur-new-reset').onclick = resetPurchaseEditor;
+
+    $('#btn-clear-purchase').onclick = resetPurchaseEditor;
     $('#btn-save-purchase').onclick = async () => {
       $('#pur-msg').innerHTML = '';
       try {
-        const res = await api('/api/purchases', {
-          method: 'POST',
+        const payload = {
+          supplier_id: Number($('#pur-supplier').value),
+          bill_type: $('#pur-type').value,
+          supplier_bill_no: $('#pur-sup-bill').value,
+          bill_date: $('#pur-date').value,
+          payment_mode: $('#pur-pay-mode').value,
+          paid_amount: Number($('#pur-paid').value || 0),
+          items: purLines,
+        };
+        const isEdit = editingPurchaseId !== null;
+        const url = isEdit ? `/api/purchases/${editingPurchaseId}` : '/api/purchases';
+        const method = isEdit ? 'PUT' : 'POST';
+        const res = await api(url, {
+          method,
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            supplier_id: Number($('#pur-supplier').value),
-            bill_type: $('#pur-type').value,
-            supplier_bill_no: $('#pur-sup-bill').value,
-            bill_date: $('#pur-date').value,
-            payment_mode: $('#pur-pay-mode').value,
-            paid_amount: Number($('#pur-paid').value || 0),
-            items: purLines,
-          }),
+          body: JSON.stringify(payload),
         });
-        purLines = [];
-        $('#pur-sup-bill').value = '';
-        renderPurchaseLines();
-        $('#pur-msg').innerHTML = `<div class="msg">Saved Purchase Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}). Stock updated!</div>`;
+        if (isEdit) {
+          $('#pur-msg').innerHTML = `<div class="msg">Updated Purchase Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}).</div>`;
+        } else {
+          purLines = [];
+          $('#pur-sup-bill').value = '';
+          renderPurchaseLines();
+          $('#pur-msg').innerHTML = `<div class="msg">Saved Purchase Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}). Stock updated!</div>`;
+        }
       } catch (err) {
         $('#pur-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
       }
@@ -5881,7 +5994,7 @@
         return `<tr>
     <td><b>${esc(p.bill_no)}</b></td><td>${esc(p.bill_date)}</td><td>${esc(p.supplier_name)}</td><td>${esc(p.supplier_bill_no)}</td>
     <td>${p.item_count}</td><td><span class="pill">${p.payment_mode}</span></td><td><strong>${money(net)}</strong></td><td>${stPill}</td>
-    <td><button class="small" onclick="viewPurchaseDetail(${p.id})">View</button> <button class="small" onclick="printPurchaseBill(${p.id})">Print</button> <button class="small" onclick="openPayModal('purchases',${p.id},'${esc(p.bill_no)}',${net},${pd},'${p.payment_mode}')">Pay/Edit</button></td></tr>`;
+    <td><button class="small" onclick="viewPurchaseDetail(${p.id})">View</button> <button class="small" onclick="editPurchaseBill(${p.id})">Edit</button> <button class="small" onclick="printPurchaseBill(${p.id})">Print</button> <button class="small" onclick="openPayModal('purchases',${p.id},'${esc(p.bill_no)}',${net},${pd},'${p.payment_mode}')">Pay/Edit</button></td></tr>`;
       }).join('')
         : '<tr><td colspan="9" style="color:var(--muted)">No purchase bills match your filter.</td></tr>';
       if ($('#pur-list-sum')) $('#pur-list-sum').innerHTML = `Showing <b>${list.length}</b> of <b>${purTotal.toLocaleString('en-IN')}</b> bills &nbsp;|&nbsp; Page Total: <b>${money(tot)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> &nbsp;|&nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;

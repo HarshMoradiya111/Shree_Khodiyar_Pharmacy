@@ -867,14 +867,13 @@ app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
   res.json({ header, items: itemsOut, stats: { rows: itemsOut.length, matched, created } });
 });
 
-app.post('/api/purchases', (req, res) => {
-    const b = req.body;
-    if (!b.supplier_id) return res.status(400).json({ error: 'Supplier is required' });
-    if (!b.bill_date) return res.status(400).json({ error: 'Bill date is required' });
-    if (!Array.isArray(b.items) || b.items.length === 0) return res.status(400).json({ error: 'At least one medicine item is required' });
+function normalizePurchasePayload(b) {
+    if (!b.supplier_id) return { error: 'Supplier is required' };
+    if (!b.bill_date) return { error: 'Bill date is required' };
+    if (!Array.isArray(b.items) || b.items.length === 0) return { error: 'At least one medicine item is required' };
 
     const supplier = db.prepare('SELECT * FROM parties WHERE id=?').get(b.supplier_id);
-    if (!supplier) return res.status(400).json({ error: 'Invalid supplier' });
+    if (!supplier) return { error: 'Invalid supplier' };
 
     const settings = getSettingsMap();
     const billType = b.bill_type === 'non_gst' ? 'non_gst' : 'gst';
@@ -884,14 +883,14 @@ app.post('/api/purchases', (req, res) => {
     for (let idx = 0; idx < b.items.length; idx++) {
         const line = b.items[idx];
         const item = db.prepare('SELECT * FROM items WHERE id=? AND active=1').get(line.item_id);
-        if (!item) return res.status(400).json({ error: `Row ${idx + 1}: invalid item` });
+        if (!item) return { error: `Row ${idx + 1}: invalid item` };
         const batchNo = String(line.batch_no || '').trim();
-        if (!batchNo) return res.status(400).json({ error: `Row ${idx + 1}: batch number required` });
+        if (!batchNo) return { error: `Row ${idx + 1}: batch number required` };
         const expiry = normalizeExpiry(line.expiry);
-        if (!expiry) return res.status(400).json({ error: `Row ${idx + 1}: invalid expiry (use MM/YY or YYYY-MM)` });
+        if (!expiry) return { error: `Row ${idx + 1}: invalid expiry (use MM/YY or YYYY-MM)` };
         const qty = Number(line.qty || 0);
         const freeQty = Number(line.free_qty || 0);
-        if (qty <= 0 && freeQty <= 0) return res.status(400).json({ error: `Row ${idx + 1}: quantity must be > 0` });
+        if (qty <= 0 && freeQty <= 0) return { error: `Row ${idx + 1}: quantity must be > 0` };
 
         const rate = Number(line.purchase_rate || 0);
         const discPct = Number(line.discount_percent || 0);
@@ -920,8 +919,52 @@ app.post('/api/purchases', (req, res) => {
     const exactNet = subtotal - discountAmount + cgstSum + sgstSum + igstSum;
     const netAmount = Math.round(exactNet);
     const roundOff = +(netAmount - exactNet).toFixed(2);
-    const paymentMode = ['credit', 'cash', 'bank'].includes(b.payment_mode) ? b.payment_mode : 'credit';
+    const paymentMode = ['credit', 'cash', 'bank', 'upi'].includes(b.payment_mode) ? b.payment_mode : 'credit';
     const paidAmount = paymentMode === 'credit' ? Number(b.paid_amount || 0) : netAmount;
+
+    return {
+        supplier, settings, billType, normalizedLines,
+        subtotal, discountAmount, cgstSum, sgstSum, igstSum,
+        netAmount, roundOff, paymentMode, paidAmount,
+    };
+}
+
+function buildPurchaseSyncPayload(billNo, supplier, b, norm) {
+    return {
+        bill_no: billNo,
+        supplier: { name: supplier.name, type: supplier.type, phone: supplier.phone, gstin: supplier.gstin, state_code: supplier.state_code },
+        bill_type: norm.billType,
+        supplier_bill_no: String(b.supplier_bill_no || '').trim(),
+        bill_date: b.bill_date,
+        payment_mode: norm.paymentMode,
+        paid_amount: +norm.paidAmount.toFixed(2),
+        notes: String(b.notes || '').trim(),
+        subtotal: +norm.subtotal.toFixed(2),
+        discount_amount: +norm.discountAmount.toFixed(2),
+        cgst: +norm.cgstSum.toFixed(2),
+        sgst: +norm.sgstSum.toFixed(2),
+        igst: +norm.igstSum.toFixed(2),
+        round_off: norm.roundOff,
+        net_amount: norm.netAmount,
+        items: norm.normalizedLines.map(l => ({
+            item_sync_uuid: db.getSyncUuid('item', l.item.id),
+            item: {
+                name: l.item.name, company: l.item.company, pack: l.item.pack,
+                gst_percent: l.item.gst_percent, units_per_pack: l.item.units_per_pack,
+            },
+            batch_no: l.batchNo, expiry: l.expiry, qty: l.qty, free_qty: l.freeQty,
+            mrp: l.mrp, purchase_rate: l.rate, discount_percent: l.discPct, gst_percent: l.gstPct,
+            taxable_amount: +l.taxable.toFixed(2), cgst: +l.cgst.toFixed(2),
+            sgst: +l.sgst.toFixed(2), igst: +l.igst.toFixed(2), total_amount: +l.total.toFixed(2),
+        })),
+    };
+}
+
+app.post('/api/purchases', (req, res) => {
+    const b = req.body;
+    const norm = normalizePurchasePayload(b);
+    if (norm.error) return res.status(400).json({ error: norm.error });
+    const { supplier, settings, billType, normalizedLines, subtotal, discountAmount, cgstSum, sgstSum, igstSum, netAmount, roundOff, paymentMode, paidAmount } = norm;
 
     try {
         const result = db.transaction(() => {
@@ -961,34 +1004,84 @@ app.post('/api/purchases', (req, res) => {
             }
             return { id: purchaseId, bill_no: billNo, net_amount: netAmount };
         })();
-        db.enqueueSync('purchase', result.id, 'create', {
-            bill_no: result.bill_no,
-            supplier: { name: supplier.name, type: supplier.type, phone: supplier.phone, gstin: supplier.gstin, state_code: supplier.state_code },
-            bill_type: billType,
-            supplier_bill_no: String(b.supplier_bill_no || '').trim(),
-            bill_date: b.bill_date,
-            payment_mode: paymentMode,
-            paid_amount: +paidAmount.toFixed(2),
-            notes: String(b.notes || '').trim(),
-            subtotal: +subtotal.toFixed(2),
-            discount_amount: +discountAmount.toFixed(2),
-            cgst: +cgstSum.toFixed(2),
-            sgst: +sgstSum.toFixed(2),
-            igst: +igstSum.toFixed(2),
-            round_off: roundOff,
-            net_amount: netAmount,
-            items: normalizedLines.map(l => ({
-                item_sync_uuid: db.getSyncUuid('item', l.item.id),
-                item: {
-                    name: l.item.name, company: l.item.company, pack: l.item.pack,
-                    gst_percent: l.item.gst_percent, units_per_pack: l.item.units_per_pack,
-                },
-                batch_no: l.batchNo, expiry: l.expiry, qty: l.qty, free_qty: l.freeQty,
-                mrp: l.mrp, purchase_rate: l.rate, discount_percent: l.discPct, gst_percent: l.gstPct,
-                taxable_amount: +l.taxable.toFixed(2), cgst: +l.cgst.toFixed(2),
-                sgst: +l.sgst.toFixed(2), igst: +l.igst.toFixed(2), total_amount: +l.total.toFixed(2),
-            })),
-        });
+        db.enqueueSync('purchase', result.id, 'create', buildPurchaseSyncPayload(result.bill_no, supplier, b, norm));
+        res.json(result);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+app.put('/api/purchases/:id', (req, res) => {
+    const purchaseId = Number(req.params.id);
+    const existing = db.prepare('SELECT * FROM purchases WHERE id=?').get(purchaseId);
+    if (!existing) return res.status(404).json({ error: 'Purchase bill not found' });
+
+    const b = req.body;
+    const norm = normalizePurchasePayload(b);
+    if (norm.error) return res.status(400).json({ error: norm.error });
+    const { supplier, billType, normalizedLines, subtotal, discountAmount, cgstSum, sgstSum, igstSum, netAmount, roundOff, paymentMode, paidAmount } = norm;
+
+    try {
+        const result = db.transaction(() => {
+            const hadOwnMovements = db.prepare("SELECT COUNT(*) AS n FROM stock_movements WHERE ref_type='purchase' AND ref_id=?").get(purchaseId).n > 0;
+            const oldUnitMap = new Map();
+            if (!hadOwnMovements) {
+                const oldItems = db.prepare('SELECT pi.batch_id, pi.qty, pi.free_qty, i.units_per_pack FROM purchase_items pi JOIN items i ON i.id=pi.item_id WHERE pi.purchase_id=?').all(purchaseId);
+                for (const oi of oldItems) {
+                    const u = (Number(oi.qty || 0) + Number(oi.free_qty || 0)) * Math.max(1, oi.units_per_pack || 1);
+                    oldUnitMap.set(oi.batch_id, (oldUnitMap.get(oi.batch_id) || 0) + u);
+                }
+            } else {
+                db.prepare("DELETE FROM stock_movements WHERE ref_type='purchase' AND ref_id=?").run(purchaseId);
+            }
+
+            db.prepare('DELETE FROM purchase_items WHERE purchase_id=?').run(purchaseId);
+            db.prepare(`UPDATE purchases SET supplier_id=?, supplier_bill_no=?, bill_date=?, bill_type=?, subtotal=?, discount_amount=?, cgst=?, sgst=?, igst=?, round_off=?, net_amount=?, payment_mode=?, paid_amount=?, notes=? WHERE id=?`)
+                .run(
+                    supplier.id, String(b.supplier_bill_no || '').trim(), b.bill_date, billType,
+                    +subtotal.toFixed(2), +discountAmount.toFixed(2), +cgstSum.toFixed(2), +sgstSum.toFixed(2), +igstSum.toFixed(2),
+                    roundOff, netAmount, paymentMode, +paidAmount.toFixed(2), String(b.notes || '').trim(), purchaseId
+                );
+
+            const findBatch = db.prepare('SELECT id FROM batches WHERE item_id=? AND batch_no=? AND expiry=?');
+            const insBatch = db.prepare('INSERT INTO batches (item_id, batch_no, expiry, mrp, purchase_rate) VALUES (?,?,?,?,?)');
+            const updBatch = db.prepare('UPDATE batches SET mrp=?, purchase_rate=? WHERE id=?');
+            const insItem = db.prepare(`INSERT INTO purchase_items (purchase_id, item_id, batch_id, batch_no, expiry, qty, free_qty, mrp, purchase_rate, discount_percent, gst_percent, taxable_amount, cgst, sgst, igst, total_amount)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+            const insMov = db.prepare(`INSERT INTO stock_movements (batch_id, qty, reason, ref_type, ref_id) VALUES (?,?,?,?,?)`);
+            const updItemRates = db.prepare('UPDATE items SET mrp=CASE WHEN ?>0 THEN ? ELSE mrp END, purchase_rate=CASE WHEN ?>0 THEN ? ELSE purchase_rate END WHERE id=?');
+
+            const newUnitMap = new Map();
+            for (const l of normalizedLines) {
+                let batch = findBatch.get(l.item.id, l.batchNo, l.expiry);
+                let batchId;
+                if (!batch) {
+                    batchId = Number(insBatch.run(l.item.id, l.batchNo, l.expiry, l.mrp, l.rate).lastInsertRowid);
+                } else {
+                    batchId = batch.id;
+                    updBatch.run(l.mrp, l.rate, batchId);
+                }
+                insItem.run(purchaseId, l.item.id, batchId, l.batchNo, l.expiry, l.qty, l.freeQty, l.mrp, l.rate, l.discPct, l.gstPct, +l.taxable.toFixed(2), +l.cgst.toFixed(2), +l.sgst.toFixed(2), +l.igst.toFixed(2), +l.total.toFixed(2));
+                const unitsAdded = (l.qty + l.freeQty) * Math.max(1, l.item.units_per_pack || 1);
+                if (hadOwnMovements) {
+                    insMov.run(batchId, unitsAdded, 'purchase', 'purchase', purchaseId);
+                } else {
+                    newUnitMap.set(batchId, (newUnitMap.get(batchId) || 0) + unitsAdded);
+                }
+                updItemRates.run(l.mrp, l.mrp, l.rate, l.rate, l.item.id);
+            }
+            if (!hadOwnMovements) {
+                const allBatchIds = new Set([...oldUnitMap.keys(), ...newUnitMap.keys()]);
+                for (const bid of allBatchIds) {
+                    const delta = (newUnitMap.get(bid) || 0) - (oldUnitMap.get(bid) || 0);
+                    if (Math.abs(delta) > 0.0001) {
+                        insMov.run(bid, delta, 'purchase_edit', 'purchase_edit', purchaseId);
+                    }
+                }
+            }
+            return { id: purchaseId, bill_no: existing.bill_no, net_amount: netAmount, updated: true };
+        })();
+        db.enqueueSync('purchase', result.id, 'update', buildPurchaseSyncPayload(result.bill_no, supplier, b, norm));
         res.json(result);
     } catch (e) {
         res.status(500).json({ error: e.message });
