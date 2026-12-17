@@ -1578,6 +1578,145 @@
         font-size: 16px;
       }
     }
+
+    /* Universal tablet & mobile responsiveness */
+    .panel {
+      max-width: 100%;
+    }
+
+    @media (max-width: 1024px) {
+      #pur-ac,
+      #sale-ac,
+      #po-ac {
+        width: min(92vw, 760px) !important;
+      }
+    }
+
+    @media (max-width: 720px) {
+      input,
+      select,
+      textarea {
+        min-width: 0 !important;
+        max-width: 100%;
+      }
+
+      .row > label {
+        flex: 1 1 160px;
+        min-width: 0;
+      }
+
+      .row > label input,
+      .row > label select,
+      .row > label textarea {
+        width: 100%;
+      }
+
+      .page-head {
+        align-items: flex-start;
+      }
+
+      .page-head > div:first-child {
+        width: 100%;
+      }
+
+      #pur-item-search,
+      #sale-item-search,
+      #po-item-search,
+      #pur-supplier-search,
+      #pur-supplier,
+      #pur-list-q,
+      #pur-sup-due-q,
+      #sup-bills-q {
+        width: 100% !important;
+        min-width: 0 !important;
+      }
+
+      #pur-ac,
+      #sale-ac,
+      #po-ac,
+      #pur-sup-ac {
+        width: calc(100vw - 24px) !important;
+        max-width: calc(100vw - 24px) !important;
+        left: 0 !important;
+      }
+
+      .modal-backdrop {
+        padding: 8px;
+      }
+
+      .modal-backdrop > .panel {
+        width: 100% !important;
+        max-width: 100% !important;
+        max-height: 92dvh !important;
+        padding: 10px !important;
+      }
+
+      #pur-pager,
+      #sale-pager {
+        flex-direction: column;
+        align-items: stretch !important;
+        gap: 8px;
+      }
+
+      #pur-pager > div,
+      #sale-pager > div {
+        justify-content: space-between;
+      }
+
+      button.small,
+      button.primary {
+        min-height: 32px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .row {
+        gap: 8px;
+      }
+
+      .row > label {
+        flex: 1 1 100%;
+      }
+
+      th,
+      td {
+        padding: 6px 7px;
+        font-size: 12px;
+      }
+    }
+
+    .sup-due-wrap {
+      max-height: 300px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+    }
+
+    .sup-due-table {
+      width: 100%;
+      table-layout: fixed;
+    }
+
+    .sup-due-table th,
+    .sup-due-table td {
+      padding: 6px 6px;
+      font-size: 12px;
+      vertical-align: middle;
+      word-break: break-word;
+    }
+
+    .sup-due-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .sup-due-actions button.small {
+      padding: 3px 6px;
+      font-size: 11px;
+      min-height: 24px;
+    }
   </style>
 </head>
 
@@ -3276,20 +3415,17 @@
                 <button type="button" class="small" onclick="$('#pur-sup-undo-bar').classList.add('hidden')">✕</button>
               </div>
             </div>
-            <div style="max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:5px;">
-              <table>
+            <div class="sup-due-wrap">
+              <table class="sup-due-table">
                 <thead>
                   <tr>
-                    <th>#</th>
-                    <th>Supplier / Company</th>
-                    <th>Phone</th>
-                    <th>Last Bill</th>
-                    <th>Pending Bills</th>
-                    <th>Total Bills</th>
-                    <th>Total Purchase</th>
-                    <th>Paid</th>
-                    <th>Pending Due</th>
-                    <th></th>
+                    <th style="width:34px;">#</th>
+                    <th style="width:27%;">Supplier / Company</th>
+                    <th style="width:10%;">Bills</th>
+                    <th style="width:12%;">Purchase</th>
+                    <th style="width:11%;">Paid</th>
+                    <th style="width:13%;">Pending Due</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="pur-sup-due-tbody"></tbody>
@@ -3501,6 +3637,60 @@
           <button type="submit" class="primary">Save</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- SUPPLIER BILL SELECTION MODAL -->
+  <div class="modal-backdrop hidden" id="sup-bills-modal">
+    <div class="panel" style="width:900px;max-width:96vw;max-height:88vh;display:flex;flex-direction:column;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+        <div>
+          <h3 id="sup-bills-title" style="margin:0;">Select Supplier Bills</h3>
+          <div id="sup-bills-sub" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input id="sup-bills-q" placeholder="Search bill no / sup bill..." style="min-width:170px;">
+          <label style="flex-direction:row;align-items:center;gap:5px;margin:0;cursor:pointer;">
+            <input type="checkbox" id="sup-bills-only-due" checked style="min-width:auto;"> Only Pending Due
+          </label>
+          <button type="button" class="small" onclick="toggleAllSupBillChecks(true)">Select All</button>
+          <button type="button" class="small" onclick="toggleAllSupBillChecks(false)">Clear</button>
+          <button type="button" class="small" onclick="closeSupBillsModal()">✕</button>
+        </div>
+      </div>
+      <div style="flex:1;min-height:180px;overflow:auto;border:1px solid var(--line);border-radius:5px;">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:34px;"><input type="checkbox" id="sup-bills-chk-all" onchange="toggleAllSupBillChecks(this.checked)" style="min-width:auto;"></th>
+              <th>Bill No</th>
+              <th>Date</th>
+              <th>Supplier Bill</th>
+              <th>Items</th>
+              <th>Mode</th>
+              <th>Net Amount</th>
+              <th>Paid</th>
+              <th>Due Amount</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="sup-bills-tbody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);">
+        <div id="sup-bills-sel-sum" style="font-size:13px;">Selected: <b>0</b> bill(s) &nbsp;|&nbsp; Selected Due: <b style="color:var(--err)">₹0.00</b></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <label style="flex-direction:row;align-items:center;gap:5px;margin:0;">Pay Mode
+            <select id="sup-bills-pay-mode" style="min-width:100px;">
+              <option value="cash">Cash</option>
+              <option value="bank">Bank</option>
+              <option value="upi">UPI</option>
+            </select>
+          </label>
+          <button type="button" class="small" onclick="closeSupBillsModal()">Close</button>
+          <button type="button" class="primary" id="btn-sup-bills-pay-selected" onclick="markSelectedSupplierBillsPaid()" disabled>Mark Selected Full Paid</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -6068,22 +6258,23 @@
         $('#pur-sup-due-tbody').innerHTML = rows.length ? rows.map((s, idx) => {
           const due = Number(s.total_due || 0);
           const safeName = esc(s.supplier_name).replace(/'/g, "\\'");
+          const metaParts = [s.phone ? `📞 ${esc(s.phone)}` : '', s.last_bill_date ? `Last: ${esc(s.last_bill_date)}` : ''].filter(Boolean);
           return `<tr>
             <td>${idx + 1}</td>
-            <td><b>${esc(s.supplier_name)}</b></td>
-            <td>${esc(s.phone || '—')}</td>
-            <td>${esc(s.last_bill_date || '—')}</td>
-            <td><span class="pill ${s.due_bills > 0 ? 'warn' : ''}">${s.due_bills}</span></td>
-            <td>${s.total_bills}</td>
+            <td><b>${esc(s.supplier_name)}</b>${metaParts.length ? `<br><small style="color:var(--muted)">${metaParts.join(' · ')}</small>` : ''}</td>
+            <td><span class="pill ${s.due_bills > 0 ? 'warn' : ''}">${s.due_bills}</span> <small style="color:var(--muted)">/ ${s.total_bills}</small></td>
             <td>${money(s.total_net)}</td>
             <td style="color:var(--ok)">${money(s.total_paid)}</td>
             <td><b style="color:${due > 0.01 ? 'var(--err)' : 'var(--ok)'}">${money(due)}</b></td>
-            <td style="white-space:nowrap;">
-              <button type="button" class="small" onclick="filterPurchaseBySupplier(${s.supplier_id}, '${safeName}', ${s.due_bills > 0 ? 'true' : 'false'})">View Bills</button>
-              ${due > 0.01 ? `<button type="button" class="small" style="background:#dcfce7;color:#166534;border-color:#86efac;font-weight:600;" onclick="markSupplierAllPaid(${s.supplier_id}, '${safeName}', ${s.due_bills}, ${due})">Mark All Paid</button>` : ''}
+            <td>
+              <div class="sup-due-actions">
+                <button type="button" class="small" onclick="filterPurchaseBySupplier(${s.supplier_id}, '${safeName}', ${s.due_bills > 0 ? 'true' : 'false'})">View</button>
+                ${due > 0.01 ? `<button type="button" class="small" style="border-color:var(--accent);color:var(--accent);font-weight:600;" onclick="openSupBillsModal(${s.supplier_id}, '${safeName}')">Select Bills</button>` : ''}
+                ${due > 0.01 ? `<button type="button" class="small" style="background:#dcfce7;color:#166534;border-color:#86efac;font-weight:600;" onclick="markSupplierAllPaid(${s.supplier_id}, '${safeName}', ${s.due_bills}, ${due})">Mark All Paid</button>` : ''}
+              </div>
             </td>
           </tr>`;
-        }).join('') : '<tr><td colspan="10" style="color:var(--muted)">No suppliers match your filter.</td></tr>';
+        }).join('') : '<tr><td colspan="7" style="color:var(--muted)">No suppliers match your filter.</td></tr>';
       }
     }
     function toggleSupplierDues(force) {
@@ -6111,6 +6302,139 @@
       purPage = 0;
       loadPurchaseList();
     }
+    let supBillsModalSupplier = null, supBillsModalRows = [], supBillsSelectedIds = new Set();
+    async function openSupBillsModal(supplierId, supplierName) {
+      supBillsModalSupplier = { id: Number(supplierId), name: supplierName };
+      supBillsSelectedIds = new Set();
+      if ($('#sup-bills-q')) $('#sup-bills-q').value = '';
+      if ($('#sup-bills-only-due')) $('#sup-bills-only-due').checked = true;
+      if ($('#sup-bills-pay-mode') && $('#pur-sup-pay-mode')) {
+        $('#sup-bills-pay-mode').value = $('#pur-sup-pay-mode').value || 'cash';
+      }
+      if ($('#sup-bills-title')) $('#sup-bills-title').textContent = `Select Bills — ${supplierName}`;
+      $('#sup-bills-modal').classList.remove('hidden');
+      await loadSupBillsModal();
+    }
+    function closeSupBillsModal() {
+      $('#sup-bills-modal').classList.add('hidden');
+    }
+    async function loadSupBillsModal() {
+      if (!supBillsModalSupplier) return;
+      const onlyDue = $('#sup-bills-only-due') && $('#sup-bills-only-due').checked ? 'due' : 'all';
+      const q = $('#sup-bills-q') ? $('#sup-bills-q').value.trim() : '';
+      const period = $('#pur-list-period') ? $('#pur-list-period').value : 'all';
+      const qs = new URLSearchParams({
+        supplier_id: String(supBillsModalSupplier.id),
+        status: onlyDue,
+        period,
+        q,
+        limit: '500',
+        sort: 'date_desc',
+      });
+      const rows = await api('/api/purchases?' + qs.toString());
+      supBillsModalRows = Array.isArray(rows) ? rows : (rows.items || []);
+      renderSupBillsModalRows();
+    }
+    function renderSupBillsModalRows() {
+      const tb = $('#sup-bills-tbody');
+      if (!tb) return;
+      let totalDue = 0;
+      tb.innerHTML = supBillsModalRows.length ? supBillsModalRows.map(p => {
+        const net = Number(p.net_amount || 0), pd = Number(p.paid_amount || 0), due = Math.max(0, net - pd);
+        if (due > 0.01) totalDue += due;
+        const checked = supBillsSelectedIds.has(p.id);
+        const canSelect = due > 0.01;
+        const stPill = due > 0.01 ? `<span class="pill err">Due ${money(due)}</span>` : `<span class="pill ok">Paid</span>`;
+        return `<tr style="${canSelect ? 'cursor:pointer;' : 'opacity:.65;'}" onclick="if(event.target.type!=='checkbox' && ${canSelect}){toggleSupBillCheck(${p.id}, !supBillsSelectedIds.has(${p.id}))}">
+          <td><input type="checkbox" ${checked ? 'checked' : ''} ${canSelect ? '' : 'disabled'} onchange="toggleSupBillCheck(${p.id}, this.checked)" style="min-width:auto;"></td>
+          <td><b>${esc(p.bill_no)}</b></td>
+          <td>${esc(p.bill_date)}</td>
+          <td>${esc(p.supplier_bill_no || '—')}</td>
+          <td>${p.item_count}</td>
+          <td><span class="pill">${esc(p.payment_mode)}</span></td>
+          <td><b>${money(net)}</b></td>
+          <td style="color:var(--ok)">${money(pd)}</td>
+          <td><b style="color:${due > 0.01 ? 'var(--err)' : 'var(--ok)'}">${money(due)}</b></td>
+          <td>${stPill}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="10" style="color:var(--muted)">No bills match your filter.</td></tr>';
+      if ($('#sup-bills-sub')) {
+        $('#sup-bills-sub').textContent = `Showing ${supBillsModalRows.length} bill(s) · Total Due in list: ${money(totalDue)}`;
+      }
+      updateSupBillsSelectionSummary();
+    }
+    function toggleSupBillCheck(id, checked) {
+      if (checked) supBillsSelectedIds.add(Number(id));
+      else supBillsSelectedIds.delete(Number(id));
+      renderSupBillsModalRows();
+    }
+    function toggleAllSupBillChecks(checked) {
+      if (checked) {
+        for (const p of supBillsModalRows) {
+          const due = Math.max(0, Number(p.net_amount || 0) - Number(p.paid_amount || 0));
+          if (due > 0.01) supBillsSelectedIds.add(Number(p.id));
+        }
+      } else {
+        supBillsSelectedIds.clear();
+      }
+      renderSupBillsModalRows();
+    }
+    function updateSupBillsSelectionSummary() {
+      let selDue = 0, selCount = 0, selectableCount = 0;
+      for (const p of supBillsModalRows) {
+        const due = Math.max(0, Number(p.net_amount || 0) - Number(p.paid_amount || 0));
+        if (due > 0.01) selectableCount++;
+        if (supBillsSelectedIds.has(p.id) && due > 0.01) {
+          selCount++;
+          selDue += due;
+        }
+      }
+      if ($('#sup-bills-chk-all')) {
+        $('#sup-bills-chk-all').checked = selectableCount > 0 && selCount === selectableCount;
+      }
+      if ($('#sup-bills-sel-sum')) {
+        $('#sup-bills-sel-sum').innerHTML = `Selected: <b>${selCount}</b> bill(s) &nbsp;|&nbsp; Selected Due: <b style="color:var(--err)">${money(selDue)}</b>`;
+      }
+      if ($('#btn-sup-bills-pay-selected')) {
+        $('#btn-sup-bills-pay-selected').disabled = selCount === 0;
+      }
+    }
+    async function markSelectedSupplierBillsPaid() {
+      if (!supBillsModalSupplier || !supBillsSelectedIds.size) return;
+      const mode = $('#sup-bills-pay-mode') ? $('#sup-bills-pay-mode').value : 'cash';
+      const billIds = [...supBillsSelectedIds];
+      let selDue = 0;
+      for (const p of supBillsModalRows) {
+        if (supBillsSelectedIds.has(p.id)) selDue += Math.max(0, Number(p.net_amount || 0) - Number(p.paid_amount || 0));
+      }
+      if (!confirm(`Mark ${billIds.length} selected bill(s) for ${supBillsModalSupplier.name} (${money(selDue)}) as FULL PAID via ${mode.toUpperCase()}?`)) return;
+      const res = await api(`/api/purchases/supplier/${supBillsModalSupplier.id}/pay-all`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payment_mode: mode, bill_ids: billIds }),
+      });
+      lastSupplierPayUndo = {
+        supplierId: supBillsModalSupplier.id,
+        supplierName: res.supplier_name || supBillsModalSupplier.name,
+        updatedBills: res.updated_bills,
+        clearedAmount: res.cleared_amount,
+        items: res.undo_items || [],
+      };
+      if ($('#pur-sup-undo-bar') && $('#pur-sup-undo-text')) {
+        $('#pur-sup-undo-text').innerHTML = `✅ Marked <b>${res.updated_bills}</b> selected bill(s) for <b>${esc(lastSupplierPayUndo.supplierName)}</b> as PAID (<b>${money(res.cleared_amount)}</b> via ${esc(res.payment_mode.toUpperCase())}).`;
+        $('#pur-sup-undo-bar').classList.remove('hidden');
+      }
+      closeSupBillsModal();
+      await loadPurchaseList();
+      await loadSupplierDues(false);
+    }
+    if ($('#sup-bills-only-due')) $('#sup-bills-only-due').onchange = () => loadSupBillsModal();
+    let sbModalTimer;
+    if ($('#sup-bills-q')) $('#sup-bills-q').oninput = () => {
+      clearTimeout(sbModalTimer);
+      sbModalTimer = setTimeout(() => loadSupBillsModal(), 150);
+    };
+
     let lastSupplierPayUndo = null;
     async function markSupplierAllPaid(supplierId, supplierName, dueBills, dueAmt) {
       const mode = $('#pur-sup-pay-mode') ? $('#pur-sup-pay-mode').value : 'cash';

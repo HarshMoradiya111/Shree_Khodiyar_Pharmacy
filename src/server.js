@@ -617,19 +617,26 @@ app.post('/api/purchases/supplier/:supplierId/pay-all', (req, res) => {
     if (!supplier) return res.status(404).json({ error: 'Supplier not found' });
     const mode = ['cash', 'bank', 'upi'].includes(req.body.payment_mode) ? req.body.payment_mode : 'cash';
     const fromDate = periodFromDate(req.body.period || 'all');
+    const billIds = Array.isArray(req.body.bill_ids)
+        ? req.body.bill_ids.map(n => Number(n)).filter(n => Number.isInteger(n) && n > 0)
+        : [];
+    const idClause = billIds.length ? `AND id IN (${billIds.map(() => '?').join(',')})` : '';
+    const dateClause = billIds.length ? '' : 'AND bill_date >= ?';
+    const queryParams = billIds.length ? [supplierId, ...billIds] : [supplierId, fromDate];
+    const updParams = billIds.length ? [mode, supplierId, ...billIds] : [mode, supplierId, fromDate];
 
     const result = db.transaction(() => {
         const affected = db.prepare(`
             SELECT id, paid_amount, payment_mode, (net_amount - paid_amount) AS due
             FROM purchases
-            WHERE supplier_id = ? AND bill_date >= ? AND (net_amount - paid_amount) > 0.01
-        `).all(supplierId, fromDate);
+            WHERE supplier_id = ? ${dateClause} ${idClause} AND (net_amount - paid_amount) > 0.01
+        `).all(...queryParams);
         const totalDue = affected.reduce((s, r) => s + Number(r.due || 0), 0);
         const r = db.prepare(`
             UPDATE purchases
             SET paid_amount = net_amount, payment_mode = ?
-            WHERE supplier_id = ? AND bill_date >= ? AND (net_amount - paid_amount) > 0.01
-        `).run(mode, supplierId, fromDate);
+            WHERE supplier_id = ? ${dateClause} ${idClause} AND (net_amount - paid_amount) > 0.01
+        `).run(...updParams);
         return {
             ok: true,
             supplier_name: supplier.name,
