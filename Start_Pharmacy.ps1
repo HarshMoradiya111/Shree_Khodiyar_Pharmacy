@@ -68,6 +68,19 @@ if (-not $node) {
 $url = 'http://127.0.0.1:3000'
 $readyUrl = "$url/api/auth/me"
 $serverScript = Join-Path $root 'src\server.js'
+
+if (Test-Path -LiteralPath (Join-Path $root '.git')) {
+    $gitCmd = Get-Command git.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($gitCmd) {
+        try {
+            Write-Host 'Checking GitHub for code updates...'
+            $pullOut = & $gitCmd.Source -C $root pull --ff-only origin main 2>&1
+            if ($LASTEXITCODE -eq 0 -and $pullOut -and ($pullOut -notmatch 'Already up to date')) {
+                Write-Host ($pullOut | Out-String).Trim()
+            }
+        } catch {}
+    }
+}
 New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
 $stdoutLog = Join-Path $runtimeDir 'server.log'
 $stderrLog = Join-Path $runtimeDir 'server.err.log'

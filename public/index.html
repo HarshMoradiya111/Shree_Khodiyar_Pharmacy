@@ -1625,6 +1625,9 @@
           <span class="ico">🔄</span><span>Sync</span>
           <span class="badge-count hidden" id="sync-hdr-badge">0</span>
         </button>
+        <button class="icon-btn" id="btn-app-update" onclick="updateAppFromGithub()" title="Pull Latest Code Changes from GitHub">
+          <span class="ico">⬇</span><span>Update</span>
+        </button>
         <button class="icon-btn" onclick="openWaModal()" title="Link Store WhatsApp (QR Scan)">
           <span class="ico">💬</span><span>WA Link</span>
         </button>
@@ -3610,6 +3613,27 @@
     function applyTheme(t) {
       document.documentElement.setAttribute('data-theme', t || 'blue');
       $('#theme-select').value = t || 'blue';
+    }
+
+    async function updateAppFromGithub() {
+      const btn = $('#btn-app-update');
+      if (btn) { btn.disabled = true; btn.querySelector('span:last-child').textContent = 'Updating...'; }
+      try {
+        const res = await api('/api/system/update-app', { method: 'POST' });
+        if (!res.updated) {
+          alert('Already up to date!\n\n' + (res.output || ''));
+        } else if (res.restartNeeded) {
+          alert('Code updated from GitHub!\nServer is restarting — page will reload in 3 seconds.');
+          setTimeout(() => location.reload(), 3000);
+        } else {
+          alert('Code updated from GitHub!\n\n' + (res.output || '') + '\n\nReloading page...');
+          location.reload();
+        }
+      } catch (err) {
+        alert('Update failed: ' + (err.message || err));
+      } finally {
+        if (btn) { btn.disabled = false; btn.querySelector('span:last-child').textContent = 'Update'; }
+      }
     }
 
     async function triggerFullBackup() {

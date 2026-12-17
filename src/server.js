@@ -3011,6 +3011,88 @@ app.post('/api/whatsapp/send-bill', async (req, res) => {
     }
 });
 
+// ---------- App Code Auto-Update from GitHub ----------
+const APP_GITHUB_REPO = 'HarshMoradiya111/Shree_Khodiyar_Pharmacy';
+const APP_GITHUB_BRANCH = 'main';
+
+function runCmdAsync(cmd, args, cwd) {
+    return new Promise((resolve, reject) => {
+        execFile(cmd, args, { cwd, timeout: 60000, windowsHide: true }, (err, stdout, stderr) => {
+            if (err) return reject(new Error((stderr || stdout || err.message || '').trim()));
+            resolve({ stdout: String(stdout || '').trim(), stderr: String(stderr || '').trim() });
+        });
+    });
+}
+
+app.post('/api/system/update-app', async (req, res) => {
+    const appRoot = path.join(__dirname, '..');
+    const hasGit = fs.existsSync(path.join(appRoot, '.git'));
+    try {
+        let method = 'git';
+        let output = '';
+        let updated = false;
+        let restartNeeded = false;
+
+        if (hasGit) {
+            try {
+                const { stdout } = await runCmdAsync('git', ['pull', '--ff-only', 'origin', APP_GITHUB_BRANCH], appRoot);
+                output = stdout || 'Already up to date.';
+                updated = !/already up to date/i.test(output);
+                restartNeeded = updated && /(src\/|package\.json)/i.test(output);
+            } catch (gitErr) {
+                if (!/not recognized|enoent/i.test(gitErr.message)) throw gitErr;
+                method = 'zip';
+            }
+        } else {
+            method = 'zip';
+        }
+
+        if (method === 'zip') {
+            const zipUrl = `https://github.com/${APP_GITHUB_REPO}/archive/refs/heads/${APP_GITHUB_BRANCH}.zip`;
+            const tmpDir = path.join(os.tmpdir(), `skm-update-${Date.now()}`);
+            const psScript = `
+                $ErrorActionPreference = 'Stop'
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                New-Item -ItemType Directory -Force -Path '${tmpDir.replace(/'/g, "''")}' | Out-Null
+                $zipFile = Join-Path '${tmpDir.replace(/'/g, "''")}' 'main.zip'
+                Invoke-WebRequest -UseBasicParsing -Uri '${zipUrl}' -OutFile $zipFile -TimeoutSec 60
+                Expand-Archive -Path $zipFile -DestinationPath '${tmpDir.replace(/'/g, "''")}' -Force
+                $srcRoot = Get-ChildItem '${tmpDir.replace(/'/g, "''")}' -Directory | Select-Object -First 1
+                if (-not $srcRoot) { throw 'Extracted folder not found' }
+                foreach ($item in @('src','public','Start_Pharmacy.bat','Start_Pharmacy.ps1','package.json','README.md')) {
+                    $p = Join-Path $srcRoot.FullName $item
+                    if (Test-Path $p) { Copy-Item -Path $p -Destination '${appRoot.replace(/'/g, "''")}' -Recurse -Force }
+                }
+                Remove-Item -Path '${tmpDir.replace(/'/g, "''")}' -Recurse -Force -ErrorAction SilentlyContinue
+            `;
+            await runCmdAsync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript], appRoot);
+            output = 'Downloaded and applied latest code from GitHub.';
+            updated = true;
+            restartNeeded = true;
+        }
+
+        res.json({ ok: true, method, updated, restartNeeded, output });
+
+        if (restartNeeded) {
+            setTimeout(() => {
+                try {
+                    const { spawn } = require('child_process');
+                    const child = spawn(process.execPath, [path.join(appRoot, 'src', 'server.js')], {
+                        cwd: appRoot,
+                        detached: true,
+                        stdio: 'ignore',
+                        windowsHide: true,
+                    });
+                    child.unref();
+                } catch {}
+                process.exit(0);
+            }, 600);
+        }
+    } catch (e) {
+        res.status(500).json({ error: e.message || 'Failed to update from GitHub' });
+    }
+});
+
 const PORT = process.env.PORT || 3000;
 if (require.main === module) {
     app.listen(PORT, () => {
