@@ -2831,7 +2831,28 @@ app.post('/api/sales/:id/pdf', async (req, res) => {
 });
 
 // ---------- Direct WhatsApp PDF Sending (whatsapp-web.js) ----------
+const waSessionDir = path.join(__dirname, '..', 'runtime', 'wa_session');
 const waState = { client: null, status: 'disconnected', qrDataUrl: null, phone: '', error: '' };
+
+process.on('unhandledRejection', err => {
+    const msg = String(err && (err.stack || err.message || err));
+    if (msg.includes('wa_session') || msg.includes('EBUSY') || msg.includes('whatsapp-web.js') || msg.includes('Protocol error')) {
+        console.error('WhatsApp async error (caught):', err.message || err);
+        waState.status = 'disconnected';
+        waState.qrDataUrl = null;
+        waState.client = null;
+        waState.error = err.message || 'WhatsApp connection interrupted';
+        return;
+    }
+    console.error('Unhandled rejection:', err);
+});
+
+function cleanStaleWaLock() {
+    try {
+        const lockPath = path.join(waSessionDir, 'session', 'lockfile');
+        if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath);
+    } catch {}
+}
 
 function startWhatsAppClient() {
     if (waState.client) return;
@@ -2843,11 +2864,12 @@ function startWhatsAppClient() {
         waState.error = 'Chrome or Edge not found on this PC';
         return;
     }
+    cleanStaleWaLock();
     waState.status = 'initializing';
     waState.error = '';
     waState.qrDataUrl = null;
     const client = new Client({
-        authStrategy: new LocalAuth({ dataPath: path.join(__dirname, '..', 'runtime', 'wa_session') }),
+        authStrategy: new LocalAuth({ dataPath: waSessionDir }),
         puppeteer: {
             executablePath: browser,
             headless: true,
@@ -2867,16 +2889,18 @@ function startWhatsAppClient() {
         waState.error = '';
         waState.phone = client.info && client.info.wid ? client.info.wid.user : '';
     });
-    client.on('auth_failure', msg => {
+    client.on('auth_failure', async msg => {
         waState.status = 'error';
         waState.error = msg || 'WhatsApp authentication failed';
         waState.client = null;
+        try { await client.destroy(); } catch {}
     });
-    client.on('disconnected', () => {
+    client.on('disconnected', async () => {
         waState.status = 'disconnected';
         waState.qrDataUrl = null;
         waState.phone = '';
         waState.client = null;
+        try { await client.destroy(); } catch {}
     });
     client.initialize().catch(e => {
         waState.status = 'error';
@@ -2900,17 +2924,18 @@ app.post('/api/whatsapp/connect', (req, res) => {
 
 app.post('/api/whatsapp/disconnect', async (req, res) => {
     try {
-        if (waState.client) {
-            try { await waState.client.logout(); } catch {}
-            try { await waState.client.destroy(); } catch {}
-            waState.client = null;
+        const c = waState.client;
+        waState.client = null;
+        if (c) {
+            try { await c.destroy(); } catch {}
         }
         waState.status = 'disconnected';
         waState.qrDataUrl = null;
         waState.phone = '';
         waState.error = '';
-        const sessDir = path.join(__dirname, '..', 'runtime', 'wa_session');
-        try { fs.rmSync(sessDir, { recursive: true, force: true }); } catch {}
+        setTimeout(() => {
+            try { fs.rmSync(waSessionDir, { recursive: true, force: true }); } catch {}
+        }, 400);
         res.json({ ok: true });
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -2943,6 +2968,9 @@ const PORT = process.env.PORT || 3000;
 if (require.main === module) {
     app.listen(PORT, () => {
         console.log(`Pharmacy app running at http://localhost:${PORT}`);
+        if (fs.existsSync(path.join(waSessionDir, 'session'))) {
+            try { startWhatsAppClient(); } catch {}
+        }
         const cfg = getSyncConfig();
         if (cfg.auto_startup && cfg.repo && cfg.token) {
             pullSyncFromGithub()
