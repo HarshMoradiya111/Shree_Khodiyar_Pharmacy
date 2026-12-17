@@ -3250,8 +3250,21 @@
               <tbody id="pur-list-tbody"></tbody>
             </table>
           </div>
+          <div id="pur-pager" class="panel" style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;margin-top:8px;">
+            <span id="pur-pager-info" style="font-size:13px;color:var(--muted);">Loading...</span>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="button" class="small" id="btn-pur-prev">← Prev</button>
+              <button type="button" class="small" id="btn-pur-next">Next →</button>
+            </div>
+          </div>
           <div class="panel hidden" id="pur-detail-panel">
-            <h3 id="pur-detail-title">Bill Details</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">
+              <h3 id="pur-detail-title" style="margin:0;">Bill Details</h3>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="small" id="btn-pur-detail-prev" title="Previous Bill">◀ Prev Bill</button>
+                <button type="button" class="small" id="btn-pur-detail-next" title="Next Bill">Next Bill ▶</button>
+              </div>
+            </div>
             <table>
               <thead>
                 <tr>
@@ -5798,14 +5811,24 @@
       w.document.close(); setTimeout(() => w.print(), 250);
     }
 
+    let purPage = 0, purTotal = 0, purListRows = [], curPurDetailIdx = -1;
     async function loadPurchaseList() {
+      const limit = 200;
+      const offset = purPage * limit;
       const qs = new URLSearchParams({
+        paged: '1',
+        limit: String(limit),
+        offset: String(offset),
         q: $('#pur-list-q') ? $('#pur-list-q').value.trim() : '',
         period: $('#pur-list-period') ? $('#pur-list-period').value : 'all',
         status: $('#pur-list-status') ? $('#pur-list-status').value : 'all',
         sort: $('#pur-list-sort') ? $('#pur-list-sort').value : 'date_desc',
       });
-      const list = await api('/api/purchases?' + qs.toString());
+      const res = await api('/api/purchases?' + qs.toString());
+      const list = Array.isArray(res) ? res : (res.items || []);
+      purListRows = list;
+      purTotal = Array.isArray(res) ? list.length : Number(res.total || 0);
+      curPurDetailIdx = -1;
       $('#pur-detail-panel').classList.add('hidden');
       let tot = 0, paid = 0;
       $('#pur-list-tbody').innerHTML = list.length ? list.map(p => {
@@ -5818,8 +5841,20 @@
     <td><button class="small" onclick="viewPurchaseDetail(${p.id})">View</button> <button class="small" onclick="printPurchaseBill(${p.id})">Print</button> <button class="small" onclick="openPayModal('purchases',${p.id},'${esc(p.bill_no)}',${net},${pd},'${p.payment_mode}')">Pay/Edit</button></td></tr>`;
       }).join('')
         : '<tr><td colspan="9" style="color:var(--muted)">No purchase bills match your filter.</td></tr>';
-      if ($('#pur-list-sum')) $('#pur-list-sum').innerHTML = `Showing <b>${list.length}</b> bills &nbsp;|&nbsp; Total: <b>${money(tot)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> &nbsp;|&nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;
+      if ($('#pur-list-sum')) $('#pur-list-sum').innerHTML = `Showing <b>${list.length}</b> of <b>${purTotal.toLocaleString('en-IN')}</b> bills &nbsp;|&nbsp; Page Total: <b>${money(tot)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> &nbsp;|&nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;
+      const totalPages = Math.max(1, Math.ceil(purTotal / limit));
+      const from = purTotal ? offset + 1 : 0;
+      const to = Math.min(offset + list.length, purTotal);
+      if ($('#pur-pager-info')) {
+        $('#pur-pager-info').textContent = `Showing ${from.toLocaleString('en-IN')}–${to.toLocaleString('en-IN')} of ${purTotal.toLocaleString('en-IN')} bills · Page ${purPage + 1} of ${totalPages.toLocaleString('en-IN')}`;
+      }
+      if ($('#btn-pur-prev')) $('#btn-pur-prev').disabled = purPage <= 0;
+      if ($('#btn-pur-next')) $('#btn-pur-next').disabled = offset + list.length >= purTotal;
     }
+    if ($('#btn-pur-prev')) $('#btn-pur-prev').onclick = () => { if (purPage > 0) { purPage--; loadPurchaseList(); } };
+    if ($('#btn-pur-next')) $('#btn-pur-next').onclick = () => {
+      if ((purPage + 1) * 200 < purTotal) { purPage++; loadPurchaseList(); }
+    };
 
     let payTarget = null;
     function openPayModal(kind, id, billNo, net, paid, mode) {
@@ -5846,19 +5881,28 @@
       if (payTarget.kind === 'sales') loadSaleList(); else loadPurchaseList();
     };
 
-    if ($('#pur-list-sort')) $('#pur-list-sort').onchange = loadPurchaseList;
-    if ($('#pur-list-period')) $('#pur-list-period').onchange = loadPurchaseList;
-    if ($('#pur-list-status')) $('#pur-list-status').onchange = loadPurchaseList;
-    let plTimer; if ($('#pur-list-q')) $('#pur-list-q').oninput = () => { clearTimeout(plTimer); plTimer = setTimeout(loadPurchaseList, 150); };
+    if ($('#pur-list-sort')) $('#pur-list-sort').onchange = () => { purPage = 0; loadPurchaseList(); };
+    if ($('#pur-list-period')) $('#pur-list-period').onchange = () => { purPage = 0; loadPurchaseList(); };
+    if ($('#pur-list-status')) $('#pur-list-status').onchange = () => { purPage = 0; loadPurchaseList(); };
+    let plTimer; if ($('#pur-list-q')) $('#pur-list-q').oninput = () => { clearTimeout(plTimer); plTimer = setTimeout(() => { purPage = 0; loadPurchaseList(); }, 150); };
     async function viewPurchaseDetail(id) {
+      curPurDetailIdx = purListRows.findIndex(r => r.id === Number(id));
       const b = await api('/api/purchases/' + id);
       $('#pur-detail-title').textContent = `Bill ${b.bill_no} — ${b.supplier_name} (${b.bill_date})`;
       $('#pur-detail-tbody').innerHTML = b.items.map(it => `<tr>
     <td>${esc(it.item_name)} (${esc(it.pack)})</td><td>${esc(it.batch_no)}</td><td>${esc(it.expiry)}</td>
     <td>${it.qty}</td><td>${it.free_qty}</td><td>${Number(it.mrp).toFixed(2)}</td><td>${Number(it.purchase_rate).toFixed(2)}</td>
     <td>${it.gst_percent}%</td><td><b>₹${Number(it.total_amount).toFixed(2)}</b></td></tr>`).join('');
+      if ($('#btn-pur-detail-prev')) $('#btn-pur-detail-prev').disabled = curPurDetailIdx <= 0;
+      if ($('#btn-pur-detail-next')) $('#btn-pur-detail-next').disabled = curPurDetailIdx < 0 || curPurDetailIdx >= purListRows.length - 1;
       $('#pur-detail-panel').classList.remove('hidden');
     }
+    if ($('#btn-pur-detail-prev')) $('#btn-pur-detail-prev').onclick = () => {
+      if (curPurDetailIdx > 0) viewPurchaseDetail(purListRows[curPurDetailIdx - 1].id);
+    };
+    if ($('#btn-pur-detail-next')) $('#btn-pur-detail-next').onclick = () => {
+      if (curPurDetailIdx >= 0 && curPurDetailIdx < purListRows.length - 1) viewPurchaseDetail(purListRows[curPurDetailIdx + 1].id);
+    };
 
     let invRows = [], editingBatchId = null;
     async function loadInventoryStock() {

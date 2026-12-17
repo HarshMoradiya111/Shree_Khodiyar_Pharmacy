@@ -550,17 +550,23 @@ app.get('/api/purchases', (req, res) => {
     const orderSql = sortKey === 'party_asc' ? 'pt.name ASC, p.bill_date DESC'
         : (sortKey === 'party_desc' ? 'pt.name DESC, p.bill_date DESC'
             : (SORT_MAP[sortKey] || SORT_MAP.date_desc).replace(/(\w+) (ASC|DESC)/g, 'p.$1 $2'));
+    const limit = Math.min(Math.max(parseInt(req.query.limit) || 200, 1), 500);
+    const offset = Math.max(parseInt(req.query.offset) || 0, 0);
 
+    const baseWhere = `FROM purchases p JOIN parties pt ON pt.id = p.supplier_id
+    WHERE (p.bill_no LIKE ? OR p.supplier_bill_no LIKE ? OR pt.name LIKE ?)
+      AND p.bill_date >= ? ${statusSql}`;
     const rows = db.prepare(`
     SELECT p.*, pt.name AS supplier_name,
       (SELECT COUNT(*) FROM purchase_items pi WHERE pi.purchase_id = p.id) AS item_count
-    FROM purchases p
-    JOIN parties pt ON pt.id = p.supplier_id
-    WHERE (p.bill_no LIKE ? OR p.supplier_bill_no LIKE ? OR pt.name LIKE ?)
-      AND p.bill_date >= ? ${statusSql}
+    ${baseWhere}
     ORDER BY ${orderSql}
-    LIMIT 200
-  `).all(q, q, q, fromDate);
+    LIMIT ? OFFSET ?
+  `).all(q, q, q, fromDate, limit, offset);
+    if (req.query.paged === '1') {
+        const total = db.prepare(`SELECT COUNT(*) AS n ${baseWhere}`).get(q, q, q, fromDate).n;
+        return res.json({ items: rows, total, limit, offset });
+    }
     res.json(rows);
 });
 
