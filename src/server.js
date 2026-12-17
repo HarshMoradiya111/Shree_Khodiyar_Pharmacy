@@ -545,7 +545,9 @@ app.get('/api/purchases', (req, res) => {
     const q = `%${(req.query.q || '').trim()}%`;
     const fromDate = periodFromDate(req.query.period || 'all');
     const status = req.query.status || 'all';
+    const supplierId = parseInt(req.query.supplier_id, 10) || 0;
     const statusSql = status === 'due' ? 'AND (p.net_amount - p.paid_amount) > 0.01' : (status === 'paid' ? 'AND (p.net_amount - p.paid_amount) <= 0.01' : '');
+    const supSql = supplierId > 0 ? 'AND p.supplier_id = ?' : '';
     const sortKey = req.query.sort || 'date_desc';
     const orderSql = sortKey === 'party_asc' ? 'pt.name ASC, p.bill_date DESC'
         : (sortKey === 'party_desc' ? 'pt.name DESC, p.bill_date DESC'
@@ -555,19 +557,58 @@ app.get('/api/purchases', (req, res) => {
 
     const baseWhere = `FROM purchases p JOIN parties pt ON pt.id = p.supplier_id
     WHERE (p.bill_no LIKE ? OR p.supplier_bill_no LIKE ? OR pt.name LIKE ?)
-      AND p.bill_date >= ? ${statusSql}`;
+      AND p.bill_date >= ? ${statusSql} ${supSql}`;
+    const baseParams = supplierId > 0 ? [q, q, q, fromDate, supplierId] : [q, q, q, fromDate];
     const rows = db.prepare(`
     SELECT p.*, pt.name AS supplier_name,
       (SELECT COUNT(*) FROM purchase_items pi WHERE pi.purchase_id = p.id) AS item_count
     ${baseWhere}
     ORDER BY ${orderSql}
     LIMIT ? OFFSET ?
-  `).all(q, q, q, fromDate, limit, offset);
+  `).all(...baseParams, limit, offset);
     if (req.query.paged === '1') {
-        const total = db.prepare(`SELECT COUNT(*) AS n ${baseWhere}`).get(q, q, q, fromDate).n;
+        const total = db.prepare(`SELECT COUNT(*) AS n ${baseWhere}`).get(...baseParams).n;
         return res.json({ items: rows, total, limit, offset });
     }
     res.json(rows);
+});
+
+app.get('/api/purchases/supplier-dues', (req, res) => {
+    const q = `%${(req.query.q || '').trim()}%`;
+    const fromDate = periodFromDate(req.query.period || 'all');
+    const onlyDue = req.query.onlyDue !== '0';
+    const havingSql = onlyDue ? 'HAVING total_due > 0.01' : '';
+    const rows = db.prepare(`
+    SELECT pt.id AS supplier_id, pt.name AS supplier_name, pt.phone,
+      COUNT(p.id) AS total_bills,
+      SUM(CASE WHEN (p.net_amount - p.paid_amount) > 0.01 THEN 1 ELSE 0 END) AS due_bills,
+      ROUND(SUM(p.net_amount), 2) AS total_net,
+      ROUND(SUM(CASE WHEN p.paid_amount > p.net_amount THEN p.net_amount ELSE p.paid_amount END), 2) AS total_paid,
+      ROUND(SUM(CASE WHEN (p.net_amount - p.paid_amount) > 0 THEN (p.net_amount - p.paid_amount) ELSE 0 END), 2) AS total_due,
+      MAX(p.bill_date) AS last_bill_date
+    FROM purchases p
+    JOIN parties pt ON pt.id = p.supplier_id
+    WHERE pt.name LIKE ? AND p.bill_date >= ?
+    GROUP BY pt.id
+    ${havingSql}
+    ORDER BY total_due DESC, pt.name ASC
+  `).all(q, fromDate);
+
+    let grandNet = 0, grandPaid = 0, grandDue = 0, dueBillCount = 0;
+    for (const r of rows) {
+        grandNet += Number(r.total_net || 0);
+        grandPaid += Number(r.total_paid || 0);
+        grandDue += Number(r.total_due || 0);
+        dueBillCount += Number(r.due_bills || 0);
+    }
+    res.json({
+        suppliers: rows,
+        supplier_count: rows.length,
+        due_bill_count: dueBillCount,
+        grand_net: +grandNet.toFixed(2),
+        grand_paid: +grandPaid.toFixed(2),
+        grand_due: +grandDue.toFixed(2),
+    });
 });
 
 app.patch('/api/purchases/:id/payment', (req, res) => {
