@@ -611,6 +611,53 @@ app.get('/api/purchases/supplier-dues', (req, res) => {
     });
 });
 
+app.post('/api/purchases/supplier/:supplierId/pay-all', (req, res) => {
+    const supplierId = Number(req.params.supplierId);
+    const supplier = db.prepare("SELECT id, name FROM parties WHERE id=? AND type='supplier'").get(supplierId);
+    if (!supplier) return res.status(404).json({ error: 'Supplier not found' });
+    const mode = ['cash', 'bank', 'upi'].includes(req.body.payment_mode) ? req.body.payment_mode : 'cash';
+    const fromDate = periodFromDate(req.body.period || 'all');
+
+    const result = db.transaction(() => {
+        const affected = db.prepare(`
+            SELECT id, paid_amount, payment_mode, (net_amount - paid_amount) AS due
+            FROM purchases
+            WHERE supplier_id = ? AND bill_date >= ? AND (net_amount - paid_amount) > 0.01
+        `).all(supplierId, fromDate);
+        const totalDue = affected.reduce((s, r) => s + Number(r.due || 0), 0);
+        const r = db.prepare(`
+            UPDATE purchases
+            SET paid_amount = net_amount, payment_mode = ?
+            WHERE supplier_id = ? AND bill_date >= ? AND (net_amount - paid_amount) > 0.01
+        `).run(mode, supplierId, fromDate);
+        return {
+            ok: true,
+            supplier_name: supplier.name,
+            updated_bills: r.changes,
+            cleared_amount: +totalDue.toFixed(2),
+            payment_mode: mode,
+            undo_items: affected.map(x => ({ id: x.id, paid_amount: x.paid_amount, payment_mode: x.payment_mode })),
+        };
+    })();
+    res.json(result);
+});
+
+app.post('/api/purchases/supplier/:supplierId/undo-pay-all', (req, res) => {
+    const supplierId = Number(req.params.supplierId);
+    const items = Array.isArray(req.body.items) ? req.body.items : [];
+    if (!items.length) return res.status(400).json({ error: 'Nothing to undo' });
+    const upd = db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=? AND supplier_id=?');
+    const restored = db.transaction(() => {
+        let count = 0;
+        for (const it of items) {
+            const r = upd.run(Number(it.paid_amount || 0), String(it.payment_mode || 'credit'), Number(it.id), supplierId);
+            count += r.changes;
+        }
+        return count;
+    })();
+    res.json({ ok: true, restored_bills: restored });
+});
+
 app.patch('/api/purchases/:id/payment', (req, res) => {
     const bill = db.prepare('SELECT id, net_amount FROM purchases WHERE id=?').get(req.params.id);
     if (!bill) return res.status(404).json({ error: 'Purchase bill not found' });

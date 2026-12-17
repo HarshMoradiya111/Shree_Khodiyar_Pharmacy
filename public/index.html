@@ -3253,12 +3253,24 @@
                 <div id="pur-sup-due-summary" style="font-size:12.5px;color:var(--muted);margin-top:2px;">Loading...</div>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                <input id="pur-sup-due-q" placeholder="Search supplier / company..." style="min-width:200px;">
+                <input id="pur-sup-due-q" placeholder="Search supplier / company..." style="min-width:190px;">
+                <select id="pur-sup-pay-mode" title="Payment mode for Mark All Paid" style="min-width:110px;">
+                  <option value="cash">Cash</option>
+                  <option value="bank">Bank</option>
+                  <option value="upi">UPI</option>
+                </select>
                 <label style="flex-direction:row;align-items:center;gap:5px;margin:0;cursor:pointer;">
                   <input type="checkbox" id="pur-sup-due-only" checked style="min-width:auto;"> Only Pending Due
                 </label>
                 <button type="button" class="small" onclick="loadSupplierDues()">Refresh</button>
                 <button type="button" class="small" onclick="toggleSupplierDues(false)">Close</button>
+              </div>
+            </div>
+            <div id="pur-sup-undo-bar" class="hidden" style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:#ecfdf3;border:1px solid #abefc6;color:#065f46;border-radius:5px;padding:7px 10px;margin-bottom:8px;font-size:12.5px;">
+              <span id="pur-sup-undo-text"></span>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="small" style="background:#fff;border-color:#dc2626;color:#dc2626;font-weight:600;" onclick="undoSupplierAllPaid()">↩ Undo</button>
+                <button type="button" class="small" onclick="$('#pur-sup-undo-bar').classList.add('hidden')">✕</button>
               </div>
             </div>
             <div style="max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:5px;">
@@ -6042,8 +6054,9 @@
             <td>${money(s.total_net)}</td>
             <td style="color:var(--ok)">${money(s.total_paid)}</td>
             <td><b style="color:${due > 0.01 ? 'var(--err)' : 'var(--ok)'}">${money(due)}</b></td>
-            <td>
+            <td style="white-space:nowrap;">
               <button type="button" class="small" onclick="filterPurchaseBySupplier(${s.supplier_id}, '${safeName}', ${s.due_bills > 0 ? 'true' : 'false'})">View Bills</button>
+              ${due > 0.01 ? `<button type="button" class="small" style="background:#dcfce7;color:#166534;border-color:#86efac;font-weight:600;" onclick="markSupplierAllPaid(${s.supplier_id}, '${safeName}', ${s.due_bills}, ${due})">Mark All Paid</button>` : ''}
             </td>
           </tr>`;
         }).join('') : '<tr><td colspan="10" style="color:var(--muted)">No suppliers match your filter.</td></tr>';
@@ -6073,6 +6086,45 @@
       if ($('#pur-sup-filter-chip')) $('#pur-sup-filter-chip').classList.add('hidden');
       purPage = 0;
       loadPurchaseList();
+    }
+    let lastSupplierPayUndo = null;
+    async function markSupplierAllPaid(supplierId, supplierName, dueBills, dueAmt) {
+      const mode = $('#pur-sup-pay-mode') ? $('#pur-sup-pay-mode').value : 'cash';
+      const period = $('#pur-list-period') ? $('#pur-list-period').value : 'all';
+      if (!confirm(`Mark all ${dueBills} pending bill(s) for ${supplierName} (${money(dueAmt)}) as FULL PAID via ${mode.toUpperCase()}?`)) return;
+      const res = await api(`/api/purchases/supplier/${supplierId}/pay-all`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payment_mode: mode, period }),
+      });
+      lastSupplierPayUndo = {
+        supplierId,
+        supplierName: res.supplier_name || supplierName,
+        updatedBills: res.updated_bills,
+        clearedAmount: res.cleared_amount,
+        items: res.undo_items || [],
+      };
+      if ($('#pur-sup-undo-bar') && $('#pur-sup-undo-text')) {
+        $('#pur-sup-undo-text').innerHTML = `✅ Marked <b>${res.updated_bills}</b> bill(s) for <b>${esc(lastSupplierPayUndo.supplierName)}</b> as PAID (<b>${money(res.cleared_amount)}</b> via ${esc(res.payment_mode.toUpperCase())}).`;
+        $('#pur-sup-undo-bar').classList.remove('hidden');
+      }
+      await loadPurchaseList();
+      await loadSupplierDues(false);
+    }
+    async function undoSupplierAllPaid() {
+      if (!lastSupplierPayUndo || !lastSupplierPayUndo.items.length) return;
+      const u = lastSupplierPayUndo;
+      const res = await api(`/api/purchases/supplier/${u.supplierId}/undo-pay-all`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: u.items }),
+      });
+      lastSupplierPayUndo = null;
+      if ($('#pur-sup-undo-bar') && $('#pur-sup-undo-text')) {
+        $('#pur-sup-undo-text').innerHTML = `↩ Restored <b>${res.restored_bills}</b> bill(s) for <b>${esc(u.supplierName)}</b> back to pending due.`;
+      }
+      await loadPurchaseList();
+      await loadSupplierDues(false);
     }
     if ($('#pur-sup-due-only')) $('#pur-sup-due-only').onchange = () => loadSupplierDues(false);
     let supDueTimer;
