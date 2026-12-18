@@ -1647,6 +1647,29 @@ const imageToCsvHandler = makeImageToCsvHandler({
 app.post('/api/purchases/image-to-csv', upload.single('file'), imageToCsvHandler);
 app.post('/api/purchases/parse-image', upload.single('file'), imageToCsvHandler);
 
+function resolveNewItemsForPurchase(rawItems) {
+  const findExact = db.prepare("SELECT id FROM items WHERE active=1 AND LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1");
+  const insNewItem = db.prepare(`INSERT INTO items (name, company, pack, units_per_pack, composition, hsn, gst_percent, mrp, purchase_rate, sale_rate, active)
+    VALUES (?,'',?,1,'',?,?,?,?,?,1)`);
+  return rawItems.map(line => {
+    let itemId = Number(line.item_id || 0);
+    if (!itemId) {
+      const nm = String(line.name || '').trim();
+      if (!nm) throw new Error('Medicine name cannot be empty');
+      const ex = findExact.get(nm);
+      if (ex) {
+        itemId = ex.id;
+      } else {
+        const mrp = Number(line.mrp || 0);
+        const pr = Number(line.purchase_rate || 0);
+        const gst = Number(line.gst_percent ?? 12);
+        itemId = Number(insNewItem.run(nm, String(line.pack || '').trim(), String(line.hsn || '').trim(), gst, mrp, pr, mrp || pr).lastInsertRowid);
+      }
+    }
+    return { ...line, item_id: itemId };
+  });
+}
+
 app.post('/api/purchases/confirm-image', (req, res) => {
   const b = req.body || {};
   const rawItems = Array.isArray(b.items) ? b.items : [];
@@ -1665,27 +1688,7 @@ app.post('/api/purchases/confirm-image', (req, res) => {
         }
       }
 
-      const findExact = db.prepare("SELECT id FROM items WHERE active=1 AND LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1");
-      const insNewItem = db.prepare(`INSERT INTO items (name, company, pack, units_per_pack, composition, hsn, gst_percent, mrp, purchase_rate, sale_rate, active)
-        VALUES (?,'',?,1,'',?,?,?,?,?,1)`);
-
-      const finalItems = rawItems.map(line => {
-        let itemId = Number(line.item_id || 0);
-        if (!itemId) {
-          const nm = String(line.name || '').trim();
-          if (!nm) throw new Error('Medicine name cannot be empty');
-          const ex = findExact.get(nm);
-          if (ex) {
-            itemId = ex.id;
-          } else {
-            const mrp = Number(line.mrp || 0);
-            const pr = Number(line.purchase_rate || 0);
-            const gst = Number(line.gst_percent ?? 12);
-            itemId = Number(insNewItem.run(nm, String(line.pack || '').trim(), String(line.hsn || '').trim(), gst, mrp, pr, mrp || pr).lastInsertRowid);
-          }
-        }
-        return { ...line, item_id: itemId };
-      });
+      const finalItems = resolveNewItemsForPurchase(rawItems);
 
       return { ...b, supplier_id: supplierId, items: finalItems };
     })();
@@ -1793,11 +1796,18 @@ function normalizePurchasePayload(b) {
 
     const subtotal = normalizedLines.reduce((s, l) => s + l.gross, 0);
     const discountAmount = normalizedLines.reduce((s, l) => s + l.discAmt, 0);
-    const cgstSum = normalizedLines.reduce((s, l) => s + l.cgst, 0);
-    const sgstSum = normalizedLines.reduce((s, l) => s + l.sgst, 0);
+    let cgstSum = normalizedLines.reduce((s, l) => s + l.cgst, 0);
+    let sgstSum = normalizedLines.reduce((s, l) => s + l.sgst, 0);
     const igstSum = normalizedLines.reduce((s, l) => s + l.igst, 0);
+    if (b.cgst_override !== undefined && b.cgst_override !== null && b.cgst_override !== '' && Number.isFinite(Number(b.cgst_override))) {
+        cgstSum = Number(b.cgst_override);
+    }
+    if (b.sgst_override !== undefined && b.sgst_override !== null && b.sgst_override !== '' && Number.isFinite(Number(b.sgst_override))) {
+        sgstSum = Number(b.sgst_override);
+    }
     const exactNet = subtotal - discountAmount + cgstSum + sgstSum + igstSum;
-    const netAmount = Math.round(exactNet);
+    const hasNetOverride = b.net_amount_override !== undefined && b.net_amount_override !== null && b.net_amount_override !== '' && Number.isFinite(Number(b.net_amount_override));
+    const netAmount = hasNetOverride ? +Number(b.net_amount_override).toFixed(2) : Math.round(exactNet);
     const roundOff = +(netAmount - exactNet).toFixed(2);
     const paymentMode = ['credit', 'cash', 'bank', 'upi'].includes(b.payment_mode) ? b.payment_mode : 'credit';
     const paidAmount = paymentMode === 'credit' ? Number(b.paid_amount || 0) : netAmount;
@@ -1841,7 +1851,15 @@ function buildPurchaseSyncPayload(billNo, supplier, b, norm) {
 }
 
 app.post('/api/purchases', (req, res) => {
-    const b = req.body;
+    const rawBody = req.body || {};
+    const b = { ...rawBody };
+    try {
+        if (Array.isArray(b.items) && b.items.some(it => !Number(it.item_id || 0) && String(it.name || '').trim())) {
+            b.items = db.transaction(() => resolveNewItemsForPurchase(b.items))();
+        }
+    } catch (e) {
+        return res.status(400).json({ error: e.message });
+    }
     const norm = normalizePurchasePayload(b);
     if (norm.error) return res.status(400).json({ error: norm.error });
     const { supplier, settings, billType, normalizedLines, subtotal, discountAmount, cgstSum, sgstSum, igstSum, netAmount, roundOff, paymentMode, paidAmount } = norm;
@@ -1859,6 +1877,14 @@ app.post('/api/purchases', (req, res) => {
                 roundOff, netAmount, paymentMode, +paidAmount.toFixed(2), String(b.notes || '').trim()
             );
             const purchaseId = Number(pRes.lastInsertRowid);
+            if (rawBody.source_table && Array.isArray(rawBody.source_table.columns)) {
+                billTable.saveSourceTable(db, purchaseId, {
+                    ...rawBody.source_table,
+                    engine: String(rawBody.engine || ''),
+                    header: { supplier_bill_no: String(b.supplier_bill_no || '').trim(), bill_date: b.bill_date },
+                    warnings: Array.isArray(rawBody.warnings) ? rawBody.warnings : [],
+                });
+            }
 
             const findBatch = db.prepare('SELECT id FROM batches WHERE item_id=? AND batch_no=? AND expiry=?');
             const insBatch = db.prepare('INSERT INTO batches (item_id, batch_no, expiry, mrp, purchase_rate) VALUES (?,?,?,?,?)');

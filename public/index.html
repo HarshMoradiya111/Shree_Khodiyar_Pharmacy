@@ -2136,7 +2136,7 @@
 
           <div class="panel" style="padding:0;max-height:520px;overflow:auto">
             <table>
-              <thead>
+              <thead id="pur-thead">
                 <tr>
                   <th style="min-width:210px">Name</th>
                   <th style="min-width:140px">Company</th>
@@ -2656,7 +2656,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:440px;overflow:auto;">
             <table>
-              <thead>
+              <thead id="pur-thead">
                 <tr>
                   <th>Bill No</th>
                   <th>Date</th>
@@ -2867,7 +2867,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:480px;overflow:auto;">
             <table>
-              <thead>
+              <thead id="pur-thead">
                 <tr>
                   <th>Bill No</th>
                   <th>Date</th>
@@ -3015,7 +3015,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:450px;overflow:auto;">
             <table>
-              <thead>
+              <thead id="pur-thead">
                 <tr>
                   <th>Date</th>
                   <th>Ref</th>
@@ -3088,7 +3088,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:240px;overflow:auto;">
             <table>
-              <thead>
+              <thead id="pur-thead">
                 <tr>
                   <th>Medicine</th>
                   <th>Batch</th>
@@ -3104,7 +3104,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:220px;overflow:auto;">
             <table>
-              <thead>
+              <thead id="pur-thead">
                 <tr>
                   <th>Credit Note</th>
                   <th>Date</th>
@@ -3245,7 +3245,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:280px;overflow:auto;">
             <table>
-              <thead>
+              <thead id="pur-thead">
                 <tr>
                   <th>Debit Note</th>
                   <th>Date</th>
@@ -3357,7 +3357,7 @@
 
           <div class="panel" style="padding:0;overflow:auto;max-height:340px;">
             <table>
-              <thead>
+              <thead id="pur-thead">
                 <tr>
                   <th>Medicine</th>
                   <th>Batch*</th>
@@ -3381,14 +3381,14 @@
               <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;">
                 <div>Subtotal: <strong id="pur-sub">₹0.00</strong></div>
                 <div>Discount: <strong id="pur-disc">₹0.00</strong></div>
-                <div>CGST: <strong id="pur-cgst">₹0.00</strong></div>
-                <div>SGST: <strong id="pur-sgst">₹0.00</strong></div>
+                <div>CGST: ₹<input id="pur-cgst" type="number" step="0.01" min="0" value="0.00" style="width:78px;text-align:right;font-weight:700;padding:3px 6px;"></div>
+                <div>SGST: ₹<input id="pur-sgst" type="number" step="0.01" min="0" value="0.00" style="width:78px;text-align:right;font-weight:700;padding:3px 6px;"></div>
                 <div>IGST: <strong id="pur-igst">₹0.00</strong></div>
                 <div>Round Off: <strong id="pur-round">₹0.00</strong></div>
               </div>
               <div style="display:flex;align-items:center;gap:14px;">
-                <div style="font-size:16px;">Net Payable: <strong id="pur-net"
-                    style="color:var(--accent);font-size:19px;">₹0.00</strong></div>
+                <div style="font-size:16px;">Net Payable: ₹<input id="pur-net" type="number" step="0.01" min="0" value="0.00"
+                    style="width:104px;text-align:right;font-weight:700;color:var(--accent);font-size:18px;padding:3px 6px;"></div>
                 <button class="primary" id="btn-save-purchase">Save Purchase Bill</button>
                 <button class="small" id="btn-clear-purchase">Clear</button>
               </div>
@@ -3490,7 +3490,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:360px;overflow:auto;">
             <table>
-              <thead>
+              <thead id="pur-thead">
                 <tr>
                   <th>Bill No</th>
                   <th>Date</th>
@@ -3522,7 +3522,7 @@
               </div>
             </div>
             <table>
-              <thead>
+              <thead id="pur-thead">
                 <tr>
                   <th>Medicine</th>
                   <th>Batch</th>
@@ -3555,7 +3555,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:480px;overflow:auto;">
             <table>
-              <thead>
+              <thead id="pur-thead">
                 <tr>
                   <th>Medicine</th>
                   <th>Company</th>
@@ -3582,7 +3582,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:500px;overflow:auto;">
             <table>
-              <thead>
+              <thead id="pur-thead">
                 <tr>
                   <th>Medicine</th>
                   <th>Company</th>
@@ -6056,6 +6056,8 @@
       return { gross, dAmt, tax, total: taxable + tax };
     }
 
+    let purTaxManual = false, purNetManual = false;
+    let purExtraCols = [], purLoadedSourceTable = null, purLoadedEngine = '', purLoadedWarnings = [];
     function updatePurchaseTotals() {
       const supId = Number($('#pur-supplier').value);
       const sup = purSuppliers.find(s => s.id === supId);
@@ -6069,23 +6071,52 @@
         const amtCell = $(`#pur-tbody td[data-pamt="${i}"] strong`);
         if (amtCell) amtCell.textContent = '₹' + c.gross.toFixed(2);
       });
+      if (purTaxManual) {
+        cgst = Number($('#pur-cgst').value || 0);
+        sgst = Number($('#pur-sgst').value || 0);
+      } else {
+        $('#pur-cgst').value = cgst.toFixed(2);
+        $('#pur-sgst').value = sgst.toFixed(2);
+      }
       const exact = sub - disc + cgst + sgst + igst;
-      const net = Math.round(exact);
+      const net = purNetManual ? Number($('#pur-net').value || 0) : Math.round(exact);
+      if (!purNetManual) $('#pur-net').value = net.toFixed(2);
       $('#pur-sub').textContent = money(sub);
       $('#pur-disc').textContent = money(disc);
-      $('#pur-cgst').textContent = money(cgst);
-      $('#pur-sgst').textContent = money(sgst);
       $('#pur-igst').textContent = money(igst);
       $('#pur-round').textContent = money(net - exact);
-      $('#pur-net').textContent = money(net);
     }
+    if ($('#pur-cgst')) $('#pur-cgst').oninput = () => { purTaxManual = true; updatePurchaseTotals(); };
+    if ($('#pur-sgst')) $('#pur-sgst').oninput = () => { purTaxManual = true; updatePurchaseTotals(); };
+    if ($('#pur-net')) $('#pur-net').oninput = () => { purNetManual = true; updatePurchaseTotals(); };
 
     function renderPurchaseLines() {
       const purType = $('#pur-type').value;
+      const thead = $('#pur-thead');
+      if (thead) {
+        thead.innerHTML = `<tr>
+          <th>Medicine</th>
+          <th>Batch*</th>
+          <th>Expiry (MM/YY)*</th>
+          <th>Qty</th>
+          <th>Free</th>
+          <th>MRP</th>
+          <th>Pur.Rate</th>
+          <th>Disc%</th>
+          <th>GST%</th>
+          ${purExtraCols.map(c => `<th>${esc(c)}</th>`).join('')}
+          <th>Amount</th>
+          <th></th>
+        </tr>`;
+      }
       $('#pur-tbody').innerHTML = purLines.map((l, i) => {
         const c = calcPurchaseLine(l, purType);
+        const extraTds = purExtraCols.map(col => {
+          const val = l.extra && l.extra[col] !== undefined ? l.extra[col] : '';
+          return `<td><input data-pi="${i}" data-extra="${esc(col)}" value="${esc(val)}" style="min-width:65px;width:72px"></td>`;
+        }).join('');
         return `<tr>
-      <td><b>${esc(l.name)}</b><br><small style="color:var(--muted)">${esc(l.pack)}</small></td>
+      <td><b>${esc(l.name)}</b><br><small style="color:var(--muted)">${esc(l.pack)}</small>${!l.item_id ? ' <small style="color:var(--warn)">(+ New)</small>' : ''}</td>
       <td><input data-pi="${i}" data-f="batch_no" value="${esc(l.batch_no)}" placeholder="Batch" style="min-width:85px;width:90px"></td>
       <td><input data-pi="${i}" data-f="expiry" value="${esc(l.expiry)}" placeholder="MM/YY" maxlength="5" style="min-width:75px;width:80px"></td>
       <td><input data-pi="${i}" data-f="qty" type="number" step="1" min="0" value="${l.qty}" style="min-width:60px;width:65px"></td>
@@ -6094,6 +6125,7 @@
       <td><input data-pi="${i}" data-f="purchase_rate" type="number" step="0.01" value="${l.purchase_rate}" style="min-width:75px;width:80px"></td>
       <td><input data-pi="${i}" data-f="discount_percent" type="number" step="0.01" value="${l.discount_percent}" style="min-width:55px;width:60px"></td>
       <td><input data-pi="${i}" data-f="gst_percent" type="number" step="0.01" value="${l.gst_percent}" style="min-width:55px;width:60px"></td>
+      ${extraTds}
       <td data-pamt="${i}"><strong>₹${c.gross.toFixed(2)}</strong></td>
       <td><button class="small" onclick="purLines.splice(${i},1);renderPurchaseLines()">✕</button></td>
     </tr>`;
@@ -6101,7 +6133,13 @@
 
       $('#pur-tbody').querySelectorAll('input').forEach(inp => {
         inp.oninput = e => {
-          const idx = +inp.dataset.pi, f = inp.dataset.f;
+          const idx = +inp.dataset.pi;
+          if (inp.dataset.extra !== undefined) {
+            purLines[idx].extra = purLines[idx].extra || {};
+            purLines[idx].extra[inp.dataset.extra] = inp.value;
+            return;
+          }
+          const f = inp.dataset.f;
           if (f === 'expiry') {
             const digits = inp.value.replace(/\D/g, '').slice(0, 4);
             const isDel = e && e.inputType && e.inputType.startsWith('delete');
@@ -6214,12 +6252,21 @@
       $('#pur-date').value = $('#pur-img-date').value || new Date().toISOString().slice(0, 10);
       $('#pur-pay-mode').value = $('#pur-img-pay-mode').value;
       $('#pur-paid').value = $('#pur-img-paid').value || '0';
-      purLines = purImgRows.filter(r => r.include !== false && r.item_id).map(r => ({ ...r }));
-      const unmatched = purImgRows.filter(r => r.include !== false && !r.item_id).length;
+      purLines = purImgRows.filter(r => r.include !== false && String(r.name || '').trim()).map(r => ({
+        ...r,
+        extra: r.extra ? { ...r.extra } : {},
+      }));
+      purExtraCols = Array.isArray(purImgExtraCols) ? [...purImgExtraCols] : [];
+      purLoadedSourceTable = purImgSourceTable;
+      purLoadedEngine = purImgEngine;
+      purLoadedWarnings = Array.isArray(purImgWarnings) ? [...purImgWarnings] : [];
+      const newCount = purLines.filter(r => !r.item_id).length;
+      purTaxManual = false;
+      purNetManual = false;
       renderPurchaseLines();
       $('#pur-img-confirm-modal').classList.add('hidden');
-      $('#pur-msg').innerHTML = unmatched
-        ? `<div class="msg ok">Loaded ${purLines.length} matched item(s) into form (${unmatched} unmatched new item(s) skipped — use "Confirm & Add Purchase Bill" to auto-create new items).</div>`
+      $('#pur-msg').innerHTML = newCount
+        ? `<div class="msg ok">Loaded ${purLines.length} item(s) into form (${newCount} new item(s) will be created on save). Edit CGST, SGST, or Net Payable if needed and click Save Purchase Bill.</div>`
         : `<div class="msg ok">Loaded ${purLines.length} item(s) into form. Review and click Save Purchase Bill.</div>`;
     }
     async function confirmAndSavePurImg() {
@@ -6381,6 +6428,12 @@
       editingPurchaseId = null;
       curPurEditorIdx = -1;
       purLines = [];
+      purExtraCols = [];
+      purLoadedSourceTable = null;
+      purLoadedEngine = '';
+      purLoadedWarnings = [];
+      purTaxManual = false;
+      purNetManual = false;
       if ($('#pur-new-title')) $('#pur-new-title').textContent = 'New Purchase Bill';
       if ($('#pur-new-breadcrumb')) $('#pur-new-breadcrumb').textContent = 'Purchase / New Purchase Bill';
       if ($('#btn-save-purchase')) $('#btn-save-purchase').textContent = 'Save Purchase Bill';
@@ -6403,6 +6456,12 @@
       curPurEditorIdx = purListRows.findIndex(r => r.id === Number(id));
       const b = await api('/api/purchases/' + id);
       editingPurchaseId = Number(b.id);
+      purExtraCols = [];
+      purLoadedSourceTable = null;
+      purLoadedEngine = '';
+      purLoadedWarnings = [];
+      purTaxManual = false;
+      purNetManual = false;
       if (!purSuppliers.length) {
         purSuppliers = await api('/api/parties?type=supplier');
         $('#pur-supplier').innerHTML = '<option value="">-- Select Supplier --</option>' +
@@ -6469,6 +6528,12 @@
           bill_date: $('#pur-date').value,
           payment_mode: $('#pur-pay-mode').value,
           paid_amount: Number($('#pur-paid').value || 0),
+          cgst_override: purTaxManual ? Number($('#pur-cgst').value || 0) : null,
+          sgst_override: purTaxManual ? Number($('#pur-sgst').value || 0) : null,
+          net_amount_override: purNetManual ? Number($('#pur-net').value || 0) : null,
+          source_table: purLoadedSourceTable,
+          engine: purLoadedEngine,
+          warnings: purLoadedWarnings,
           items: purLines,
         };
         const isEdit = editingPurchaseId !== null;
@@ -6483,6 +6548,12 @@
           $('#pur-msg').innerHTML = `<div class="msg">Updated Purchase Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}).</div>`;
         } else {
           purLines = [];
+          purExtraCols = [];
+          purLoadedSourceTable = null;
+          purLoadedEngine = '';
+          purLoadedWarnings = [];
+          purTaxManual = false;
+          purNetManual = false;
           $('#pur-sup-bill').value = '';
           renderPurchaseLines();
           $('#pur-msg').innerHTML = `<div class="msg">Saved Purchase Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}). Stock updated!</div>`;
