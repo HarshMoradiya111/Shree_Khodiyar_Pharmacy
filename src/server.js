@@ -997,10 +997,37 @@ async function runWindowsOcrOnImage(imgBuffer, ext) {
   const tmpPs1 = path.join(os.tmpdir(), `${tmpId}.ps1`);
   const psCode = `
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 [Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime] | Out-Null
 [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType=WindowsRuntime] | Out-Null
 [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime] | Out-Null
+
+$tmpPng = '${tmpImg.replace(/'/g, "''")}.ocr.png'
+try {
+  $orig = [System.Drawing.Image]::FromFile('${tmpImg.replace(/'/g, "''")}')
+  $scale = if ($orig.Width -lt 1800) { [Math]::Min(3.5, 2200.0 / [Math]::Max(1, $orig.Width)) } else { 1.0 }
+  $nw = [int]([Math]::Max(1, $orig.Width * $scale))
+  $nh = [int]([Math]::Max(1, $orig.Height * $scale))
+  $bmp = New-Object System.Drawing.Bitmap($nw, $nh)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $cm = New-Object System.Drawing.Imaging.ColorMatrix
+  $c = 1.45; $t = 0.5 * (1.0 - $c)
+  $cm.Matrix00 = 0.3*$c; $cm.Matrix01 = 0.3*$c; $cm.Matrix02 = 0.3*$c
+  $cm.Matrix10 = 0.59*$c; $cm.Matrix11 = 0.59*$c; $cm.Matrix12 = 0.59*$c
+  $cm.Matrix20 = 0.11*$c; $cm.Matrix21 = 0.11*$c; $cm.Matrix22 = 0.11*$c
+  $cm.Matrix40 = $t; $cm.Matrix41 = $t; $cm.Matrix42 = $t
+  $ia = New-Object System.Drawing.Imaging.ImageAttributes
+  $ia.SetColorMatrix($cm)
+  $g.DrawImage($orig, (New-Object System.Drawing.Rectangle(0,0,$nw,$nh)), 0, 0, $orig.Width, $orig.Height, [System.Drawing.GraphicsUnit]::Pixel, $ia)
+  $g.Dispose(); $orig.Dispose()
+  $bmp.Save($tmpPng, [System.Drawing.Imaging.ImageFormat]::Png)
+  $bmp.Dispose()
+} catch {
+  Copy-Item -LiteralPath '${tmpImg.replace(/'/g, "''")}' -Destination $tmpPng -Force
+}
 
 $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
   $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1'
@@ -1011,7 +1038,7 @@ function Await($op, $type) {
   $t.GetAwaiter().GetResult()
 }
 
-$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync('${tmpImg.replace(/'/g, "''")}')) ([Windows.Storage.StorageFile])
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($tmpPng)) ([Windows.Storage.StorageFile])
 $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
 $dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
 $sbmp = Await ($dec.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
@@ -1019,6 +1046,7 @@ $eng = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
 if (-not $eng) { $eng = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language('en-US'))) }
 $res = Await ($eng.RecognizeAsync($sbmp)) ([Windows.Media.Ocr.OcrResult])
 $stream.Dispose()
+Remove-Item -LiteralPath $tmpPng -Force -ErrorAction SilentlyContinue
 
 $words = @()
 foreach ($line in $res.Lines) {
@@ -1038,7 +1066,8 @@ foreach ($line in $res.Lines) {
   fs.writeFileSync(tmpPs1, psCode, 'utf8');
   try {
     const { stdout } = await runCmdAsync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tmpPs1], os.tmpdir());
-    return JSON.parse(stdout || '{"text":"","words":[]}');
+    const cleanJson = String(stdout || '{"text":"","words":[]}').replace(/[\u0000-\u001F]/g, ' ');
+    return JSON.parse(cleanJson);
   } finally {
     try { fs.unlinkSync(tmpImg); } catch {}
     try { fs.unlinkSync(tmpPs1); } catch {}
@@ -1099,7 +1128,7 @@ function detectColumnRole(tok, allRowWords, idx) {
   if (/^(particular|particulars|item|itemname|product|productname|description|medicine|drug)$/.test(t)) return 'name';
   if (/^(quantity|pack|packing|packsize|unit)$/.test(t)) return 'pack';
   if (/^(mfg|mfr|comp|company)$/.test(t)) return 'mfg';
-  if (/^(batch|batchno|lot)$/.test(t)) return 'batch';
+  if (/^(batch|batchno|datch|betch|lot)$/.test(t)) return 'batch';
   if (/^(exp|expiry|expdt|expdate)$/.test(t)) return 'exp';
   if (t === 'mrp') return 'mrp';
   if (/^(rate|prate|purrate|purchaserate|ptr)$/.test(t)) return 'rate';
@@ -1107,6 +1136,7 @@ function detectColumnRole(tok, allRowWords, idx) {
   if (t === 'free' || t === 'freeqty' || t === 'sch') return 'free';
   if (t === 'disc' || t === 'discper' || t === 'discount') return 'disc';
   if (t === 'gst' || t === 'gstper' || t === 'tax') return 'gst';
+  if (/^(sgst|cgst|igst|sgsv|sgsvcgst)/.test(t)) return 'gst';
   if (/^(amount|amt|total|netamt|value)$/.test(t)) return 'amount';
   return null;
 }
@@ -1167,7 +1197,7 @@ function parseTableByColumns(wordRows) {
   let anchors = [];
   if (hasSr && srCol) {
     const srWords = filteredWords
-      .filter(w => (w.x + (w.w || 10) / 2) >= srCol.left && (w.x + (w.w || 10) / 2) < srCol.right && /^\d{1,3}\.?$/.test(w.t.trim()))
+      .filter(w => (w.x + (w.w || 10) / 2) >= srCol.left && (w.x + (w.w || 10) / 2) < srCol.right && /^\d{1,3}[.,)]?$/.test(w.t.trim()))
       .sort((a, b) => a.y - b.y);
     for (const sw of srWords) {
       const yMid = sw.y + (sw.h || 14) / 2;
@@ -1176,7 +1206,8 @@ function parseTableByColumns(wordRows) {
       }
     }
   }
-  if (!anchors.length) {
+  if (anchors.length < 2) {
+    anchors = [];
     const priceCol = bounds.find(b => b.role === 'amount') || bounds.find(b => b.role === 'mrp') || bounds.find(b => b.role === 'rate');
     if (priceCol) {
       const pWords = filteredWords
@@ -1451,6 +1482,121 @@ function enrichParsedPurchaseData(parsed) {
 
   return { header, items: itemsOut, raw_text: parsed.raw_text || '' };
 }
+
+function itemsToCsvText(items) {
+  const escCsv = v => {
+    const s = String(v ?? '');
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const hdr = ['Particular', 'Pack', 'Batch No', 'Expiry', 'Qty', 'Free', 'MRP', 'Pur.Rate', 'Disc%', 'GST%'];
+  const lines = [hdr.join(',')];
+  for (const r of (items || [])) {
+    lines.push([
+      r.name, r.pack, r.batch_no, r.expiry, r.qty, r.free_qty,
+      r.mrp, r.purchase_rate, r.discount_percent, r.gst_percent,
+    ].map(escCsv).join(','));
+  }
+  return lines.join('\n');
+}
+
+app.post('/api/purchases/image-to-csv', upload.single('file'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Bill image file is required' });
+  const mime = String(req.file.mimetype || 'image/jpeg');
+  if (!mime.startsWith('image/')) return res.status(400).json({ error: 'Please upload an image file (JPG, PNG, WEBP)' });
+
+  const tmpId = `skm_img2csv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const ext = path.extname(req.file.originalname || '') || '.jpg';
+  const tmpImg = path.join(os.tmpdir(), `${tmpId}${ext}`);
+  const tmpCsv = path.join(os.tmpdir(), `${tmpId}.csv`);
+
+  try {
+    let engine = 'windows-ocr';
+    let csvText = '';
+    let parsed = null;
+
+    const settings = getSettingsMap();
+    const apiKey = (settings.gemini_api_key || process.env.GEMINI_API_KEY || '').trim();
+    if (apiKey) {
+      try {
+        parsed = await extractPurchaseWithGemini(req.file.buffer, mime, apiKey);
+        engine = 'gemini';
+      } catch (gemErr) {
+        console.error('Gemini Vision fallback:', gemErr.message);
+      }
+    }
+
+    // 1) Try Python OpenCV + Tesseract (src/img2csv.py) if available
+    if (!parsed) try {
+      fs.writeFileSync(tmpImg, req.file.buffer);
+      const pyScript = path.join(__dirname, 'img2csv.py');
+      await runCmdAsync('python', [pyScript, tmpImg, '-o', tmpCsv], os.tmpdir());
+      if (fs.existsSync(tmpCsv)) {
+        csvText = fs.readFileSync(tmpCsv, 'utf8');
+        if (csvText.trim()) {
+          const rows = parse(csvText, { columns: true, skip_empty_lines: true, bom: true, relax_column_count: true, trim: true });
+          const normK = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const pickF = (row, keys) => {
+            for (const k of Object.keys(row)) if (keys.includes(normK(k))) return String(row[k] ?? '').trim();
+            return '';
+          };
+          const numF = v => { const n = parseFloat(String(v || '').replace(/[₹,\s%]/g, '')); return Number.isFinite(n) ? n : 0; };
+          const items = [];
+          for (const row of rows) {
+            const name = pickF(row, ['particular', 'particulars', 'name', 'item', 'itemname', 'medicinename', 'product', 'description']);
+            if (!name || /^(total|grand\s*total|sub\s*total)$/i.test(name)) continue;
+            const qty = numF(pickF(row, ['qty', 'quantity', 'billedqty'])) || 1;
+            const mrp = numF(pickF(row, ['mrp', 'price']));
+            let rate = numF(pickF(row, ['rate', 'prate', 'purrate', 'purchaserate', 'ptr']));
+            const amt = numF(pickF(row, ['amount', 'amt', 'total']));
+            if (rate <= 0 && amt > 0 && qty > 0) rate = +(amt / qty).toFixed(2);
+            items.push({
+              name,
+              pack: pickF(row, ['pack', 'packing', 'unit']),
+              batch_no: pickF(row, ['batch', 'batchno', 'lot']) || 'IMP',
+              expiry: pickF(row, ['exp', 'expiry', 'expdate']) || '12/28',
+              qty,
+              free_qty: numF(pickF(row, ['free', 'freeqty'])),
+              mrp,
+              purchase_rate: rate,
+              discount_percent: numF(pickF(row, ['disc', 'discper', 'discount'])),
+              gst_percent: 12,
+            });
+          }
+          if (items.length) {
+            parsed = { header: { supplier_name: '', supplier_bill_no: '', bill_date: new Date().toISOString().slice(0, 10) }, items, raw_text: csvText };
+            engine = 'img2csv-opencv';
+          }
+        }
+      }
+    } catch {}
+
+    // 2) Seamless fallback to Windows OCR column-grid extractor (works without Python OpenCV/Tesseract)
+    if (!parsed) {
+      const ocrRes = await runWindowsOcrOnImage(req.file.buffer, ext);
+      parsed = parsePharmacyInvoiceOcr(ocrRes);
+      engine = 'windows-ocr';
+    }
+
+    if (req.body && req.body.supplier_name && String(req.body.supplier_name).trim()) {
+      parsed.header = parsed.header || {};
+      parsed.header.supplier_name = String(req.body.supplier_name).trim();
+      parsed.header.supplier_id = null;
+    }
+    if (req.body && req.body.supplier_bill_no && String(req.body.supplier_bill_no).trim()) {
+      parsed.header = parsed.header || {};
+      parsed.header.supplier_bill_no = String(req.body.supplier_bill_no).trim();
+    }
+
+    const enriched = enrichParsedPurchaseData(parsed);
+    if (!csvText) csvText = itemsToCsvText(enriched.items);
+    res.json({ ok: true, engine, csv_text: csvText, ...enriched });
+  } catch (e) {
+    res.status(500).json({ error: 'Image to CSV conversion failed: ' + (e.message || e) });
+  } finally {
+    try { if (fs.existsSync(tmpImg)) fs.unlinkSync(tmpImg); } catch {}
+    try { if (fs.existsSync(tmpCsv)) fs.unlinkSync(tmpCsv); } catch {}
+  }
+});
 
 app.post('/api/purchases/parse-image', upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Bill image file is required' });
@@ -2912,7 +3058,7 @@ app.get('/api/settings', (req, res) => {
 });
 
 app.put('/api/settings', (req, res) => {
-    const allowed = ['company_name', 'financial_year', 'gstin', 'dl_no', 'phone', 'address', 'state_code', 'invoice_prefix', 'purchase_prefix', 'print_format', 'tax_mode', 'theme'];
+    const allowed = ['company_name', 'financial_year', 'gstin', 'dl_no', 'phone', 'address', 'state_code', 'invoice_prefix', 'purchase_prefix', 'print_format', 'tax_mode', 'theme', 'gemini_api_key'];
     const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
     const tx = db.transaction(() => {
         for (const k of allowed) {

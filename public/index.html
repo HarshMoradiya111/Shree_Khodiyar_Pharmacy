@@ -2416,6 +2416,11 @@
                           <option value="a4">Full A4</option>
                         </select></td>
                     </tr>
+                    <tr data-cat="trans">
+                      <td>12</td>
+                      <td>Gemini API Key (Optional AI Bill Photo Scan)</td>
+                      <td><input name="gemini_api_key" type="password" placeholder="Optional — improves phone photo accuracy" style="width:100%"></td>
+                    </tr>
                   </tbody>
                 </table>
                 <div id="smsg"></div>
@@ -3307,6 +3312,7 @@
               </div>
               <div style="display:flex;gap:8px;align-items:center;padding-bottom:2px;flex-wrap:wrap;border-left:1px solid var(--line);padding-left:10px;">
                 <input type="file" id="pur-img-file" accept="image/*" capture="environment" style="max-width:210px;font-size:12px;">
+                <button type="button" class="small" id="btn-img-to-csv" style="background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600;">📄 Image bill to CSV converter</button>
                 <button type="button" class="small" id="btn-import-pur-img" style="border-color:var(--accent);color:var(--accent);font-weight:600;">📷 Scan Bill Photo</button>
               </div>
             </div>
@@ -3662,6 +3668,7 @@
           <div id="pur-img-mode-info" style="font-size:12px;color:var(--muted);margin-top:2px;">Review supplier, bill details, and medicines, fix any mistakes, and click Confirm.</div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="small hidden" id="btn-pur-download-csv" onclick="downloadConvertedPurCsv()">⬇ Download CSV</button>
           <button type="button" class="small" id="btn-pur-img-toggle-photo" onclick="$('#pur-img-preview-wrap').classList.toggle('hidden')">🖼 Toggle Photo</button>
           <button type="button" class="small" id="btn-pur-img-toggle-raw" onclick="$('#pur-img-raw-box').classList.toggle('hidden')">📄 Raw OCR Text</button>
           <button type="button" class="small" onclick="$('#pur-img-confirm-modal').classList.add('hidden')">✕</button>
@@ -3993,7 +4000,7 @@
       $('#hdr-company').textContent = s.company_name || 'My Medical Store';
       $('#hdr-fy').textContent = 'F.Y. ' + (s.financial_year || '2026-27');
       const sf = $('#sf');
-      for (const k of ['company_name', 'financial_year', 'gstin', 'state_code', 'dl_no', 'phone', 'address', 'invoice_prefix', 'purchase_prefix', 'print_format', 'tax_mode']) {
+      for (const k of ['company_name', 'financial_year', 'gstin', 'state_code', 'dl_no', 'phone', 'address', 'invoice_prefix', 'purchase_prefix', 'print_format', 'tax_mode', 'gemini_api_key']) {
         if (sf.elements[k]) sf.elements[k].value = s[k] || '';
       }
     }
@@ -6076,7 +6083,16 @@
       updatePurchaseTotals();
     }
 
-    let purImgRows = [];
+    let purImgRows = [], lastConvertedCsvText = '';
+    function downloadConvertedPurCsv() {
+      if (!lastConvertedCsvText) return;
+      const blob = new Blob([lastConvertedCsvText], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `purchase_bill_${($('#pur-img-bill-no')?.value || 'converted').replace(/[^a-zA-Z0-9_-]/g, '_')}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
     function renderPurImgModalRows() {
       const tb = $('#pur-img-tbody');
       if (!tb) return;
@@ -6184,14 +6200,14 @@
         if (btn) btn.disabled = false;
       }
     }
-    if ($('#btn-import-pur-img')) $('#btn-import-pur-img').onclick = async () => {
+    async function handlePurImageUpload(endpoint, titleLabel) {
       const fileInp = $('#pur-img-file');
       const file = fileInp && fileInp.files && fileInp.files[0];
       if (!file) {
         $('#pur-msg').innerHTML = '<div class="msg err">Please choose or take a bill photo first.</div>';
         return;
       }
-      $('#pur-msg').innerHTML = '<div class="msg ok">Scanning bill photo (extracting medicines)...</div>';
+      $('#pur-msg').innerHTML = `<div class="msg ok">${esc(titleLabel)} (converting &amp; extracting medicines)...</div>`;
       try {
         const reader = new FileReader();
         reader.onload = () => { if ($('#pur-img-preview')) $('#pur-img-preview').src = reader.result; };
@@ -6203,13 +6219,15 @@
         const impBillNo = $('#pur-imp-bill-no') ? $('#pur-imp-bill-no').value.trim() : '';
         if (impSup) fd.append('supplier_name', impSup);
         if (impBillNo) fd.append('supplier_bill_no', impBillNo);
-        const r = await fetch('/api/purchases/parse-image', { method: 'POST', body: fd });
+        const r = await fetch(endpoint, { method: 'POST', body: fd });
         const res = await r.json();
-        if (!r.ok) throw new Error(res.error || 'Bill photo scan failed');
+        if (!r.ok) throw new Error(res.error || 'Bill image conversion failed');
 
+        lastConvertedCsvText = res.csv_text || '';
+        if ($('#btn-pur-download-csv')) $('#btn-pur-download-csv').classList.toggle('hidden', !lastConvertedCsvText);
         if ($('#btn-pur-img-toggle-photo')) $('#btn-pur-img-toggle-photo').classList.remove('hidden');
         if ($('#btn-pur-img-toggle-raw')) $('#btn-pur-img-toggle-raw').classList.remove('hidden');
-        if ($('#pur-imp-modal-title')) $('#pur-imp-modal-title').textContent = 'Confirm & Edit Scanned Purchase Bill';
+        if ($('#pur-imp-modal-title')) $('#pur-imp-modal-title').textContent = titleLabel;
         if (!purSuppliers.length) purSuppliers = await api('/api/parties?type=supplier');
         $('#pur-img-sup-select').innerHTML = '<option value="">-- Select Supplier --</option>' +
           purSuppliers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
@@ -6217,9 +6235,10 @@
         $('#pur-img-sup-name').value = (!res.header?.supplier_id && res.header?.supplier_name) ? res.header.supplier_name : '';
         $('#pur-img-bill-no').value = res.header?.supplier_bill_no || '';
         $('#pur-img-date').value = res.header?.bill_date || new Date().toISOString().slice(0, 10);
-        $('#pur-img-raw-box').textContent = res.raw_text || '(No raw OCR text)';
+        $('#pur-img-raw-box').textContent = res.csv_text || res.raw_text || '(No raw text)';
         $('#pur-img-modal-msg').innerHTML = '';
-        $('#pur-img-mode-info').textContent = `Scanned using ${res.mode === 'gemini' ? 'Gemini Vision AI' : 'Offline Windows OCR'} · Detected ${(res.items || []).length} medicine(s). Verify & edit before confirming.`;
+        const engLabel = res.engine === 'img2csv-opencv' ? 'OpenCV + Tesseract (img2csv)' : (res.mode === 'gemini' ? 'Gemini Vision AI' : 'Offline Windows OCR');
+        $('#pur-img-mode-info').textContent = `Converted via ${engLabel} · ${(res.items || []).length} medicine(s) ready in confirmation panel. Edit if needed and click Confirm.`;
         purImgRows = (res.items || []).map(x => ({ include: true, ...x }));
         renderPurImgModalRows();
         $('#pur-img-confirm-modal').classList.remove('hidden');
@@ -6227,7 +6246,9 @@
       } catch (err) {
         $('#pur-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
       }
-    };
+    }
+    if ($('#btn-img-to-csv')) $('#btn-img-to-csv').onclick = () => handlePurImageUpload('/api/purchases/image-to-csv', 'Image Bill to CSV Converter');
+    if ($('#btn-import-pur-img')) $('#btn-import-pur-img').onclick = () => handlePurImageUpload('/api/purchases/parse-image', 'Confirm & Edit Scanned Purchase Bill');
 
     $('#btn-import-pur-csv').onclick = async () => {
       const fileInp = $('#pur-csv-file');
