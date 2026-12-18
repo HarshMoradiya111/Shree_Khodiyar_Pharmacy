@@ -757,13 +757,30 @@ app.delete('/api/purchase-orders/:id', (req, res) => {
 
 app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'CSV file is required' });
-  const rawText = req.file.buffer.toString('utf8');
+  const rawText = req.file.buffer.toString('utf8').replace(/^\uFEFF/, '');
   if (!rawText.trim()) return res.status(400).json({ error: 'CSV file is empty' });
 
   const normKey = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const NAME_KEYS = [
+    'name', 'medicinename', 'medicine', 'item', 'itemname', 'itemdesc', 'itemdescription',
+    'product', 'productname', 'prodname', 'productdesc', 'description', 'particulars', 'particular',
+    'drugname', 'drug', 'brandname', 'pname', 'iname', 'material', 'desc',
+  ];
   const pickAny = (row, keys) => {
     for (const k of Object.keys(row)) {
       if (keys.includes(normKey(k))) return String(row[k] ?? '').trim();
+    }
+    return '';
+  };
+  const pickFuzzyName = row => {
+    const exact = pickAny(row, NAME_KEYS);
+    if (exact) return exact;
+    for (const k of Object.keys(row)) {
+      const nk = normKey(k);
+      if (/(particular|item|medicine|product|drug|desc)/.test(nk) && !/(code|id|no|count|qty)/.test(nk)) {
+        const v = String(row[k] ?? '').trim();
+        if (v) return v;
+      }
     }
     return '';
   };
@@ -785,20 +802,32 @@ app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
 
   let header = { supplier_id: null, supplier_name: '', supplier_bill_no: '', bill_date: '' };
   let parsedRows = [];
+  let detectedHeaders = [];
 
   try {
     const rawLines = rawText.split(/\r?\n/).filter(l => l.trim());
-    const firstCols = parse(rawLines[0], { relax_column_count: true })[0] || [];
-    const isHT = firstCols[0] === 'H' || firstCols[0] === 'T';
+    const sampleChunk = rawLines.slice(0, 10).join('\n');
+    const delims = [',', '\t', ';', '|'];
+    let delimiter = ',';
+    let bestDelimCount = 0;
+    for (const d of delims) {
+      const cnt = sampleChunk.split(d).length - 1;
+      if (cnt > bestDelimCount) { bestDelimCount = cnt; delimiter = d; }
+    }
+
+    const firstCols = parse(rawLines[0], { delimiter, relax_column_count: true })[0] || [];
+    const firstTag = String(firstCols[0] || '').trim().toUpperCase();
+    const isHT = (firstTag === 'H' || firstTag === 'T') && firstCols.length >= 4;
 
     if (isHT) {
       for (const line of rawLines) {
-        const c = parse(line, { relax_column_count: true })[0] || [];
-        if (c[0] === 'H') {
+        const c = parse(line, { delimiter, relax_column_count: true })[0] || [];
+        const tag = String(c[0] || '').trim().toUpperCase();
+        if (tag === 'H') {
           header.supplier_bill_no = String(c[1] || '').trim();
           header.supplier_name = String(c[2] || '').trim();
           header.bill_date = normCsvDate(c[3]);
-        } else if (c[0] === 'T') {
+        } else if (tag === 'T') {
           const name = String(c[2] || '').trim();
           if (!name) continue;
           parsedRows.push({
@@ -819,23 +848,53 @@ app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
         }
       }
     } else {
-      const records = parse(req.file.buffer, { columns: true, skip_empty_lines: true, bom: true, relax_column_count: true, trim: true });
+      const allRows = parse(rawText, { delimiter, skip_empty_lines: true, bom: true, relax_column_count: true, trim: true });
+      let headerRowIdx = 0;
+      for (let i = 0; i < Math.min(allRows.length, 15); i++) {
+        const colsNorm = allRows[i].map(normKey);
+        const hasName = colsNorm.some(k => NAME_KEYS.includes(k) || /(particular|itemname|medicinename|productname|description)/.test(k));
+        const hasOther = colsNorm.some(k => /^(qty|quantity|mrp|rate|purrate|purchaserate|batch|batchno|exp|expiry|amount|total)$/.test(k));
+        if (hasName && hasOther) {
+          headerRowIdx = i;
+          break;
+        }
+      }
+
+      // Scan preamble lines above headerRowIdx for supplier / bill no / date
+      if (headerRowIdx > 0) {
+        const preamble = allRows.slice(0, headerRowIdx).map(r => r.join(' ').trim()).join('\n');
+        const bNoM = /(?:bill\s*no|inv(?:oice)?\s*no|order\s*no)[:.\s#-]*([A-Za-z0-9\-\/]+)/i.exec(preamble);
+        if (bNoM) header.supplier_bill_no = bNoM[1].trim();
+        const dtM = /\b(\d{1,4}[\/\-]\d{1,2}[\/\-]\d{2,4})\b/.exec(preamble);
+        if (dtM) header.bill_date = normCsvDate(dtM[1]);
+      }
+
+      const hdrCols = (allRows[headerRowIdx] || []).map((c, idx) => String(c || '').trim() || `col_${idx}`);
+      detectedHeaders = hdrCols;
+      const records = [];
+      for (let i = headerRowIdx + 1; i < allRows.length; i++) {
+        const vals = allRows[i];
+        const obj = {};
+        hdrCols.forEach((h, idx) => { obj[h] = vals[idx] ?? ''; });
+        records.push(obj);
+      }
+
       for (const row of records) {
         const supNm = pickAny(row, ['supplier', 'suppliername', 'party', 'partyname', 'distributor', 'vendor']);
         if (supNm && !header.supplier_name) header.supplier_name = supNm;
-        const bNo = pickAny(row, ['billno', 'supplierbillno', 'invoiceno', 'invno', 'challanno', 'refno']);
+        const bNo = pickAny(row, ['billno', 'supplierbillno', 'invoiceno', 'invno', 'challanno', 'refno', 'orderno']);
         if (bNo && !header.supplier_bill_no) header.supplier_bill_no = bNo;
         const bDt = pickAny(row, ['billdate', 'invoicedate', 'date', 'invdate']);
         if (bDt && !header.bill_date) header.bill_date = normCsvDate(bDt);
 
-        const name = pickAny(row, ['name', 'medicinename', 'item', 'itemname', 'product', 'productname', 'description', 'particulars', 'drugname']);
-        if (!name) continue;
+        const name = pickFuzzyName(row);
+        if (!name || /^(total|grand\s*total|sub\s*total|net\s*amount)$/i.test(name)) continue;
 
         const qty = parseNum(pickAny(row, ['qty', 'quantity', 'billedqty', 'pqty', 'purqty', 'packs', 'strips'])) || 1;
         const freeQty = parseNum(pickAny(row, ['free', 'freeqty', 'sch', 'scheme', 'bonus']));
         const mrp = parseNum(pickAny(row, ['mrp', 'mrprate', 'price', 'maxretailprice']));
         let pRate = parseNum(pickAny(row, ['purchaserate', 'purrate', 'prate', 'ptr', 'rate', 'unitrate', 'basicrate', 'netrate', 'cost']));
-        const amount = parseNum(pickAny(row, ['amount', 'total', 'totalamount', 'netamt', 'netamount', 'gross', 'grossamount', 'value']));
+        const amount = parseNum(pickAny(row, ['amount', 'amt', 'total', 'totalamount', 'netamt', 'netamount', 'gross', 'grossamount', 'value']));
         if (pRate <= 0 && amount > 0 && qty > 0) pRate = +(amount / qty).toFixed(2);
         const discPct = parseNum(pickAny(row, ['disc', 'discper', 'discount', 'discountpercent', 'discpct']));
 
@@ -868,7 +927,17 @@ app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
     return res.status(400).json({ error: 'Could not parse purchase CSV: ' + e.message });
   }
 
-  if (!parsedRows.length) return res.status(400).json({ error: 'No medicine rows found in CSV' });
+  if (!parsedRows.length) {
+    const hint = detectedHeaders.length ? ` (Detected columns: ${detectedHeaders.slice(0, 12).join(', ')})` : '';
+    return res.status(400).json({ error: `No medicine rows found in CSV${hint}` });
+  }
+
+  if (req.body && req.body.supplier_name && String(req.body.supplier_name).trim()) {
+    header.supplier_name = String(req.body.supplier_name).trim();
+  }
+  if (req.body && req.body.supplier_bill_no && String(req.body.supplier_bill_no).trim()) {
+    header.supplier_bill_no = String(req.body.supplier_bill_no).trim();
+  }
 
   const findItem = db.prepare("SELECT * FROM items WHERE active=1 AND (LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(LTRIM(name, '*& ')) = LOWER(TRIM(?))) LIMIT 1");
   const insItem = db.prepare(`INSERT INTO items (name, company, pack, units_per_pack, composition, hsn, gst_percent, mrp, purchase_rate, sale_rate, active)
@@ -919,6 +988,604 @@ app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
   })();
 
   res.json({ header, items: itemsOut, stats: { rows: itemsOut.length, matched, created } });
+});
+
+// ---------- Purchase Bill Photo / Image Import (Offline Windows OCR + Optional Gemini Vision) ----------
+async function runWindowsOcrOnImage(imgBuffer, ext) {
+  const tmpId = `skm_ocr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const tmpImg = path.join(os.tmpdir(), `${tmpId}${ext || '.jpg'}`);
+  const tmpPs1 = path.join(os.tmpdir(), `${tmpId}.ps1`);
+  const psCode = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+[Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime] | Out-Null
+[Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType=WindowsRuntime] | Out-Null
+[Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime] | Out-Null
+
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+  $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1'
+})[0]
+function Await($op, $type) {
+  $m = $asTask.MakeGenericMethod($type)
+  $t = $m.Invoke($null, @($op))
+  $t.GetAwaiter().GetResult()
+}
+
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync('${tmpImg.replace(/'/g, "''")}')) ([Windows.Storage.StorageFile])
+$stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+$dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+$sbmp = Await ($dec.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+$eng = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+if (-not $eng) { $eng = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language('en-US'))) }
+$res = Await ($eng.RecognizeAsync($sbmp)) ([Windows.Media.Ocr.OcrResult])
+$stream.Dispose()
+
+$words = @()
+foreach ($line in $res.Lines) {
+  foreach ($w in $line.Words) {
+    $words += [PSCustomObject]@{
+      t = $w.Text
+      x = [Math]::Round($w.BoundingRect.X, 1)
+      y = [Math]::Round($w.BoundingRect.Y, 1)
+      w = [Math]::Round($w.BoundingRect.Width, 1)
+      h = [Math]::Round($w.BoundingRect.Height, 1)
+    }
+  }
+}
+[PSCustomObject]@{ text = $res.Text; words = $words } | ConvertTo-Json -Compress -Depth 4
+`;
+  fs.writeFileSync(tmpImg, imgBuffer);
+  fs.writeFileSync(tmpPs1, psCode, 'utf8');
+  try {
+    const { stdout } = await runCmdAsync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tmpPs1], os.tmpdir());
+    return JSON.parse(stdout || '{"text":"","words":[]}');
+  } finally {
+    try { fs.unlinkSync(tmpImg); } catch {}
+    try { fs.unlinkSync(tmpPs1); } catch {}
+  }
+}
+
+function groupOcrWordsIntoRows(words) {
+  if (!Array.isArray(words) || !words.length) return [];
+  const sorted = [...words].sort((a, b) => a.y - b.y || a.x - b.x);
+  const rows = [];
+  for (const w of sorted) {
+    const yMid = Number(w.y || 0) + Number(w.h || 14) / 2;
+    const tol = Math.max(8, Number(w.h || 14) * 0.65);
+    let target = null;
+    for (let i = rows.length - 1; i >= 0 && i >= rows.length - 5; i--) {
+      if (Math.abs(rows[i].yMid - yMid) <= tol) { target = rows[i]; break; }
+    }
+    if (!target) {
+      target = { yMid, words: [] };
+      rows.push(target);
+    }
+    target.words.push(w);
+  }
+  for (const r of rows) {
+    r.words.sort((a, b) => a.x - b.x);
+    r.text = r.words.map(w => w.t).join(' ').trim();
+  }
+  return rows.filter(r => r.text);
+}
+
+function parseInvoiceDateText(s) {
+  const txt = String(s || '');
+  const iso = /\b(20\d{2})[\/\-](0?[1-9]|1[0-2])[\/\-](0?[1-9]|[12]\d|3[01])\b/.exec(txt);
+  if (iso) return `${iso[1]}-${String(parseInt(iso[2], 10)).padStart(2, '0')}-${String(parseInt(iso[3], 10)).padStart(2, '0')}`;
+  const dmy = /\b(0?[1-9]|[12]\d|3[01])[\/\-](0?[1-9]|1[0-2])[\/\-](20\d{2}|\d{2})\b/.exec(txt);
+  if (!dmy) return '';
+  const yr = dmy[3].length === 2 ? '20' + dmy[3] : dmy[3];
+  return `${yr}-${String(parseInt(dmy[2], 10)).padStart(2, '0')}-${String(parseInt(dmy[1], 10)).padStart(2, '0')}`;
+}
+
+function parseExpColumnText(s) {
+  const m = /(?:^|\D)(0?[1-9]|1[0-2])[\s\/\-]+(20\d{2}|\d{2})(?:\D|$)/.exec(String(s || ''));
+  if (!m) return '12/28';
+  const mo = String(parseInt(m[1], 10)).padStart(2, '0');
+  const yr = m[2].length === 4 ? m[2].slice(2) : m[2];
+  return `${mo}/${yr}`;
+}
+
+function parseFirstNum(s, defVal = 0) {
+  const m = /\d+(?:\.\d+)?/.exec(String(s || '').replace(/,/g, ''));
+  return m ? parseFloat(m[0]) : defVal;
+}
+
+function detectColumnRole(tok, allRowWords, idx) {
+  const t = tok.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!t) return null;
+  if (t === 'sr' || t === 'sno' || t === 'sn') return 'sr';
+  if (/^(particular|particulars|item|itemname|product|productname|description|medicine|drug)$/.test(t)) return 'name';
+  if (/^(quantity|pack|packing|packsize|unit)$/.test(t)) return 'pack';
+  if (/^(mfg|mfr|comp|company)$/.test(t)) return 'mfg';
+  if (/^(batch|batchno|lot)$/.test(t)) return 'batch';
+  if (/^(exp|expiry|expdt|expdate)$/.test(t)) return 'exp';
+  if (t === 'mrp') return 'mrp';
+  if (/^(rate|prate|purrate|purchaserate|ptr)$/.test(t)) return 'rate';
+  if (t === 'qty' || t === 'billedqty' || t === 'pqty') return 'qty';
+  if (t === 'free' || t === 'freeqty' || t === 'sch') return 'free';
+  if (t === 'disc' || t === 'discper' || t === 'discount') return 'disc';
+  if (t === 'gst' || t === 'gstper' || t === 'tax') return 'gst';
+  if (/^(amount|amt|total|netamt|value)$/.test(t)) return 'amount';
+  return null;
+}
+
+function parseTableByColumns(wordRows) {
+  let hdrIdx = -1;
+  let cols = [];
+  for (let i = 0; i < wordRows.length; i++) {
+    const r = wordRows[i];
+    const detected = [];
+    for (let j = 0; j < r.words.length; j++) {
+      const w = r.words[j];
+      const role = detectColumnRole(w.t, r.words, j);
+      if (role) {
+        if (detected.some(d => d.role === role)) continue;
+        detected.push({ role, x: w.x, cx: w.x + (w.w || 20) / 2 });
+      }
+    }
+    const roles = new Set(detected.map(d => d.role));
+    const hasName = roles.has('name');
+    const score = ['batch', 'exp', 'mrp', 'rate', 'qty', 'amount'].filter(k => roles.has(k)).length;
+    if (hasName && score >= 2) {
+      hdrIdx = i;
+      cols = detected.sort((a, b) => a.x - b.x);
+      break;
+    }
+  }
+  if (hdrIdx < 0 || cols.length < 3) return null;
+
+  // Build horizontal boundaries using each column's left edge (with small slack)
+  const bounds = cols.map((c, idx) => {
+    const left = idx === 0 ? -Infinity : Math.max(cols[idx - 1].x + 12, c.x - 18);
+    const right = idx === cols.length - 1 ? Infinity : Math.max(c.x + 12, cols[idx + 1].x - 18);
+    return { role: c.role, x: c.x, left, right };
+  });
+
+  // If 'pack' (Quantity) exists but 'qty' (Qty.) doesn't, keep 'pack' as qty only when no other qty
+  const hasSr = cols.some(c => c.role === 'sr');
+  const srCol = bounds.find(b => b.role === 'sr');
+  const hdrY = wordRows[hdrIdx].yMid;
+
+  const bodyWords = [];
+  let stopY = Infinity;
+  for (let i = hdrIdx + 1; i < wordRows.length; i++) {
+    const r = wordRows[i];
+    if (/^\s*(total|grand\s*total|sub\s*total|net\s*amount|return\s*shall|thank\s*you|for\s+)/i.test(r.text)
+        || /\btotal\b.*\d+/i.test(r.text) && r.words.length <= 4) {
+      stopY = r.yMid - 5;
+      break;
+    }
+    bodyWords.push(...r.words);
+  }
+
+  const filteredWords = bodyWords.filter(w => w.y > hdrY + 5 && (w.y + (w.h || 10) / 2) < stopY);
+  if (!filteredWords.length) return [];
+
+  // Identify item anchor rows
+  let anchors = [];
+  if (hasSr && srCol) {
+    const srWords = filteredWords
+      .filter(w => (w.x + (w.w || 10) / 2) >= srCol.left && (w.x + (w.w || 10) / 2) < srCol.right && /^\d{1,3}\.?$/.test(w.t.trim()))
+      .sort((a, b) => a.y - b.y);
+    for (const sw of srWords) {
+      const yMid = sw.y + (sw.h || 14) / 2;
+      if (!anchors.length || yMid - anchors[anchors.length - 1].yMid > 18) {
+        anchors.push({ sr: parseInt(sw.t, 10), yMid });
+      }
+    }
+  }
+  if (!anchors.length) {
+    const priceCol = bounds.find(b => b.role === 'amount') || bounds.find(b => b.role === 'mrp') || bounds.find(b => b.role === 'rate');
+    if (priceCol) {
+      const pWords = filteredWords
+        .filter(w => (w.x + (w.w || 10) / 2) >= priceCol.left && (w.x + (w.w || 10) / 2) < priceCol.right && /\d/.test(w.t))
+        .sort((a, b) => a.y - b.y);
+      for (const pw of pWords) {
+        const yMid = pw.y + (pw.h || 14) / 2;
+        if (!anchors.length || yMid - anchors[anchors.length - 1].yMid > 18) {
+          anchors.push({ sr: anchors.length + 1, yMid });
+        }
+      }
+    }
+  }
+  if (!anchors.length) return null;
+
+  // Assign each word to the vertically closest anchor row, then to its column
+  const itemBuckets = anchors.map(() => ({}));
+  for (const w of filteredWords) {
+    const wy = w.y + (w.h || 14) / 2;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < anchors.length; i++) {
+      const d = Math.abs(wy - anchors[i].yMid);
+      if (d < bestDist) { bestDist = d; bestIdx = i; }
+    }
+    const wx = w.x + (w.w || 10) / 2;
+    let colRole = null;
+    for (const b of bounds) {
+      if (wx >= b.left && wx < b.right) { colRole = b.role; break; }
+    }
+    if (!colRole) continue;
+    if (!itemBuckets[bestIdx][colRole]) itemBuckets[bestIdx][colRole] = [];
+    itemBuckets[bestIdx][colRole].push(w);
+  }
+
+  const items = [];
+  for (const bucket of itemBuckets) {
+    const joinCol = role => (bucket[role] || []).sort((a, b) => a.y - b.y || a.x - b.x).map(w => w.t).join(' ').trim();
+    const medName = joinCol('name').replace(/\s+/g, ' ').trim();
+    if (!medName || medName.length < 2) continue;
+
+    const batchNo = joinCol('batch').replace(/\s+/g, '').toUpperCase() || 'IMP';
+    const expiry = parseExpColumnText(joinCol('exp'));
+    const mrp = parseFirstNum(joinCol('mrp'), 0);
+    let rate = parseFirstNum(joinCol('rate'), 0);
+    const qty = parseFirstNum(joinCol('qty'), 0) || parseFirstNum(joinCol('pack'), 1) || 1;
+    const freeQty = parseFirstNum(joinCol('free'), 0);
+    const discPct = parseFirstNum(joinCol('disc'), 0);
+    const gstRaw = joinCol('gst');
+    const gstPct = gstRaw ? parseFirstNum(gstRaw, 12) : null;
+    const amt = parseFirstNum(joinCol('amount'), 0);
+    if (rate <= 0 && amt > 0 && qty > 0) rate = +(amt / qty).toFixed(2);
+
+    items.push({
+      name: medName,
+      pack: joinCol('pack'),
+      batch_no: batchNo,
+      expiry,
+      qty,
+      free_qty: freeQty,
+      mrp,
+      purchase_rate: rate,
+      discount_percent: discPct,
+      gst_percent: gstPct,
+    });
+  }
+  return items;
+}
+
+function parsePharmacyInvoiceOcr(ocrResult) {
+  const wordRows = groupOcrWordsIntoRows(ocrResult.words || []);
+  const lines = wordRows.length ? wordRows.map(r => r.text) : String(ocrResult.text || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const fullText = lines.join('\n');
+
+  const header = { supplier_name: '', supplier_bill_no: '', bill_date: '' };
+  const billNoMatch = /(?:bill\s*no|inv(?:oice)?\s*no|order\s*no|challan\s*no|memo\s*no)[:.\s#-]*([A-Za-z0-9\-\/]+)/i.exec(fullText);
+  if (billNoMatch) header.supplier_bill_no = billNoMatch[1].trim();
+  header.bill_date = parseInvoiceDateText(fullText) || new Date().toISOString().slice(0, 10);
+
+  const suppliers = db.prepare("SELECT id, name FROM parties WHERE type='supplier'").all();
+  const upperText = fullText.toUpperCase();
+  let bestSup = null;
+  for (const s of suppliers) {
+    const nm = String(s.name || '').trim().toUpperCase();
+    if (nm.length >= 4 && upperText.includes(nm)) {
+      if (!bestSup || nm.length > bestSup.name.length) bestSup = s;
+    }
+  }
+  if (bestSup) {
+    header.supplier_id = bestSup.id;
+    header.supplier_name = bestSup.name;
+  } else {
+    const firstCand = lines.find(l => l.length >= 4 && !/tax\s*invoice|gstin|bill|date|phone|mobile|dl\s*no/i.test(l));
+    if (firstCand) header.supplier_name = firstCand.slice(0, 100);
+  }
+
+  const colItems = parseTableByColumns(wordRows);
+  if (colItems && colItems.length) {
+    return { header, items: colItems, raw_text: fullText };
+  }
+
+  const skipLineRe = /\b(tax\s*invoice|gstin|dl\.?\s*no|drug\s*lic|phone|mobile|email|subtotal|grand\s*total|net\s*amount|round\s*off|cgst|sgst|igst|thank\s*you|terms|bank|ifsc|a\/c|particulars|item\s*name|product\s*name|hsn|batch|expiry|mrp|p\.?rate)\b/i;
+  const items = [];
+
+  for (const rawLine of lines) {
+    if (rawLine.length < 6 || skipLineRe.test(rawLine)) continue;
+    const expMatch = /\b(0?[1-9]|1[0-2])\s*[\/\-]\s*(20\d{2}|\d{2})\b/.exec(rawLine);
+    const nums = [...rawLine.matchAll(/\b\d+(?:\.\d{1,2})?\b/g)].map(m => ({ val: parseFloat(m[0]), raw: m[0], idx: m.index }));
+    if (!expMatch && nums.length < 3) continue;
+
+    let clean = rawLine;
+    let expiry = '12/28';
+    if (expMatch) {
+      const mo = String(parseInt(expMatch[1], 10)).padStart(2, '0');
+      const yr = expMatch[2].length === 4 ? expMatch[2].slice(2) : expMatch[2];
+      expiry = `${mo}/${yr}`;
+      clean = clean.slice(0, expMatch.index) + ' ' + clean.slice(expMatch.index + expMatch[0].length);
+    }
+
+    clean = clean.replace(/^\s*\d{1,3}[.)]?\s+/, '');
+    const tokens = clean.split(/\s+/).filter(Boolean);
+    const nameTokens = [];
+    let batchNo = '';
+    const numericTail = [];
+    let hitNumbers = false;
+
+    for (const tok of tokens) {
+      const isPureNum = /^\d+(?:\.\d{1,2})?%?$/.test(tok);
+      const isBatchLike = /^[A-Za-z]{1,4}\d{2,}[A-Za-z0-9]*$|^\d{2,}[A-Za-z]+\d*$/.test(tok);
+      if (!hitNumbers && !isPureNum && !isBatchLike) {
+        nameTokens.push(tok);
+      } else {
+        hitNumbers = true;
+        if (isBatchLike && !batchNo) {
+          batchNo = tok.toUpperCase();
+        } else if (isPureNum) {
+          const n = parseFloat(tok.replace('%', ''));
+          if (Number.isFinite(n)) numericTail.push(n);
+        }
+      }
+    }
+
+    const medName = nameTokens.join(' ').replace(/[^A-Za-z0-9\s.+\-\/]/g, '').trim();
+    if (medName.length < 2 || numericTail.length < 2) continue;
+
+    let qty = 1, freeQty = 0, mrp = 0, pRate = 0, discPct = 0, gstPct = null;
+    const smallInts = numericTail.filter(n => Number.isInteger(n) && n >= 1 && n <= 500);
+    qty = smallInts[0] || 1;
+    const prices = numericTail.filter(n => n > 0 && n !== qty);
+    if (prices.length >= 2) {
+      mrp = Math.max(prices[0], prices[1]);
+      pRate = Math.min(prices[0], prices[1]);
+    } else if (prices.length === 1) {
+      mrp = prices[0];
+      pRate = +(mrp * 0.8).toFixed(2);
+    }
+    const gstCand = numericTail.find(n => [0, 5, 12, 18, 28].includes(n));
+    if (gstCand !== undefined) gstPct = gstCand;
+
+    items.push({
+      name: medName,
+      pack: '',
+      batch_no: batchNo || 'IMP',
+      expiry,
+      qty,
+      free_qty: freeQty,
+      mrp,
+      purchase_rate: pRate,
+      discount_percent: discPct,
+      gst_percent: gstPct,
+    });
+  }
+
+  return { header, items, raw_text: fullText };
+}
+
+async function extractPurchaseWithGemini(imgBuffer, mimeType, apiKey) {
+  const promptText = [
+    'Extract this Indian pharmacy purchase invoice into strict JSON only (no markdown).',
+    'Schema: {"supplier_name":"","supplier_bill_no":"","bill_date":"YYYY-MM-DD","items":[{"name":"","pack":"","batch_no":"","expiry":"MM/YY","qty":1,"free_qty":0,"mrp":0,"purchase_rate":0,"discount_percent":0,"gst_percent":12}]}',
+    'Rules: Keep medicine names clean; use MM/YY for expiry; numbers only for qty/rates/gst; if unknown use 0 or empty string.',
+  ].join(' ');
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{
+        parts: [
+          { text: promptText },
+          { inline_data: { mime_type: mimeType || 'image/jpeg', data: imgBuffer.toString('base64') } },
+        ],
+      }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
+    }),
+  });
+  if (!resp.ok) {
+    const errTxt = await resp.text();
+    throw new Error(`Gemini Vision error (${resp.status}): ${errTxt.slice(0, 200)}`);
+  }
+  const data = await resp.json();
+  const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+  const parsed = JSON.parse(raw);
+  return {
+    header: {
+      supplier_name: String(parsed.supplier_name || '').trim(),
+      supplier_bill_no: String(parsed.supplier_bill_no || '').trim(),
+      bill_date: String(parsed.bill_date || '').trim() || new Date().toISOString().slice(0, 10),
+    },
+    items: Array.isArray(parsed.items) ? parsed.items : [],
+    raw_text: raw,
+  };
+}
+
+function enrichParsedPurchaseData(parsed) {
+  const header = parsed.header || {};
+  if (header.supplier_name && !header.supplier_id) {
+    const sup = db.prepare("SELECT id, name FROM parties WHERE type='supplier' AND (LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(name) LIKE ?) LIMIT 1")
+      .get(header.supplier_name, `%${header.supplier_name.toLowerCase()}%`);
+    if (sup) {
+      header.supplier_id = sup.id;
+      header.supplier_name = sup.name;
+    }
+  }
+
+  const findExact = db.prepare("SELECT * FROM items WHERE active=1 AND (LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(LTRIM(name, '*& ')) = LOWER(TRIM(?))) LIMIT 1");
+  const findCandidates = db.prepare("SELECT * FROM items WHERE active=1 AND LOWER(LTRIM(name, '*& ')) LIKE ? LIMIT 60");
+
+  const itemsOut = (parsed.items || []).map(r => {
+    const rawName = String(r.name || '').trim();
+    let it = rawName ? findExact.get(rawName, rawName) : null;
+    if (!it && rawName.length >= 3) {
+      const toks = rawName.toLowerCase().replace(/(\d)(mg|ml|gm|mcg|iu)\b/g, '$1 $2').replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+      const firstWord = toks[0] || '';
+      if (firstWord.length >= 3) {
+        const cands = findCandidates.all(`${firstWord}%`);
+        let best = null, bestScore = 0;
+        for (const c of cands) {
+          const cNorm = String(c.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          const cToks = new Set(cNorm.split(/\s+/).filter(Boolean));
+          let hits = 0;
+          for (const t of toks) {
+            if (cToks.has(t) || cNorm.includes(t)) hits++;
+          }
+          const numToks = toks.filter(t => /\d/.test(t));
+          const numMatch = numToks.every(nt => cNorm.includes(nt));
+          if (toks.length >= 2 && hits < 2) continue;
+          if (numToks.length > 0 && !numMatch) continue;
+          const score = hits * 10 - Math.abs(cToks.size - toks.length);
+          if (score > bestScore) { bestScore = score; best = c; }
+        }
+        if (best) it = best;
+      }
+    }
+    const expNorm = normalizeExpiry(r.expiry) || '2028-12';
+    const expMMYY = `${expNorm.slice(5, 7)}/${expNorm.slice(2, 4)}`;
+    return {
+      item_id: it ? it.id : null,
+      matched_name: it ? it.name : '',
+      name: it ? it.name : rawName,
+      pack: String(r.pack || (it ? it.pack : '') || ''),
+      batch_no: String(r.batch_no || 'IMP').trim() || 'IMP',
+      expiry: expMMYY,
+      qty: Number(r.qty || 1) || 1,
+      free_qty: Number(r.free_qty || 0) || 0,
+      mrp: Number(r.mrp || 0) > 0 ? Number(r.mrp) : Number(it ? it.mrp : 0),
+      purchase_rate: Number(r.purchase_rate || 0) > 0 ? Number(r.purchase_rate) : Number(it ? it.purchase_rate : 0),
+      discount_percent: Number(r.discount_percent || 0) || 0,
+      gst_percent: r.gst_percent != null ? Number(r.gst_percent) : Number(it ? it.gst_percent : 12),
+    };
+  });
+
+  return { header, items: itemsOut, raw_text: parsed.raw_text || '' };
+}
+
+app.post('/api/purchases/parse-image', upload.single('file'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Bill image file is required' });
+  const mime = String(req.file.mimetype || 'image/jpeg');
+  if (!mime.startsWith('image/')) return res.status(400).json({ error: 'Please upload an image file (JPG, PNG, WEBP)' });
+
+  try {
+    const settings = getSettingsMap();
+    const apiKey = (settings.gemini_api_key || process.env.GEMINI_API_KEY || '').trim();
+    let mode = 'ocr';
+    let parsed;
+
+    if (apiKey) {
+      try {
+        parsed = await extractPurchaseWithGemini(req.file.buffer, mime, apiKey);
+        mode = 'gemini';
+      } catch (gemErr) {
+        console.error('Gemini Vision fallback to Windows OCR:', gemErr.message);
+      }
+    }
+
+    if (!parsed) {
+      const ext = path.extname(req.file.originalname || '') || '.jpg';
+      const ocrRes = await runWindowsOcrOnImage(req.file.buffer, ext);
+      parsed = parsePharmacyInvoiceOcr(ocrRes);
+      mode = 'ocr';
+    }
+
+    if (req.body && req.body.supplier_name && String(req.body.supplier_name).trim()) {
+      parsed.header = parsed.header || {};
+      parsed.header.supplier_name = String(req.body.supplier_name).trim();
+      parsed.header.supplier_id = null;
+    }
+    if (req.body && req.body.supplier_bill_no && String(req.body.supplier_bill_no).trim()) {
+      parsed.header = parsed.header || {};
+      parsed.header.supplier_bill_no = String(req.body.supplier_bill_no).trim();
+    }
+
+    const enriched = enrichParsedPurchaseData(parsed);
+    res.json({ ok: true, mode, ...enriched });
+  } catch (e) {
+    res.status(500).json({ error: 'Could not scan bill photo: ' + (e.message || e) });
+  }
+});
+
+app.post('/api/purchases/confirm-image', (req, res) => {
+  const b = req.body || {};
+  const rawItems = Array.isArray(b.items) ? b.items : [];
+  if (!rawItems.length) return res.status(400).json({ error: 'At least one medicine item is required' });
+
+  try {
+    const prepared = db.transaction(() => {
+      let supplierId = Number(b.supplier_id || 0);
+      if (!supplierId && b.supplier_name && String(b.supplier_name).trim()) {
+        const supName = String(b.supplier_name).trim();
+        const existingSup = db.prepare("SELECT id FROM parties WHERE type='supplier' AND LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1").get(supName);
+        if (existingSup) {
+          supplierId = existingSup.id;
+        } else {
+          supplierId = Number(db.prepare("INSERT INTO parties (name, type, state_code) VALUES (?, 'supplier', '24')").run(supName).lastInsertRowid);
+        }
+      }
+
+      const findExact = db.prepare("SELECT id FROM items WHERE active=1 AND LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1");
+      const insNewItem = db.prepare(`INSERT INTO items (name, company, pack, units_per_pack, composition, hsn, gst_percent, mrp, purchase_rate, sale_rate, active)
+        VALUES (?,'',?,1,'','',?,?,?,?,1)`);
+
+      const finalItems = rawItems.map(line => {
+        let itemId = Number(line.item_id || 0);
+        if (!itemId) {
+          const nm = String(line.name || '').trim();
+          if (!nm) throw new Error('Medicine name cannot be empty');
+          const ex = findExact.get(nm);
+          if (ex) {
+            itemId = ex.id;
+          } else {
+            const mrp = Number(line.mrp || 0);
+            const pr = Number(line.purchase_rate || 0);
+            const gst = Number(line.gst_percent ?? 12);
+            itemId = Number(insNewItem.run(nm, String(line.pack || '').trim(), gst, mrp, pr, mrp || pr).lastInsertRowid);
+          }
+        }
+        return { ...line, item_id: itemId };
+      });
+
+      return { ...b, supplier_id: supplierId, items: finalItems };
+    })();
+
+    const norm = normalizePurchasePayload(prepared);
+    if (norm.error) return res.status(400).json({ error: norm.error });
+    const { supplier, settings, billType, normalizedLines, subtotal, discountAmount, cgstSum, sgstSum, igstSum, netAmount, roundOff, paymentMode, paidAmount } = norm;
+
+    const result = db.transaction(() => {
+      const nextId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM purchases').get().n;
+      const prefix = billType === 'non_gst' ? 'CHL-PUR-' : (settings.purchase_prefix || 'PUR-');
+      const billNo = `${prefix}${String(nextId).padStart(4, '0')}`;
+
+      const pRes = db.prepare(`INSERT INTO purchases (bill_no, supplier_id, supplier_bill_no, bill_date, bill_type, subtotal, discount_amount, cgst, sgst, igst, round_off, net_amount, payment_mode, paid_amount, notes)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        billNo, supplier.id, String(prepared.supplier_bill_no || '').trim(), prepared.bill_date, billType,
+        +subtotal.toFixed(2), +discountAmount.toFixed(2), +cgstSum.toFixed(2), +sgstSum.toFixed(2), +igstSum.toFixed(2),
+        roundOff, netAmount, paymentMode, +paidAmount.toFixed(2), String(prepared.notes || 'Imported from bill photo').trim()
+      );
+      const purchaseId = Number(pRes.lastInsertRowid);
+
+      const findBatch = db.prepare('SELECT id FROM batches WHERE item_id=? AND batch_no=? AND expiry=?');
+      const insBatch = db.prepare('INSERT INTO batches (item_id, batch_no, expiry, mrp, purchase_rate) VALUES (?,?,?,?,?)');
+      const updBatch = db.prepare('UPDATE batches SET mrp=?, purchase_rate=? WHERE id=?');
+      const insItem = db.prepare(`INSERT INTO purchase_items (purchase_id, item_id, batch_id, batch_no, expiry, qty, free_qty, mrp, purchase_rate, discount_percent, gst_percent, taxable_amount, cgst, sgst, igst, total_amount)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+      const insMov = db.prepare(`INSERT INTO stock_movements (batch_id, qty, reason, ref_type, ref_id) VALUES (?,?,?,?,?)`);
+      const updItemRates = db.prepare('UPDATE items SET mrp=CASE WHEN ?>0 THEN ? ELSE mrp END, purchase_rate=CASE WHEN ?>0 THEN ? ELSE purchase_rate END WHERE id=?');
+
+      for (const l of normalizedLines) {
+        let batch = findBatch.get(l.item.id, l.batchNo, l.expiry);
+        let batchId;
+        if (!batch) {
+          batchId = Number(insBatch.run(l.item.id, l.batchNo, l.expiry, l.mrp, l.rate).lastInsertRowid);
+        } else {
+          batchId = batch.id;
+          updBatch.run(l.mrp, l.rate, batchId);
+        }
+        insItem.run(purchaseId, l.item.id, batchId, l.batchNo, l.expiry, l.qty, l.freeQty, l.mrp, l.rate, l.discPct, l.gstPct, +l.taxable.toFixed(2), +l.cgst.toFixed(2), +l.sgst.toFixed(2), +l.igst.toFixed(2), +l.total.toFixed(2));
+        const unitsAdded = (l.qty + l.freeQty) * Math.max(1, l.item.units_per_pack || 1);
+        insMov.run(batchId, unitsAdded, 'purchase', 'purchase', purchaseId);
+        updItemRates.run(l.mrp, l.mrp, l.rate, l.rate, l.item.id);
+      }
+      return { id: purchaseId, bill_no: billNo, net_amount: netAmount };
+    })();
+
+    db.enqueueSync('purchase', result.id, 'create', buildPurchaseSyncPayload(result.bill_no, supplier, prepared, norm));
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
 
 function normalizePurchasePayload(b) {

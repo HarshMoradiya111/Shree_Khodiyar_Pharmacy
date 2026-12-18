@@ -3292,9 +3292,22 @@
                   style="position:absolute;z-index:30;width:min(820px,calc(100vw - 260px));max-height:290px;overflow:auto;padding:0;margin-top:2px;box-shadow:0 8px 24px rgba(15,23,42,.18);">
                 </div>
               </div>
-              <div style="display:flex;gap:8px;align-items:center;padding-bottom:2px;">
+              <div style="display:flex;gap:8px;align-items:flex-end;padding-bottom:2px;flex-wrap:wrap;border-left:1px solid var(--line);padding-left:10px;">
+                <label style="font-size:11.5px;">Import Supplier Name
+                  <input id="pur-imp-sup-name" list="pur-sup-datalist" placeholder="Type or pick supplier..." style="min-width:170px;">
+                  <datalist id="pur-sup-datalist"></datalist>
+                </label>
+                <label style="font-size:11.5px;">Import Bill No
+                  <input id="pur-imp-bill-no" placeholder="e.g. INV-1024" style="min-width:120px;">
+                </label>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;padding-bottom:2px;flex-wrap:wrap;">
                 <input type="file" id="pur-csv-file" accept=".csv,.txt" style="max-width:210px;font-size:12px;">
                 <button type="button" class="small" id="btn-import-pur-csv">📥 Import Bill CSV</button>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;padding-bottom:2px;flex-wrap:wrap;border-left:1px solid var(--line);padding-left:10px;">
+                <input type="file" id="pur-img-file" accept="image/*" capture="environment" style="max-width:210px;font-size:12px;">
+                <button type="button" class="small" id="btn-import-pur-img" style="border-color:var(--accent);color:var(--accent);font-weight:600;">📷 Scan Bill Photo</button>
               </div>
             </div>
           </div>
@@ -3637,6 +3650,98 @@
           <button type="submit" class="primary">Save</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- PURCHASE BILL PHOTO CONFIRMATION MODAL -->
+  <div class="modal-backdrop hidden" id="pur-img-confirm-modal">
+    <div class="panel" style="width:1060px;max-width:97vw;max-height:92vh;display:flex;flex-direction:column;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+        <div>
+          <h3 id="pur-imp-modal-title" style="margin:0;">Confirm &amp; Edit Imported Purchase Bill</h3>
+          <div id="pur-img-mode-info" style="font-size:12px;color:var(--muted);margin-top:2px;">Review supplier, bill details, and medicines, fix any mistakes, and click Confirm.</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="small" id="btn-pur-img-toggle-photo" onclick="$('#pur-img-preview-wrap').classList.toggle('hidden')">🖼 Toggle Photo</button>
+          <button type="button" class="small" id="btn-pur-img-toggle-raw" onclick="$('#pur-img-raw-box').classList.toggle('hidden')">📄 Raw OCR Text</button>
+          <button type="button" class="small" onclick="$('#pur-img-confirm-modal').classList.add('hidden')">✕</button>
+        </div>
+      </div>
+
+      <div id="pur-img-preview-wrap" class="hidden" style="margin-bottom:8px;max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:5px;padding:6px;background:#f8fafc;text-align:center;">
+        <img id="pur-img-preview" alt="Bill Photo" style="max-width:100%;max-height:175px;object-fit:contain;">
+      </div>
+      <pre id="pur-img-raw-box" class="hidden" style="margin:0 0 8px;max-height:120px;overflow:auto;padding:8px;background:#0f172a;color:#e2e8f0;border-radius:5px;font-size:11px;white-space:pre-wrap;"></pre>
+
+      <div style="background:#f8fafc;border:1px solid var(--line);border-radius:6px;padding:10px;margin-bottom:10px;">
+        <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;text-transform:uppercase;letter-spacing:.3px;">Supplier &amp; Bill Details</div>
+        <div class="row">
+          <label>Supplier
+            <select id="pur-img-sup-select" style="min-width:200px"></select>
+          </label>
+          <label>Or New Supplier Name
+            <input id="pur-img-sup-name" list="pur-sup-datalist" placeholder="Type or add new supplier..." style="min-width:170px">
+          </label>
+          <label>Supplier Bill No
+            <input id="pur-img-bill-no" placeholder="Invoice / Bill No" style="min-width:130px">
+          </label>
+          <label>Bill Date
+            <input id="pur-img-date" type="date" style="min-width:130px">
+          </label>
+          <label>Bill Type
+            <select id="pur-img-type" style="min-width:110px">
+              <option value="gst">GST</option>
+              <option value="non_gst">Challan</option>
+            </select>
+          </label>
+          <label>Pay Mode
+            <select id="pur-img-pay-mode" style="min-width:100px">
+              <option value="credit">Credit</option>
+              <option value="cash">Cash</option>
+              <option value="bank">Bank / UPI</option>
+            </select>
+          </label>
+          <label>Paid ₹
+            <input id="pur-img-paid" type="number" step="0.01" value="0" style="min-width:85px">
+          </label>
+        </div>
+      </div>
+
+      <div style="flex:1;min-height:180px;overflow-y:auto;overflow-x:hidden;border:1px solid var(--line);border-radius:5px;">
+        <table class="sup-due-table">
+          <thead>
+            <tr>
+              <th style="width:26px;">✓</th>
+              <th style="width:25%;">Medicine Name (Editable)</th>
+              <th style="width:10%;">Batch</th>
+              <th style="width:7%;">Expiry</th>
+              <th style="width:6%;">Qty</th>
+              <th style="width:6%;">Free</th>
+              <th style="width:8%;">MRP</th>
+              <th style="width:8%;">Pur.Rate</th>
+              <th style="width:6%;">Disc%</th>
+              <th style="width:6%;">GST%</th>
+              <th style="width:9%;">Gross</th>
+              <th style="width:32px;"></th>
+            </tr>
+          </thead>
+          <tbody id="pur-img-tbody"></tbody>
+        </table>
+      </div>
+
+      <div id="pur-img-modal-msg"></div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="small" onclick="addPurImgRow()">+ Add Medicine Row</button>
+          <span id="pur-img-sum" style="font-size:13px;color:var(--muted);"></span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="small" onclick="$('#pur-img-confirm-modal').classList.add('hidden')">Cancel</button>
+          <button type="button" class="small" onclick="loadPurImgIntoForm()">Load into Form</button>
+          <button type="button" class="primary" id="btn-pur-img-confirm" onclick="confirmAndSavePurImg()">✅ Confirm &amp; Add Purchase Bill</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -5792,6 +5897,9 @@
       purSuppliers = await api('/api/parties?type=supplier');
       $('#pur-supplier').innerHTML = '<option value="">-- Select Supplier --</option>' +
         purSuppliers.map(s => `<option value="${s.id}">${esc(s.name)}${s.state_code ? ' (State ' + esc(s.state_code) + ')' : ''}</option>`).join('');
+      if ($('#pur-sup-datalist')) {
+        $('#pur-sup-datalist').innerHTML = purSuppliers.map(s => `<option value="${esc(s.name)}"></option>`).join('');
+      }
       if (prevSup) $('#pur-supplier').value = prevSup;
       syncPurSupplierSearch();
       renderPurchaseLines();
@@ -5968,6 +6076,159 @@
       updatePurchaseTotals();
     }
 
+    let purImgRows = [];
+    function renderPurImgModalRows() {
+      const tb = $('#pur-img-tbody');
+      if (!tb) return;
+      tb.innerHTML = purImgRows.length ? purImgRows.map((r, i) => {
+        const gross = Number(r.qty || 0) * Number(r.purchase_rate || 0);
+        const badge = r.item_id
+          ? `<small style="color:var(--ok)">✓ Matched DB</small>`
+          : `<small style="color:var(--warn)">+ Will create new</small>`;
+        return `<tr style="${r.include === false ? 'opacity:.5;' : ''}">
+          <td><input type="checkbox" ${r.include !== false ? 'checked' : ''} onchange="purImgRows[${i}].include=this.checked;renderPurImgModalRows()" style="min-width:auto;"></td>
+          <td>
+            <input value="${esc(r.name)}" oninput="purImgRows[${i}].name=this.value;purImgRows[${i}].item_id=null;" style="min-width:0;width:100%">
+            <div>${badge}</div>
+          </td>
+          <td><input value="${esc(r.batch_no)}" oninput="purImgRows[${i}].batch_no=this.value" style="min-width:0;width:100%"></td>
+          <td><input value="${esc(r.expiry)}" maxlength="5" oninput="purImgRows[${i}].expiry=this.value" style="min-width:0;width:100%"></td>
+          <td><input type="number" step="1" min="0" value="${r.qty}" oninput="purImgRows[${i}].qty=Number(this.value||0);updatePurImgSummary()" style="min-width:0;width:100%"></td>
+          <td><input type="number" step="1" min="0" value="${r.free_qty}" oninput="purImgRows[${i}].free_qty=Number(this.value||0)" style="min-width:0;width:100%"></td>
+          <td><input type="number" step="0.01" value="${r.mrp}" oninput="purImgRows[${i}].mrp=Number(this.value||0)" style="min-width:0;width:100%"></td>
+          <td><input type="number" step="0.01" value="${r.purchase_rate}" oninput="purImgRows[${i}].purchase_rate=Number(this.value||0);updatePurImgSummary()" style="min-width:0;width:100%"></td>
+          <td><input type="number" step="0.01" value="${r.discount_percent}" oninput="purImgRows[${i}].discount_percent=Number(this.value||0);updatePurImgSummary()" style="min-width:0;width:100%"></td>
+          <td><input type="number" step="0.01" value="${r.gst_percent}" oninput="purImgRows[${i}].gst_percent=Number(this.value||0);updatePurImgSummary()" style="min-width:0;width:100%"></td>
+          <td><strong>₹${gross.toFixed(2)}</strong></td>
+          <td><button type="button" class="small" onclick="purImgRows.splice(${i},1);renderPurImgModalRows()">✕</button></td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="12" style="color:var(--muted)">No medicines detected. Click "+ Add Medicine Row" to add manually.</td></tr>';
+      updatePurImgSummary();
+    }
+    function updatePurImgSummary() {
+      let incCount = 0, estNet = 0;
+      const purType = $('#pur-img-type') ? $('#pur-img-type').value : 'gst';
+      for (const r of purImgRows) {
+        if (r.include === false) continue;
+        incCount++;
+        const gross = Number(r.qty || 0) * Number(r.purchase_rate || 0);
+        const taxable = gross * (1 - Number(r.discount_percent || 0) / 100);
+        const gst = purType === 'non_gst' ? 0 : Number(r.gst_percent || 0);
+        estNet += taxable * (1 + gst / 100);
+      }
+      if ($('#pur-img-sum')) $('#pur-img-sum').innerHTML = `Selected: <b>${incCount}</b> item(s) &nbsp;|&nbsp; Est. Net: <b style="color:var(--accent)">${money(Math.round(estNet))}</b>`;
+    }
+    function addPurImgRow() {
+      purImgRows.push({
+        include: true, item_id: null, name: '', pack: '', batch_no: 'IMP', expiry: '12/28',
+        qty: 1, free_qty: 0, mrp: 0, purchase_rate: 0, discount_percent: 0, gst_percent: 12,
+      });
+      renderPurImgModalRows();
+    }
+    function loadPurImgIntoForm() {
+      const supId = $('#pur-img-sup-select').value;
+      if (supId) {
+        $('#pur-supplier').value = supId;
+        syncPurSupplierSearch();
+      }
+      $('#pur-type').value = $('#pur-img-type').value;
+      $('#pur-sup-bill').value = $('#pur-img-bill-no').value;
+      $('#pur-date').value = $('#pur-img-date').value || new Date().toISOString().slice(0, 10);
+      $('#pur-pay-mode').value = $('#pur-img-pay-mode').value;
+      $('#pur-paid').value = $('#pur-img-paid').value || '0';
+      purLines = purImgRows.filter(r => r.include !== false && r.item_id).map(r => ({ ...r }));
+      const unmatched = purImgRows.filter(r => r.include !== false && !r.item_id).length;
+      renderPurchaseLines();
+      $('#pur-img-confirm-modal').classList.add('hidden');
+      $('#pur-msg').innerHTML = unmatched
+        ? `<div class="msg ok">Loaded ${purLines.length} matched item(s) into form (${unmatched} unmatched new item(s) skipped — use "Confirm & Add Purchase Bill" to auto-create new items).</div>`
+        : `<div class="msg ok">Loaded ${purLines.length} item(s) into form. Review and click Save Purchase Bill.</div>`;
+    }
+    async function confirmAndSavePurImg() {
+      const chosen = purImgRows.filter(r => r.include !== false && String(r.name || '').trim());
+      if (!chosen.length) {
+        $('#pur-img-modal-msg').innerHTML = '<div class="msg err">Please include at least one medicine row with a name.</div>';
+        return;
+      }
+      const supId = Number($('#pur-img-sup-select').value || 0);
+      const supName = $('#pur-img-sup-name').value.trim();
+      if (!supId && !supName) {
+        $('#pur-img-modal-msg').innerHTML = '<div class="msg err">Please select a Supplier or enter a New Supplier Name.</div>';
+        return;
+      }
+      const btn = $('#btn-pur-img-confirm');
+      if (btn) btn.disabled = true;
+      $('#pur-img-modal-msg').innerHTML = '<div class="msg ok">Saving purchase bill...</div>';
+      try {
+        const res = await api('/api/purchases/confirm-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            supplier_id: supId || null,
+            supplier_name: supName,
+            bill_type: $('#pur-img-type').value,
+            supplier_bill_no: $('#pur-img-bill-no').value,
+            bill_date: $('#pur-img-date').value || new Date().toISOString().slice(0, 10),
+            payment_mode: $('#pur-img-pay-mode').value,
+            paid_amount: Number($('#pur-img-paid').value || 0),
+            items: chosen,
+          }),
+        });
+        $('#pur-img-confirm-modal').classList.add('hidden');
+        if ($('#pur-img-file')) $('#pur-img-file').value = '';
+        await initPurchaseView();
+        $('#pur-msg').innerHTML = `<div class="msg">Saved Scanned Purchase Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}). Stock updated!</div>`;
+      } catch (err) {
+        $('#pur-img-modal-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+    if ($('#btn-import-pur-img')) $('#btn-import-pur-img').onclick = async () => {
+      const fileInp = $('#pur-img-file');
+      const file = fileInp && fileInp.files && fileInp.files[0];
+      if (!file) {
+        $('#pur-msg').innerHTML = '<div class="msg err">Please choose or take a bill photo first.</div>';
+        return;
+      }
+      $('#pur-msg').innerHTML = '<div class="msg ok">Scanning bill photo (extracting medicines)...</div>';
+      try {
+        const reader = new FileReader();
+        reader.onload = () => { if ($('#pur-img-preview')) $('#pur-img-preview').src = reader.result; };
+        reader.readAsDataURL(file);
+
+        const fd = new FormData();
+        fd.append('file', file);
+        const impSup = $('#pur-imp-sup-name') ? $('#pur-imp-sup-name').value.trim() : '';
+        const impBillNo = $('#pur-imp-bill-no') ? $('#pur-imp-bill-no').value.trim() : '';
+        if (impSup) fd.append('supplier_name', impSup);
+        if (impBillNo) fd.append('supplier_bill_no', impBillNo);
+        const r = await fetch('/api/purchases/parse-image', { method: 'POST', body: fd });
+        const res = await r.json();
+        if (!r.ok) throw new Error(res.error || 'Bill photo scan failed');
+
+        if ($('#btn-pur-img-toggle-photo')) $('#btn-pur-img-toggle-photo').classList.remove('hidden');
+        if ($('#btn-pur-img-toggle-raw')) $('#btn-pur-img-toggle-raw').classList.remove('hidden');
+        if ($('#pur-imp-modal-title')) $('#pur-imp-modal-title').textContent = 'Confirm & Edit Scanned Purchase Bill';
+        if (!purSuppliers.length) purSuppliers = await api('/api/parties?type=supplier');
+        $('#pur-img-sup-select').innerHTML = '<option value="">-- Select Supplier --</option>' +
+          purSuppliers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+        $('#pur-img-sup-select').value = res.header && res.header.supplier_id ? String(res.header.supplier_id) : '';
+        $('#pur-img-sup-name').value = (!res.header?.supplier_id && res.header?.supplier_name) ? res.header.supplier_name : '';
+        $('#pur-img-bill-no').value = res.header?.supplier_bill_no || '';
+        $('#pur-img-date').value = res.header?.bill_date || new Date().toISOString().slice(0, 10);
+        $('#pur-img-raw-box').textContent = res.raw_text || '(No raw OCR text)';
+        $('#pur-img-modal-msg').innerHTML = '';
+        $('#pur-img-mode-info').textContent = `Scanned using ${res.mode === 'gemini' ? 'Gemini Vision AI' : 'Offline Windows OCR'} · Detected ${(res.items || []).length} medicine(s). Verify & edit before confirming.`;
+        purImgRows = (res.items || []).map(x => ({ include: true, ...x }));
+        renderPurImgModalRows();
+        $('#pur-img-confirm-modal').classList.remove('hidden');
+        $('#pur-msg').innerHTML = '';
+      } catch (err) {
+        $('#pur-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      }
+    };
+
     $('#btn-import-pur-csv').onclick = async () => {
       const fileInp = $('#pur-csv-file');
       const file = fileInp && fileInp.files && fileInp.files[0];
@@ -5979,23 +6240,35 @@
       try {
         const fd = new FormData();
         fd.append('file', file);
+        const impSup = $('#pur-imp-sup-name') ? $('#pur-imp-sup-name').value.trim() : '';
+        const impBillNo = $('#pur-imp-bill-no') ? $('#pur-imp-bill-no').value.trim() : '';
+        if (impSup) fd.append('supplier_name', impSup);
+        if (impBillNo) fd.append('supplier_bill_no', impBillNo);
         const r = await fetch('/api/purchases/parse-csv', { method: 'POST', body: fd });
         const res = await r.json();
         if (!r.ok) throw new Error(res.error || 'CSV import failed');
-        if (res.header && res.header.supplier_id) {
-          purSuppliers = await api('/api/parties?type=supplier');
-          $('#pur-supplier').innerHTML =
-            purSuppliers.map(s => `<option value="${s.id}">${esc(s.name)}${s.state_code ? ' (State ' + esc(s.state_code) + ')' : ''}</option>`).join('');
-          $('#pur-supplier').value = String(res.header.supplier_id);
-          syncPurSupplierSearch();
-        }
-        if (res.header && res.header.supplier_bill_no) $('#pur-sup-bill').value = res.header.supplier_bill_no;
-        if (res.header && res.header.bill_date) $('#pur-date').value = res.header.bill_date;
-        purLines = (res.items || []).map(x => ({ ...x }));
-        renderPurchaseLines();
-        fileInp.value = '';
+
+        if ($('#btn-pur-img-toggle-photo')) $('#btn-pur-img-toggle-photo').classList.add('hidden');
+        if ($('#btn-pur-img-toggle-raw')) $('#btn-pur-img-toggle-raw').classList.add('hidden');
+        if ($('#pur-img-preview-wrap')) $('#pur-img-preview-wrap').classList.add('hidden');
+        if ($('#pur-img-raw-box')) $('#pur-img-raw-box').classList.add('hidden');
+        if ($('#pur-imp-modal-title')) $('#pur-imp-modal-title').textContent = 'Confirm & Edit CSV Purchase Bill';
+
+        purSuppliers = await api('/api/parties?type=supplier');
+        $('#pur-img-sup-select').innerHTML = '<option value="">-- Select Supplier --</option>' +
+          purSuppliers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+        $('#pur-img-sup-select').value = res.header?.supplier_id ? String(res.header.supplier_id) : '';
+        $('#pur-img-sup-name').value = (!res.header?.supplier_id && (res.header?.supplier_name || impSup)) ? (res.header?.supplier_name || impSup) : '';
+        $('#pur-img-bill-no').value = res.header?.supplier_bill_no || impBillNo || '';
+        $('#pur-img-date').value = res.header?.bill_date || new Date().toISOString().slice(0, 10);
+        $('#pur-img-modal-msg').innerHTML = '';
         const st = res.stats || {};
-        $('#pur-msg').innerHTML = `<div class="msg ok">Imported ${st.rows ?? purLines.length} items (${st.matched ?? 0} matched, ${st.created ?? 0} created). Review &amp; press Ctrl+S to save.</div>`;
+        $('#pur-img-mode-info').textContent = `Imported CSV: ${st.rows ?? (res.items || []).length} item(s) (${st.matched ?? 0} matched, ${st.created ?? 0} created). Set Supplier & Bill No below and confirm.`;
+        purImgRows = (res.items || []).map(x => ({ include: true, ...x }));
+        renderPurImgModalRows();
+        $('#pur-img-confirm-modal').classList.remove('hidden');
+        fileInp.value = '';
+        $('#pur-msg').innerHTML = '';
       } catch (err) {
         $('#pur-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
       }
