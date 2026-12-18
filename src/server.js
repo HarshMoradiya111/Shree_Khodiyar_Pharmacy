@@ -8,6 +8,9 @@ const os = require('os');
 const { execFile } = require('child_process');
 const { parse } = require('csv-parse/sync');
 const db = require('./db');
+const billTable = require('./billTable');
+billTable.ensureSourceTable(db);   // creates purchase_source_tables; safe to run on every start
+const { makeImageToCsvHandler } = require('./imageToCsvRoute');
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } });
@@ -684,7 +687,7 @@ app.get('/api/purchases/:id', (req, res) => {
     SELECT pi.*, i.name AS item_name, i.pack, i.company
     FROM purchase_items pi JOIN items i ON i.id = pi.item_id WHERE pi.purchase_id=?
   `).all(req.params.id);
-    res.json({ ...bill, items });
+    res.json({ ...bill, items, source_table: billTable.loadSourceTable(db, req.params.id) });
 });
 
 // ---------- Purchase Orders ----------
@@ -991,10 +994,11 @@ app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
 });
 
 // ---------- Purchase Bill Photo / Image Import (Offline Windows OCR + Optional Gemini Vision) ----------
-async function runWindowsOcrOnImage(imgBuffer, ext) {
+async function runWindowsOcrOnImage(imgBuffer, ext, rotateDeg = 0) {
   const tmpId = `skm_ocr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const tmpImg = path.join(os.tmpdir(), `${tmpId}${ext || '.jpg'}`);
   const tmpPs1 = path.join(os.tmpdir(), `${tmpId}.ps1`);
+  const rotAction = rotateDeg === 90 ? 'Rotate90FlipNone' : (rotateDeg === 270 ? 'Rotate270FlipNone' : (rotateDeg === 180 ? 'Rotate180FlipNone' : ''));
   const psCode = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -1007,6 +1011,15 @@ Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $tmpPng = '${tmpImg.replace(/'/g, "''")}.ocr.png'
 try {
   $orig = [System.Drawing.Image]::FromFile('${tmpImg.replace(/'/g, "''")}')
+  try {
+    if ($orig.PropertyIdList -contains 0x0112) {
+      $ori = $orig.GetPropertyItem(0x0112).Value[0]
+      if ($ori -eq 3) { $orig.RotateFlip([System.Drawing.RotateFlipType]::Rotate180FlipNone) }
+      elseif ($ori -eq 6) { $orig.RotateFlip([System.Drawing.RotateFlipType]::Rotate90FlipNone) }
+      elseif ($ori -eq 8) { $orig.RotateFlip([System.Drawing.RotateFlipType]::Rotate270FlipNone) }
+    }
+  } catch {}
+  if ('${rotAction}') { $orig.RotateFlip([System.Drawing.RotateFlipType]::${rotAction || 'RotateNoneFlipNone'}) }
   $scale = if ($orig.Width -lt 1800) { [Math]::Min(3.5, 2200.0 / [Math]::Max(1, $orig.Width)) } else { 1.0 }
   $nw = [int]([Math]::Max(1, $orig.Width * $scale))
   $nh = [int]([Math]::Max(1, $orig.Height * $scale))
@@ -1014,7 +1027,7 @@ try {
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
   $cm = New-Object System.Drawing.Imaging.ColorMatrix
-  $c = 1.45; $t = 0.5 * (1.0 - $c)
+  $c = 1.35; $t = 0.5 * (1.0 - $c)
   $cm.Matrix00 = 0.3*$c; $cm.Matrix01 = 0.3*$c; $cm.Matrix02 = 0.3*$c
   $cm.Matrix10 = 0.59*$c; $cm.Matrix11 = 0.59*$c; $cm.Matrix12 = 0.59*$c
   $cm.Matrix20 = 0.11*$c; $cm.Matrix21 = 0.11*$c; $cm.Matrix22 = 0.11*$c
@@ -1128,16 +1141,21 @@ function detectColumnRole(tok, allRowWords, idx) {
   if (/^(particular|particulars|item|itemname|product|productname|description|medicine|drug)$/.test(t)) return 'name';
   if (/^(quantity|pack|packing|packsize|unit)$/.test(t)) return 'pack';
   if (/^(mfg|mfr|comp|company)$/.test(t)) return 'mfg';
+  if (/^(hsn|hsncode|hsncd)$/.test(t)) return 'hsn';
   if (/^(batch|batchno|datch|betch|lot)$/.test(t)) return 'batch';
   if (/^(exp|expiry|expdt|expdate)$/.test(t)) return 'exp';
   if (t === 'mrp') return 'mrp';
   if (/^(rate|prate|purrate|purchaserate|ptr)$/.test(t)) return 'rate';
   if (t === 'qty' || t === 'billedqty' || t === 'pqty') return 'qty';
   if (t === 'free' || t === 'freeqty' || t === 'sch') return 'free';
-  if (t === 'disc' || t === 'discper' || t === 'discount') return 'disc';
+  if (t === 'disamt' || t === 'discamt' || t === 'discountamt' || t === 'discountamount') return 'dis_amt';
+  if (t === 'dis' || t === 'disc' || t === 'discper' || t === 'discount') return 'disc';
+  if (t === 'gstamt' || t === 'taxamt') return 'gst_amt';
   if (t === 'gst' || t === 'gstper' || t === 'tax') return 'gst';
   if (/^(sgst|cgst|igst|sgsv|sgsvcgst)/.test(t)) return 'gst';
-  if (/^(amount|amt|total|netamt|value)$/.test(t)) return 'amount';
+  if (t === 'gross' || t === 'grossamt' || t === 'grossamount') return 'gross_amount';
+  if (t === 'net' || t === 'netamt' || t === 'netamount') return 'net_amount';
+  if (/^(amount|amt|total|value)$/.test(t)) return 'amount';
   return null;
 }
 
@@ -1149,10 +1167,24 @@ function parseTableByColumns(wordRows) {
     const detected = [];
     for (let j = 0; j < r.words.length; j++) {
       const w = r.words[j];
-      const role = detectColumnRole(w.t, r.words, j);
+      const nextW = j + 1 < r.words.length ? r.words[j + 1] : null;
+      const t1 = w.t.toLowerCase().replace(/[^a-z0-9%]/g, '');
+      const t2 = nextW ? nextW.t.toLowerCase().replace(/[^a-z0-9%]/g, '') : '';
+      let role = null;
+      if (nextW && (nextW.x - (w.x + (w.w || 15))) < 35) {
+        const pair = t1 + t2;
+        if (pair === 'disamt' || pair === 'discamt' || pair === 'discountamt') { role = 'dis_amt'; j++; }
+        else if (pair === 'dis%' || pair === 'disc%' || pair === 'disper' || pair === 'discper') { role = 'disc'; j++; }
+        else if (pair === 'grossamount' || pair === 'grossamt') { role = 'gross_amount'; j++; }
+        else if (pair === 'gst%' || pair === 'gstper') { role = 'gst'; j++; }
+        else if (pair === 'gstamt' || pair === 'taxamt') { role = 'gst_amt'; j++; }
+        else if (pair === 'netamount' || pair === 'netamt') { role = 'net_amount'; j++; }
+        else if (pair === 'batchno' || pair === 'datchno') { role = 'batch'; j++; }
+      }
+      if (!role) role = detectColumnRole(w.t, r.words, j);
       if (role) {
         if (detected.some(d => d.role === role)) continue;
-        detected.push({ role, x: w.x, cx: w.x + (w.w || 20) / 2 });
+        detected.push({ role, x: w.x, w: w.w || 25, cx: w.x + (w.w || 20) / 2 });
       }
     }
     const roles = new Set(detected.map(d => d.role));
@@ -1166,10 +1198,30 @@ function parseTableByColumns(wordRows) {
   }
   if (hdrIdx < 0 || cols.length < 3) return null;
 
-  // Build horizontal boundaries using each column's left edge (with small slack)
+  // Build horizontal boundaries; keep SR column tight so centered DESCRIPTION/PARTICULAR headers don't lose left-aligned medicine names
   const bounds = cols.map((c, idx) => {
-    const left = idx === 0 ? -Infinity : Math.max(cols[idx - 1].x + 12, c.x - 18);
-    const right = idx === cols.length - 1 ? Infinity : Math.max(c.x + 12, cols[idx + 1].x - 18);
+    const prev = idx > 0 ? cols[idx - 1] : null;
+    const next = idx < cols.length - 1 ? cols[idx + 1] : null;
+    let left;
+    if (!prev) {
+      left = -Infinity;
+    } else if (prev.role === 'sr') {
+      left = prev.x + (prev.w || 22) + 4;
+    } else if (c.role === 'name') {
+      left = prev.x + (prev.w || 22) + 4;
+    } else {
+      left = Math.max(prev.x + 12, c.x - 22);
+    }
+    let right;
+    if (!next) {
+      right = Infinity;
+    } else if (c.role === 'sr') {
+      right = c.x + (c.w || 22) + 4;
+    } else if (next.role === 'name') {
+      right = c.x + (c.w || 22) + 4;
+    } else {
+      right = Math.max(c.x + 12, next.x - 22);
+    }
     return { role: c.role, x: c.x, left, right };
   });
 
@@ -1201,7 +1253,7 @@ function parseTableByColumns(wordRows) {
       .sort((a, b) => a.y - b.y);
     for (const sw of srWords) {
       const yMid = sw.y + (sw.h || 14) / 2;
-      if (!anchors.length || yMid - anchors[anchors.length - 1].yMid > 18) {
+      if (!anchors.length || yMid - anchors[anchors.length - 1].yMid > 11) {
         anchors.push({ sr: parseInt(sw.t, 10), yMid });
       }
     }
@@ -1251,19 +1303,47 @@ function parseTableByColumns(wordRows) {
 
     const batchNo = joinCol('batch').replace(/\s+/g, '').toUpperCase() || 'IMP';
     const expiry = parseExpColumnText(joinCol('exp'));
-    const mrp = parseFirstNum(joinCol('mrp'), 0);
+    let mrp = parseFirstNum(joinCol('mrp'), 0);
     let rate = parseFirstNum(joinCol('rate'), 0);
     const qty = parseFirstNum(joinCol('qty'), 0) || parseFirstNum(joinCol('pack'), 1) || 1;
-    const freeQty = parseFirstNum(joinCol('free'), 0);
-    const discPct = parseFirstNum(joinCol('disc'), 0);
+    let freeQty = parseFirstNum(joinCol('free'), 0);
+    if (freeQty >= 100 && qty < 50) freeQty = 0;
+    let discPct = parseFirstNum(joinCol('disc'), 0);
+    if (discPct > 90) discPct = 0;
+    const disAmt = parseFirstNum(joinCol('dis_amt'), 0);
+    const grossAmt = parseFirstNum(joinCol('gross_amount'), 0);
     const gstRaw = joinCol('gst');
-    const gstPct = gstRaw ? parseFirstNum(gstRaw, 12) : null;
-    const amt = parseFirstNum(joinCol('amount'), 0);
+    let gstPct = gstRaw ? parseFirstNum(gstRaw, 12) : null;
+    if (gstPct !== null && (gstPct > 28 || gstPct < 0)) gstPct = 0;
+    const gstAmt = parseFirstNum(joinCol('gst_amt'), 0);
+    const netAmt = parseFirstNum(joinCol('net_amount'), 0);
+    const amt = parseFirstNum(joinCol('amount'), 0) || netAmt || grossAmt;
     if (rate <= 0 && amt > 0 && qty > 0) rate = +(amt / qty).toFixed(2);
+    if (mrp >= 1000 && rate > 0 && rate < 1000 && mrp / rate > 30) mrp = +(mrp / 100).toFixed(2);
+    if (rate >= 1000 && mrp > 0 && mrp < 1000 && rate / mrp > 30) rate = +(rate / 100).toFixed(2);
+    if (mrp >= 1000 && rate >= 1000 && amt > 0 && amt < 2000 && (qty * rate) / amt > 30) {
+      mrp = +(mrp / 100).toFixed(2);
+      rate = +(rate / 100).toFixed(2);
+    }
+    if (discPct <= 0 && disAmt > 0) {
+      const baseForDisc = grossAmt > 0 ? grossAmt : (qty * rate);
+      if (baseForDisc > 0) discPct = +((disAmt / baseForDisc) * 100).toFixed(2);
+    }
+
+    const extra = {};
+    const hsnVal = joinCol('hsn');
+    const mfgVal = joinCol('mfg');
+    if (hsnVal) extra['HSN'] = hsnVal;
+    if (mfgVal) extra['Mfg'] = mfgVal;
+    if (joinCol('dis_amt')) extra['Dis Amt'] = joinCol('dis_amt');
+    if (joinCol('gross_amount')) extra['Gross Amt'] = joinCol('gross_amount');
+    if (joinCol('gst_amt')) extra['GST Amt'] = joinCol('gst_amt');
+    if (joinCol('net_amount')) extra['Net Amt'] = joinCol('net_amount');
 
     items.push({
       name: medName,
       pack: joinCol('pack'),
+      hsn: hsnVal,
       batch_no: batchNo,
       expiry,
       qty,
@@ -1272,6 +1352,7 @@ function parseTableByColumns(wordRows) {
       purchase_rate: rate,
       discount_percent: discPct,
       gst_percent: gstPct,
+      extra,
     });
   }
   return items;
@@ -1289,10 +1370,13 @@ function parsePharmacyInvoiceOcr(ocrResult) {
 
   const suppliers = db.prepare("SELECT id, name FROM parties WHERE type='supplier'").all();
   const upperText = fullText.toUpperCase();
+  const upperLines = lines.map(l => l.toUpperCase());
   let bestSup = null;
   for (const s of suppliers) {
     const nm = String(s.name || '').trim().toUpperCase();
-    if (nm.length >= 4 && upperText.includes(nm)) {
+    if (nm.length < 4) continue;
+    const exactLine = upperLines.some(ul => ul === nm);
+    if (exactLine || (nm.length >= 8 && upperText.includes(nm))) {
       if (!bestSup || nm.length > bestSup.name.length) bestSup = s;
     }
   }
@@ -1386,40 +1470,68 @@ function parsePharmacyInvoiceOcr(ocrResult) {
 
 async function extractPurchaseWithGemini(imgBuffer, mimeType, apiKey) {
   const promptText = [
-    'Extract this Indian pharmacy purchase invoice into strict JSON only (no markdown).',
-    'Schema: {"supplier_name":"","supplier_bill_no":"","bill_date":"YYYY-MM-DD","items":[{"name":"","pack":"","batch_no":"","expiry":"MM/YY","qty":1,"free_qty":0,"mrp":0,"purchase_rate":0,"discount_percent":0,"gst_percent":12}]}',
-    'Rules: Keep medicine names clean; use MM/YY for expiry; numbers only for qty/rates/gst; if unknown use 0 or empty string.',
+    'Extract this Indian pharmacy/distributor purchase invoice into strict JSON only (no markdown).',
+    'Schema: {"supplier_name":"","supplier_bill_no":"","bill_date":"YYYY-MM-DD","items":[{"name":"","pack":"","hsn":"","batch_no":"","expiry":"MM/YY","qty":1,"free_qty":0,"mrp":0,"purchase_rate":0,"discount_percent":0,"discount_amount":0,"gross_amount":0,"gst_percent":0,"gst_amount":0,"net_amount":0}]}',
+    'Rules: Keep exact item/medicine names from the bill; distinguish digit 0 from letter O in invoice/batch numbers; use MM/YY for expiry (or empty if not shown); if discount_percent is 0 but discount_amount > 0, still return discount_amount accurately; use 0 for missing numeric fields.',
   ].join(' ');
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{
-        parts: [
-          { text: promptText },
-          { inline_data: { mime_type: mimeType || 'image/jpeg', data: imgBuffer.toString('base64') } },
-        ],
-      }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
-    }),
-  });
-  if (!resp.ok) {
+  const models = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-2.5-flash-lite'];
+  let lastErr = null;
+  for (const modelName of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      signal: AbortSignal.timeout(15000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            { text: promptText },
+            { inline_data: { mime_type: mimeType || 'image/jpeg', data: imgBuffer.toString('base64') } },
+          ],
+        }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
+      }),
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      const parsed = JSON.parse(raw);
+      const mappedItems = (Array.isArray(parsed.items) ? parsed.items : []).map(it => {
+        const qty = Number(it.qty || 1) || 1;
+        const rate = Number(it.purchase_rate || 0) || 0;
+        const gross = Number(it.gross_amount || 0) || (qty * rate);
+        const disAmt = Number(it.discount_amount || 0) || 0;
+        let discPct = Number(it.discount_percent || 0) || 0;
+        if (discPct <= 0 && disAmt > 0 && gross > 0) {
+          discPct = +((disAmt / gross) * 100).toFixed(2);
+        }
+        const extra = {};
+        if (it.hsn) extra['HSN'] = String(it.hsn);
+        if (disAmt > 0) extra['Dis Amt'] = String(disAmt);
+        if (Number(it.gross_amount || 0) > 0) extra['Gross Amt'] = String(it.gross_amount);
+        if (Number(it.gst_amount || 0) > 0) extra['GST Amt'] = String(it.gst_amount);
+        if (Number(it.net_amount || 0) > 0) extra['Net Amt'] = String(it.net_amount);
+        return {
+          ...it,
+          discount_percent: discPct,
+          extra,
+        };
+      });
+      return {
+        header: {
+          supplier_name: String(parsed.supplier_name || '').trim(),
+          supplier_bill_no: String(parsed.supplier_bill_no || '').trim(),
+          bill_date: String(parsed.bill_date || '').trim() || new Date().toISOString().slice(0, 10),
+        },
+        items: mappedItems,
+        raw_text: raw,
+      };
+    }
     const errTxt = await resp.text();
-    throw new Error(`Gemini Vision error (${resp.status}): ${errTxt.slice(0, 200)}`);
+    lastErr = new Error(`Gemini Vision error (${resp.status}): ${errTxt.slice(0, 200)}`);
+    if (![429, 503, 404].includes(resp.status)) throw lastErr;
   }
-  const data = await resp.json();
-  const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-  const parsed = JSON.parse(raw);
-  return {
-    header: {
-      supplier_name: String(parsed.supplier_name || '').trim(),
-      supplier_bill_no: String(parsed.supplier_bill_no || '').trim(),
-      bill_date: String(parsed.bill_date || '').trim() || new Date().toISOString().slice(0, 10),
-    },
-    items: Array.isArray(parsed.items) ? parsed.items : [],
-    raw_text: raw,
-  };
+  throw lastErr || new Error('Gemini Vision unavailable');
 }
 
 function enrichParsedPurchaseData(parsed) {
@@ -1436,6 +1548,7 @@ function enrichParsedPurchaseData(parsed) {
   const findExact = db.prepare("SELECT * FROM items WHERE active=1 AND (LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(LTRIM(name, '*& ')) = LOWER(TRIM(?))) LIMIT 1");
   const findCandidates = db.prepare("SELECT * FROM items WHERE active=1 AND LOWER(LTRIM(name, '*& ')) LIKE ? LIMIT 60");
 
+  const extraColSet = new Set();
   const itemsOut = (parsed.items || []).map(r => {
     const rawName = String(r.name || '').trim();
     let it = rawName ? findExact.get(rawName, rawName) : null;
@@ -1454,7 +1567,8 @@ function enrichParsedPurchaseData(parsed) {
           }
           const numToks = toks.filter(t => /\d/.test(t));
           const numMatch = numToks.every(nt => cNorm.includes(nt));
-          if (toks.length >= 2 && hits < 2) continue;
+          if (toks.length >= 2 && (hits / toks.length) < 0.85) continue;
+          if (toks.length === 1 && hits < 1) continue;
           if (numToks.length > 0 && !numMatch) continue;
           const score = hits * 10 - Math.abs(cToks.size - toks.length);
           if (score > bestScore) { bestScore = score; best = c; }
@@ -1464,11 +1578,14 @@ function enrichParsedPurchaseData(parsed) {
     }
     const expNorm = normalizeExpiry(r.expiry) || '2028-12';
     const expMMYY = `${expNorm.slice(5, 7)}/${expNorm.slice(2, 4)}`;
+    const extraObj = (r.extra && typeof r.extra === 'object') ? { ...r.extra } : {};
+    for (const k of Object.keys(extraObj)) extraColSet.add(k);
     return {
       item_id: it ? it.id : null,
       matched_name: it ? it.name : '',
       name: it ? it.name : rawName,
       pack: String(r.pack || (it ? it.pack : '') || ''),
+      hsn: String(r.hsn || (it ? it.hsn : '') || ''),
       batch_no: String(r.batch_no || 'IMP').trim() || 'IMP',
       expiry: expMMYY,
       qty: Number(r.qty || 1) || 1,
@@ -1477,10 +1594,13 @@ function enrichParsedPurchaseData(parsed) {
       purchase_rate: Number(r.purchase_rate || 0) > 0 ? Number(r.purchase_rate) : Number(it ? it.purchase_rate : 0),
       discount_percent: Number(r.discount_percent || 0) || 0,
       gst_percent: r.gst_percent != null ? Number(r.gst_percent) : Number(it ? it.gst_percent : 12),
+      extra: extraObj,
+      missing: r.missing || [],
+      source_row: r.source_row || null,
     };
   });
 
-  return { header, items: itemsOut, raw_text: parsed.raw_text || '' };
+  return { header, items: itemsOut, extra_columns: [...extraColSet], raw_text: parsed.raw_text || '' };
 }
 
 function itemsToCsvText(items) {
@@ -1499,148 +1619,33 @@ function itemsToCsvText(items) {
   return lines.join('\n');
 }
 
-app.post('/api/purchases/image-to-csv', upload.single('file'), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Bill image file is required' });
-  const mime = String(req.file.mimetype || 'image/jpeg');
-  if (!mime.startsWith('image/')) return res.status(400).json({ error: 'Please upload an image file (JPG, PNG, WEBP)' });
-
-  const tmpId = `skm_img2csv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const ext = path.extname(req.file.originalname || '') || '.jpg';
-  const tmpImg = path.join(os.tmpdir(), `${tmpId}${ext}`);
-  const tmpCsv = path.join(os.tmpdir(), `${tmpId}.csv`);
-
-  try {
-    let engine = 'windows-ocr';
-    let csvText = '';
-    let parsed = null;
-
-    const settings = getSettingsMap();
-    const apiKey = (settings.gemini_api_key || process.env.GEMINI_API_KEY || '').trim();
-    if (apiKey) {
-      try {
-        parsed = await extractPurchaseWithGemini(req.file.buffer, mime, apiKey);
-        engine = 'gemini';
-      } catch (gemErr) {
-        console.error('Gemini Vision fallback:', gemErr.message);
+async function runOcrWithAutoRotate(buffer, ext) {
+  const ocrRes = await runWindowsOcrOnImage(buffer, ext, 0);
+  let parsed = parsePharmacyInvoiceOcr(ocrRes);
+  if (!parsed.items || parsed.items.length < 2) {
+    for (const deg of [270, 90]) {
+      const rotOcr = await runWindowsOcrOnImage(buffer, ext, deg);
+      const rotParsed = parsePharmacyInvoiceOcr(rotOcr);
+      if ((rotParsed.items || []).length > (parsed.items || []).length) {
+        parsed = rotParsed;
+        break;
       }
     }
-
-    // 1) Try Python OpenCV + Tesseract (src/img2csv.py) if available
-    if (!parsed) try {
-      fs.writeFileSync(tmpImg, req.file.buffer);
-      const pyScript = path.join(__dirname, 'img2csv.py');
-      await runCmdAsync('python', [pyScript, tmpImg, '-o', tmpCsv], os.tmpdir());
-      if (fs.existsSync(tmpCsv)) {
-        csvText = fs.readFileSync(tmpCsv, 'utf8');
-        if (csvText.trim()) {
-          const rows = parse(csvText, { columns: true, skip_empty_lines: true, bom: true, relax_column_count: true, trim: true });
-          const normK = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-          const pickF = (row, keys) => {
-            for (const k of Object.keys(row)) if (keys.includes(normK(k))) return String(row[k] ?? '').trim();
-            return '';
-          };
-          const numF = v => { const n = parseFloat(String(v || '').replace(/[₹,\s%]/g, '')); return Number.isFinite(n) ? n : 0; };
-          const items = [];
-          for (const row of rows) {
-            const name = pickF(row, ['particular', 'particulars', 'name', 'item', 'itemname', 'medicinename', 'product', 'description']);
-            if (!name || /^(total|grand\s*total|sub\s*total)$/i.test(name)) continue;
-            const qty = numF(pickF(row, ['qty', 'quantity', 'billedqty'])) || 1;
-            const mrp = numF(pickF(row, ['mrp', 'price']));
-            let rate = numF(pickF(row, ['rate', 'prate', 'purrate', 'purchaserate', 'ptr']));
-            const amt = numF(pickF(row, ['amount', 'amt', 'total']));
-            if (rate <= 0 && amt > 0 && qty > 0) rate = +(amt / qty).toFixed(2);
-            items.push({
-              name,
-              pack: pickF(row, ['pack', 'packing', 'unit']),
-              batch_no: pickF(row, ['batch', 'batchno', 'lot']) || 'IMP',
-              expiry: pickF(row, ['exp', 'expiry', 'expdate']) || '12/28',
-              qty,
-              free_qty: numF(pickF(row, ['free', 'freeqty'])),
-              mrp,
-              purchase_rate: rate,
-              discount_percent: numF(pickF(row, ['disc', 'discper', 'discount'])),
-              gst_percent: 12,
-            });
-          }
-          if (items.length) {
-            parsed = { header: { supplier_name: '', supplier_bill_no: '', bill_date: new Date().toISOString().slice(0, 10) }, items, raw_text: csvText };
-            engine = 'img2csv-opencv';
-          }
-        }
-      }
-    } catch {}
-
-    // 2) Seamless fallback to Windows OCR column-grid extractor (works without Python OpenCV/Tesseract)
-    if (!parsed) {
-      const ocrRes = await runWindowsOcrOnImage(req.file.buffer, ext);
-      parsed = parsePharmacyInvoiceOcr(ocrRes);
-      engine = 'windows-ocr';
-    }
-
-    if (req.body && req.body.supplier_name && String(req.body.supplier_name).trim()) {
-      parsed.header = parsed.header || {};
-      parsed.header.supplier_name = String(req.body.supplier_name).trim();
-      parsed.header.supplier_id = null;
-    }
-    if (req.body && req.body.supplier_bill_no && String(req.body.supplier_bill_no).trim()) {
-      parsed.header = parsed.header || {};
-      parsed.header.supplier_bill_no = String(req.body.supplier_bill_no).trim();
-    }
-
-    const enriched = enrichParsedPurchaseData(parsed);
-    if (!csvText) csvText = itemsToCsvText(enriched.items);
-    res.json({ ok: true, engine, csv_text: csvText, ...enriched });
-  } catch (e) {
-    res.status(500).json({ error: 'Image to CSV conversion failed: ' + (e.message || e) });
-  } finally {
-    try { if (fs.existsSync(tmpImg)) fs.unlinkSync(tmpImg); } catch {}
-    try { if (fs.existsSync(tmpCsv)) fs.unlinkSync(tmpCsv); } catch {}
   }
+  return parsed;
+}
+
+const imageToCsvHandler = makeImageToCsvHandler({
+  // lazy wrappers: these helpers are defined elsewhere in the file
+  getSettingsMap: () => getSettingsMap(),
+  enrichParsedPurchaseData: p => enrichParsedPurchaseData(p),
+  runCmdAsync: (...a) => runCmdAsync(...a),
+  runOcrWithAutoRotate: (...a) => runOcrWithAutoRotate(...a),
+  parse, fs, path, os, baseDir: __dirname,
+  python: process.platform === 'win32' ? 'python' : 'python3',   // use 'py' if that is what works on this machine
 });
-
-app.post('/api/purchases/parse-image', upload.single('file'), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Bill image file is required' });
-  const mime = String(req.file.mimetype || 'image/jpeg');
-  if (!mime.startsWith('image/')) return res.status(400).json({ error: 'Please upload an image file (JPG, PNG, WEBP)' });
-
-  try {
-    const settings = getSettingsMap();
-    const apiKey = (settings.gemini_api_key || process.env.GEMINI_API_KEY || '').trim();
-    let mode = 'ocr';
-    let parsed;
-
-    if (apiKey) {
-      try {
-        parsed = await extractPurchaseWithGemini(req.file.buffer, mime, apiKey);
-        mode = 'gemini';
-      } catch (gemErr) {
-        console.error('Gemini Vision fallback to Windows OCR:', gemErr.message);
-      }
-    }
-
-    if (!parsed) {
-      const ext = path.extname(req.file.originalname || '') || '.jpg';
-      const ocrRes = await runWindowsOcrOnImage(req.file.buffer, ext);
-      parsed = parsePharmacyInvoiceOcr(ocrRes);
-      mode = 'ocr';
-    }
-
-    if (req.body && req.body.supplier_name && String(req.body.supplier_name).trim()) {
-      parsed.header = parsed.header || {};
-      parsed.header.supplier_name = String(req.body.supplier_name).trim();
-      parsed.header.supplier_id = null;
-    }
-    if (req.body && req.body.supplier_bill_no && String(req.body.supplier_bill_no).trim()) {
-      parsed.header = parsed.header || {};
-      parsed.header.supplier_bill_no = String(req.body.supplier_bill_no).trim();
-    }
-
-    const enriched = enrichParsedPurchaseData(parsed);
-    res.json({ ok: true, mode, ...enriched });
-  } catch (e) {
-    res.status(500).json({ error: 'Could not scan bill photo: ' + (e.message || e) });
-  }
-});
+app.post('/api/purchases/image-to-csv', upload.single('file'), imageToCsvHandler);
+app.post('/api/purchases/parse-image', upload.single('file'), imageToCsvHandler);
 
 app.post('/api/purchases/confirm-image', (req, res) => {
   const b = req.body || {};
@@ -1662,7 +1667,7 @@ app.post('/api/purchases/confirm-image', (req, res) => {
 
       const findExact = db.prepare("SELECT id FROM items WHERE active=1 AND LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1");
       const insNewItem = db.prepare(`INSERT INTO items (name, company, pack, units_per_pack, composition, hsn, gst_percent, mrp, purchase_rate, sale_rate, active)
-        VALUES (?,'',?,1,'','',?,?,?,?,1)`);
+        VALUES (?,'',?,1,'',?,?,?,?,?,1)`);
 
       const finalItems = rawItems.map(line => {
         let itemId = Number(line.item_id || 0);
@@ -1676,7 +1681,7 @@ app.post('/api/purchases/confirm-image', (req, res) => {
             const mrp = Number(line.mrp || 0);
             const pr = Number(line.purchase_rate || 0);
             const gst = Number(line.gst_percent ?? 12);
-            itemId = Number(insNewItem.run(nm, String(line.pack || '').trim(), gst, mrp, pr, mrp || pr).lastInsertRowid);
+            itemId = Number(insNewItem.run(nm, String(line.pack || '').trim(), String(line.hsn || '').trim(), gst, mrp, pr, mrp || pr).lastInsertRowid);
           }
         }
         return { ...line, item_id: itemId };
@@ -1701,6 +1706,14 @@ app.post('/api/purchases/confirm-image', (req, res) => {
         roundOff, netAmount, paymentMode, +paidAmount.toFixed(2), String(prepared.notes || 'Imported from bill photo').trim()
       );
       const purchaseId = Number(pRes.lastInsertRowid);
+      if (prepared.source_table && Array.isArray(prepared.source_table.columns)) {
+        billTable.saveSourceTable(db, purchaseId, {
+          ...prepared.source_table,
+          engine: String(b.engine || ''),
+          header: { supplier_bill_no: prepared.supplier_bill_no, bill_date: prepared.bill_date },
+          warnings: Array.isArray(b.warnings) ? b.warnings : [],
+        });
+      }
 
       const findBatch = db.prepare('SELECT id FROM batches WHERE item_id=? AND batch_no=? AND expiry=?');
       const insBatch = db.prepare('INSERT INTO batches (item_id, batch_no, expiry, mrp, purchase_rate) VALUES (?,?,?,?,?)');
@@ -2152,7 +2165,7 @@ app.get('/api/sales/:id', (req, res) => {
         ...si,
         batches: batchStmt.all(si.item_id, nowYm, si.batch_id, si.batch_id),
     }));
-    res.json({ ...bill, items });
+    res.json({ ...bill, items, source_table: billTable.loadSourceTable(db, req.params.id) });
 });
 
 app.delete('/api/sales/:id', (req, res) => {

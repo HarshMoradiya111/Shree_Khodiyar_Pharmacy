@@ -3714,21 +3714,21 @@
         </div>
       </div>
 
-      <div style="flex:1;min-height:180px;overflow-y:auto;overflow-x:hidden;border:1px solid var(--line);border-radius:5px;">
-        <table class="sup-due-table">
-          <thead>
+      <div style="flex:1;min-height:180px;overflow-y:auto;overflow-x:auto;border:1px solid var(--line);border-radius:5px;">
+        <table class="sup-due-table" style="table-layout:auto;">
+          <thead id="pur-img-thead">
             <tr>
               <th style="width:26px;">✓</th>
-              <th style="width:25%;">Medicine Name (Editable)</th>
-              <th style="width:10%;">Batch</th>
-              <th style="width:7%;">Expiry</th>
-              <th style="width:6%;">Qty</th>
-              <th style="width:6%;">Free</th>
-              <th style="width:8%;">MRP</th>
-              <th style="width:8%;">Pur.Rate</th>
-              <th style="width:6%;">Disc%</th>
-              <th style="width:6%;">GST%</th>
-              <th style="width:9%;">Gross</th>
+              <th>Medicine Name (Editable)</th>
+              <th>Batch</th>
+              <th>Expiry</th>
+              <th>Qty</th>
+              <th>Free</th>
+              <th>MRP</th>
+              <th>Pur.Rate</th>
+              <th>Disc%</th>
+              <th>GST%</th>
+              <th>Gross</th>
               <th style="width:32px;"></th>
             </tr>
           </thead>
@@ -6083,7 +6083,7 @@
       updatePurchaseTotals();
     }
 
-    let purImgRows = [], lastConvertedCsvText = '';
+    let purImgRows = [], purImgExtraCols = [], lastConvertedCsvText = '', purImgSourceTable = null, purImgEngine = '', purImgWarnings = [];
     function downloadConvertedPurCsv() {
       if (!lastConvertedCsvText) return;
       const blob = new Blob([lastConvertedCsvText], { type: 'text/csv;charset=utf-8' });
@@ -6094,13 +6094,35 @@
       URL.revokeObjectURL(a.href);
     }
     function renderPurImgModalRows() {
+      const th = $('#pur-img-thead');
       const tb = $('#pur-img-tbody');
       if (!tb) return;
+      if (th) {
+        th.innerHTML = `<tr>
+          <th style="width:26px;">✓</th>
+          <th style="min-width:165px;">Medicine Name (Editable)</th>
+          <th style="width:82px;">Batch</th>
+          <th style="width:65px;">Expiry</th>
+          <th style="width:54px;">Qty</th>
+          <th style="width:50px;">Free</th>
+          <th style="width:68px;">MRP</th>
+          <th style="width:72px;">Pur.Rate</th>
+          <th style="width:56px;">Disc%</th>
+          <th style="width:54px;">GST%</th>
+          ${purImgExtraCols.map(c => `<th style="min-width:68px;">${esc(c)}</th>`).join('')}
+          <th style="width:76px;">Gross</th>
+          <th style="width:30px;"></th>
+        </tr>`;
+      }
       tb.innerHTML = purImgRows.length ? purImgRows.map((r, i) => {
         const gross = Number(r.qty || 0) * Number(r.purchase_rate || 0);
         const badge = r.item_id
           ? `<small style="color:var(--ok)">✓ Matched DB</small>`
           : `<small style="color:var(--warn)">+ Will create new</small>`;
+        const extraCells = purImgExtraCols.map(c => {
+          const val = r.extra && r.extra[c] !== undefined ? r.extra[c] : '';
+          return `<td><input value="${esc(val)}" oninput="purImgRows[${i}].extra=purImgRows[${i}].extra||{};purImgRows[${i}].extra['${esc(c).replace(/'/g, "\\'")}']=this.value" style="min-width:0;width:100%"></td>`;
+        }).join('');
         return `<tr style="${r.include === false ? 'opacity:.5;' : ''}">
           <td><input type="checkbox" ${r.include !== false ? 'checked' : ''} onchange="purImgRows[${i}].include=this.checked;renderPurImgModalRows()" style="min-width:auto;"></td>
           <td>
@@ -6115,10 +6137,11 @@
           <td><input type="number" step="0.01" value="${r.purchase_rate}" oninput="purImgRows[${i}].purchase_rate=Number(this.value||0);updatePurImgSummary()" style="min-width:0;width:100%"></td>
           <td><input type="number" step="0.01" value="${r.discount_percent}" oninput="purImgRows[${i}].discount_percent=Number(this.value||0);updatePurImgSummary()" style="min-width:0;width:100%"></td>
           <td><input type="number" step="0.01" value="${r.gst_percent}" oninput="purImgRows[${i}].gst_percent=Number(this.value||0);updatePurImgSummary()" style="min-width:0;width:100%"></td>
+          ${extraCells}
           <td><strong>₹${gross.toFixed(2)}</strong></td>
           <td><button type="button" class="small" onclick="purImgRows.splice(${i},1);renderPurImgModalRows()">✕</button></td>
         </tr>`;
-      }).join('') : '<tr><td colspan="12" style="color:var(--muted)">No medicines detected. Click "+ Add Medicine Row" to add manually.</td></tr>';
+      }).join('') : `<tr><td colspan="${12 + purImgExtraCols.length}" style="color:var(--muted)">No medicines detected. Click "+ Add Medicine Row" to add manually.</td></tr>`;
       updatePurImgSummary();
     }
     function updatePurImgSummary() {
@@ -6188,6 +6211,7 @@
             payment_mode: $('#pur-img-pay-mode').value,
             paid_amount: Number($('#pur-img-paid').value || 0),
             items: chosen,
+            source_table: purImgSourceTable, engine: purImgEngine, warnings: purImgWarnings,
           }),
         });
         $('#pur-img-confirm-modal').classList.add('hidden');
@@ -6237,10 +6261,14 @@
         $('#pur-img-date').value = res.header?.bill_date || new Date().toISOString().slice(0, 10);
         $('#pur-img-raw-box').textContent = res.csv_text || res.raw_text || '(No raw text)';
         $('#pur-img-modal-msg').innerHTML = '';
-        const engLabel = res.engine === 'img2csv-opencv' ? 'OpenCV + Tesseract (img2csv)' : (res.mode === 'gemini' ? 'Gemini Vision AI' : 'Offline Windows OCR');
+        const engLabel = { gemini: 'Gemini Vision AI', 'billcsv-opencv': 'OpenCV + Tesseract (offline)' }[res.engine] || 'Offline Windows OCR';
         $('#pur-img-mode-info').textContent = `Converted via ${engLabel} · ${(res.items || []).length} medicine(s) ready in confirmation panel. Edit if needed and click Confirm.`;
+        purImgExtraCols = Array.isArray(res.extra_columns) ? res.extra_columns : [];
         purImgRows = (res.items || []).map(x => ({ include: true, ...x }));
         renderPurImgModalRows();
+        purImgSourceTable = res.table || null; purImgEngine = res.engine || ''; purImgWarnings = res.warnings || [];
+        $('#pur-img-modal-msg').innerHTML = purImgWarnings.length
+          ? `<div class="msg err"><b>Check these against the bill:</b><ul style="margin:4px 0 0 18px">${purImgWarnings.slice(0, 30).map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '';
         $('#pur-img-confirm-modal').classList.remove('hidden');
         $('#pur-msg').innerHTML = '';
       } catch (err) {
@@ -6285,6 +6313,8 @@
         $('#pur-img-modal-msg').innerHTML = '';
         const st = res.stats || {};
         $('#pur-img-mode-info').textContent = `Imported CSV: ${st.rows ?? (res.items || []).length} item(s) (${st.matched ?? 0} matched, ${st.created ?? 0} created). Set Supplier & Bill No below and confirm.`;
+        purImgExtraCols = Array.isArray(res.extra_columns) ? res.extra_columns : [];
+        purImgSourceTable = null;
         purImgRows = (res.items || []).map(x => ({ include: true, ...x }));
         renderPurImgModalRows();
         $('#pur-img-confirm-modal').classList.remove('hidden');
@@ -6816,6 +6846,10 @@
     <td>${esc(it.item_name)} (${esc(it.pack)})</td><td>${esc(it.batch_no)}</td><td>${esc(it.expiry)}</td>
     <td>${it.qty}</td><td>${it.free_qty}</td><td>${Number(it.mrp).toFixed(2)}</td><td>${Number(it.purchase_rate).toFixed(2)}</td>
     <td>${it.gst_percent}%</td><td><b>₹${Number(it.total_amount).toFixed(2)}</b></td></tr>`).join('');
+      let box = $('#pur-detail-source');
+      if (!box) { box = document.createElement('div'); box.id = 'pur-detail-source'; $('#pur-detail-tbody').closest('table').insertAdjacentElement('afterend', box); }
+      const st = b.source_table;
+      box.innerHTML = st ? `<h4 style="margin:12px 0 4px">Bill as printed (${esc(st.engine || 'import')})</h4><div style="overflow:auto"><table><thead><tr>${st.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${st.rows.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
       if ($('#btn-pur-detail-prev')) $('#btn-pur-detail-prev').disabled = curPurDetailIdx <= 0;
       if ($('#btn-pur-detail-next')) $('#btn-pur-detail-next').disabled = curPurDetailIdx < 0 || curPurDetailIdx >= purListRows.length - 1;
       $('#pur-detail-panel').classList.remove('hidden');
