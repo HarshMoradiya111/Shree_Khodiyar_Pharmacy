@@ -1,8 +1,14 @@
 'use strict';
 const { TABLE_PROMPT, parseModelTable } = require('./billTable');
 
-// Check these IDs against Google's current model list; an unknown ID only costs one 404, then the next is tried.
-const DEFAULT_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+// Active Gemini vision models; falls back through aliases if one is rate-limited or deprecated.
+const DEFAULT_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-flash-latest',
+  'gemini-3-flash-preview',
+  'gemini-3.5-flash',
+  'gemini-flash-lite-latest',
+];
 
 /** Ask a Gemini vision model for the bill as a source table (columns exactly as printed). */
 async function extractTableWithGemini(imgBuffer, mimeType, apiKey, opts = {}) {

@@ -1717,6 +1717,43 @@
       font-size: 11px;
       min-height: 24px;
     }
+
+    .imp-confirm-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: auto;
+    }
+
+    .imp-confirm-table th,
+    .imp-confirm-table td {
+      padding: 5px 4px;
+      font-size: 12px;
+      vertical-align: top;
+      white-space: nowrap;
+    }
+
+    .imp-confirm-table input {
+      padding: 4px 6px;
+      font-size: 12px;
+      min-width: 0;
+      box-sizing: border-box;
+    }
+
+    .imp-confirm-table input[type="number"]::-webkit-inner-spin-button,
+    .imp-confirm-table input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .imp-confirm-table input[type="number"] {
+      -moz-appearance: textfield;
+      text-align: right;
+    }
+
+    .imp-confirm-table input.imp-missing {
+      border-color: var(--warn);
+      background: #fffbeb;
+    }
   </style>
 </head>
 
@@ -3661,7 +3698,7 @@
 
   <!-- PURCHASE BILL PHOTO CONFIRMATION MODAL -->
   <div class="modal-backdrop hidden" id="pur-img-confirm-modal">
-    <div class="panel" style="width:1060px;max-width:97vw;max-height:92vh;display:flex;flex-direction:column;">
+    <div class="panel" style="width:1280px;max-width:98vw;max-height:92vh;display:flex;flex-direction:column;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
         <div>
           <h3 id="pur-imp-modal-title" style="margin:0;">Confirm &amp; Edit Imported Purchase Bill</h3>
@@ -3682,43 +3719,43 @@
 
       <div style="background:#f8fafc;border:1px solid var(--line);border-radius:6px;padding:10px;margin-bottom:10px;">
         <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;text-transform:uppercase;letter-spacing:.3px;">Supplier &amp; Bill Details</div>
-        <div class="row">
-          <label>Supplier
-            <select id="pur-img-sup-select" style="min-width:200px"></select>
+        <div class="row" style="gap:8px;">
+          <label style="flex:1.2 1 180px;">Supplier
+            <select id="pur-img-sup-select" style="width:100%;min-width:0;"></select>
           </label>
-          <label>Or New Supplier Name
-            <input id="pur-img-sup-name" list="pur-sup-datalist" placeholder="Type or add new supplier..." style="min-width:170px">
+          <label style="flex:1.3 1 200px;">Or New Supplier Name
+            <input id="pur-img-sup-name" list="pur-sup-datalist" placeholder="Type or add new supplier..." style="width:100%;min-width:0;">
           </label>
-          <label>Supplier Bill No
-            <input id="pur-img-bill-no" placeholder="Invoice / Bill No" style="min-width:130px">
+          <label style="flex:0.8 1 125px;">Supplier Bill No
+            <input id="pur-img-bill-no" placeholder="Invoice / Bill No" style="width:100%;min-width:0;">
           </label>
-          <label>Bill Date
-            <input id="pur-img-date" type="date" style="min-width:130px">
+          <label style="flex:0.7 1 125px;">Bill Date
+            <input id="pur-img-date" type="date" style="width:100%;min-width:0;">
           </label>
-          <label>Bill Type
-            <select id="pur-img-type" style="min-width:110px">
+          <label style="flex:0.5 1 90px;">Bill Type
+            <select id="pur-img-type" style="width:100%;min-width:0;">
               <option value="gst">GST</option>
               <option value="non_gst">Challan</option>
             </select>
           </label>
-          <label>Pay Mode
-            <select id="pur-img-pay-mode" style="min-width:100px">
+          <label style="flex:0.5 1 95px;">Pay Mode
+            <select id="pur-img-pay-mode" style="width:100%;min-width:0;">
               <option value="credit">Credit</option>
               <option value="cash">Cash</option>
               <option value="bank">Bank / UPI</option>
             </select>
           </label>
-          <label>Paid ₹
-            <input id="pur-img-paid" type="number" step="0.01" value="0" style="min-width:85px">
+          <label style="flex:0.5 1 85px;">Paid ₹
+            <input id="pur-img-paid" type="number" step="0.01" value="0" style="width:100%;min-width:0;">
           </label>
         </div>
       </div>
 
       <div style="flex:1;min-height:180px;overflow-y:auto;overflow-x:auto;border:1px solid var(--line);border-radius:5px;">
-        <table class="sup-due-table" style="table-layout:auto;">
+        <table class="imp-confirm-table">
           <thead id="pur-img-thead">
             <tr>
-              <th style="width:26px;">✓</th>
+              <th>✓</th>
               <th>Medicine Name (Editable)</th>
               <th>Batch</th>
               <th>Expiry</th>
@@ -3729,7 +3766,7 @@
               <th>Disc%</th>
               <th>GST%</th>
               <th>Gross</th>
-              <th style="width:32px;"></th>
+              <th></th>
             </tr>
           </thead>
           <tbody id="pur-img-tbody"></tbody>
@@ -6100,17 +6137,17 @@
       if (th) {
         th.innerHTML = `<tr>
           <th style="width:26px;">✓</th>
-          <th style="min-width:165px;">Medicine Name (Editable)</th>
-          <th style="width:82px;">Batch</th>
-          <th style="width:65px;">Expiry</th>
-          <th style="width:54px;">Qty</th>
-          <th style="width:50px;">Free</th>
-          <th style="width:68px;">MRP</th>
-          <th style="width:72px;">Pur.Rate</th>
-          <th style="width:56px;">Disc%</th>
-          <th style="width:54px;">GST%</th>
+          <th style="min-width:190px;">Medicine Name (Editable)</th>
+          <th style="min-width:82px;">Batch</th>
+          <th style="min-width:60px;">Expiry</th>
+          <th style="min-width:52px;">Qty</th>
+          <th style="min-width:48px;">Free</th>
+          <th style="min-width:72px;">MRP</th>
+          <th style="min-width:74px;">Pur.Rate</th>
+          <th style="min-width:52px;">Disc%</th>
+          <th style="min-width:48px;">GST%</th>
           ${purImgExtraCols.map(c => `<th style="min-width:68px;">${esc(c)}</th>`).join('')}
-          <th style="width:76px;">Gross</th>
+          <th style="min-width:78px;">Gross</th>
           <th style="width:30px;"></th>
         </tr>`;
       }
@@ -6119,24 +6156,26 @@
         const badge = r.item_id
           ? `<small style="color:var(--ok)">✓ Matched DB</small>`
           : `<small style="color:var(--warn)">+ Will create new</small>`;
+        const miss = Array.isArray(r.missing) ? r.missing : [];
+        const cls = f => miss.includes(f) ? 'class="imp-missing" title="Not printed on bill — verify"' : '';
         const extraCells = purImgExtraCols.map(c => {
           const val = r.extra && r.extra[c] !== undefined ? r.extra[c] : '';
-          return `<td><input value="${esc(val)}" oninput="purImgRows[${i}].extra=purImgRows[${i}].extra||{};purImgRows[${i}].extra['${esc(c).replace(/'/g, "\\'")}']=this.value" style="min-width:0;width:100%"></td>`;
+          return `<td><input value="${esc(val)}" oninput="purImgRows[${i}].extra=purImgRows[${i}].extra||{};purImgRows[${i}].extra['${esc(c).replace(/'/g, "\\'")}']=this.value" style="width:68px;"></td>`;
         }).join('');
         return `<tr style="${r.include === false ? 'opacity:.5;' : ''}">
-          <td><input type="checkbox" ${r.include !== false ? 'checked' : ''} onchange="purImgRows[${i}].include=this.checked;renderPurImgModalRows()" style="min-width:auto;"></td>
-          <td>
-            <input value="${esc(r.name)}" oninput="purImgRows[${i}].name=this.value;purImgRows[${i}].item_id=null;" style="min-width:0;width:100%">
+          <td><input type="checkbox" ${r.include !== false ? 'checked' : ''} onchange="purImgRows[${i}].include=this.checked;renderPurImgModalRows()" style="width:auto;"></td>
+          <td style="white-space:normal;">
+            <input value="${esc(r.name)}" oninput="purImgRows[${i}].name=this.value;purImgRows[${i}].item_id=null;" style="width:100%;min-width:185px;">
             <div>${badge}</div>
           </td>
-          <td><input value="${esc(r.batch_no)}" oninput="purImgRows[${i}].batch_no=this.value" style="min-width:0;width:100%"></td>
-          <td><input value="${esc(r.expiry)}" maxlength="5" oninput="purImgRows[${i}].expiry=this.value" style="min-width:0;width:100%"></td>
-          <td><input type="number" step="1" min="0" value="${r.qty}" oninput="purImgRows[${i}].qty=Number(this.value||0);updatePurImgSummary()" style="min-width:0;width:100%"></td>
-          <td><input type="number" step="1" min="0" value="${r.free_qty}" oninput="purImgRows[${i}].free_qty=Number(this.value||0)" style="min-width:0;width:100%"></td>
-          <td><input type="number" step="0.01" value="${r.mrp}" oninput="purImgRows[${i}].mrp=Number(this.value||0)" style="min-width:0;width:100%"></td>
-          <td><input type="number" step="0.01" value="${r.purchase_rate}" oninput="purImgRows[${i}].purchase_rate=Number(this.value||0);updatePurImgSummary()" style="min-width:0;width:100%"></td>
-          <td><input type="number" step="0.01" value="${r.discount_percent}" oninput="purImgRows[${i}].discount_percent=Number(this.value||0);updatePurImgSummary()" style="min-width:0;width:100%"></td>
-          <td><input type="number" step="0.01" value="${r.gst_percent}" oninput="purImgRows[${i}].gst_percent=Number(this.value||0);updatePurImgSummary()" style="min-width:0;width:100%"></td>
+          <td><input ${cls('batch_no')} value="${esc(r.batch_no)}" oninput="purImgRows[${i}].batch_no=this.value" style="width:80px;"></td>
+          <td><input ${cls('expiry')} value="${esc(r.expiry)}" maxlength="5" oninput="purImgRows[${i}].expiry=this.value" style="width:58px;"></td>
+          <td><input ${cls('qty')} type="number" step="1" min="0" value="${r.qty}" oninput="purImgRows[${i}].qty=Number(this.value||0);updatePurImgSummary()" style="width:50px;"></td>
+          <td><input type="number" step="1" min="0" value="${r.free_qty}" oninput="purImgRows[${i}].free_qty=Number(this.value||0)" style="width:46px;"></td>
+          <td><input type="number" step="0.01" value="${r.mrp}" oninput="purImgRows[${i}].mrp=Number(this.value||0)" style="width:70px;"></td>
+          <td><input type="number" step="0.01" value="${r.purchase_rate}" oninput="purImgRows[${i}].purchase_rate=Number(this.value||0);updatePurImgSummary()" style="width:72px;"></td>
+          <td><input type="number" step="0.01" value="${r.discount_percent}" oninput="purImgRows[${i}].discount_percent=Number(this.value||0);updatePurImgSummary()" style="width:50px;"></td>
+          <td><input ${cls('gst_percent')} type="number" step="0.01" value="${r.gst_percent ?? ''}" oninput="purImgRows[${i}].gst_percent=Number(this.value||0);updatePurImgSummary()" style="width:46px;"></td>
           ${extraCells}
           <td><strong>₹${gross.toFixed(2)}</strong></td>
           <td><button type="button" class="small" onclick="purImgRows.splice(${i},1);renderPurImgModalRows()">✕</button></td>

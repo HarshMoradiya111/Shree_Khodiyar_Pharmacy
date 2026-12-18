@@ -101,8 +101,8 @@ function Test-PharmacyServer {
 
 if (Test-PharmacyServer) {
     $logTime = if (Test-Path -LiteralPath $stdoutLog) { (Get-Item -LiteralPath $stdoutLog).LastWriteTime } else { [datetime]::MinValue }
-    $dbScript = Join-Path $root 'src\db.js'
-    $needsRestart = ((Get-Item -LiteralPath $serverScript).LastWriteTime -gt $logTime) -or ((Get-Item -LiteralPath $dbScript).LastWriteTime -gt $logTime)
+    $srcJsFiles = @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter '*.js' -ErrorAction SilentlyContinue)
+    $needsRestart = @($srcJsFiles | Where-Object { $_.LastWriteTime -gt $logTime }).Count -gt 0
     if ($needsRestart) {
         Write-Host 'Code updated - restarting Shree Khodiyar Pharmacy server...'
         $pids = @()

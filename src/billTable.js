@@ -36,7 +36,7 @@ function roleOf(header, allHeaders = []) {
   if (!t) return null;
   const hasQtyCol = allHeaders.some(h => /^(qty|pqty|billedqty|qnty)$/.test(norm(h)));
   if (/^(sr|srno|sno|sn|slno|no)$/.test(t)) return 'sr';
-  if (/^(particulars?|description|desc|item|itemname|product|productname|medicine|medicinename|drug|name)$/.test(t)) return 'name';
+  if (/^(particulars?|description|desc|item|itemname|product|productname|productdescription|itemdescription|nameofproduct|nameofitem|nameofmedicine|particularsofgoods|descriptionofgoods|goodsdescription|medicine|medicinename|medname|prodname|drug|name)$/.test(t)) return 'name';
   if (/^(pack|packing|packsize|unit|uom)$/.test(t)) return 'pack';
   if (t === 'quantity') return hasQtyCol ? 'pack' : 'qty';   // "Quantity" is the pack size when a separate "Qty." exists
   if (/^(mfg|mfr|mfgby|comp|company|manufacturer)$/.test(t)) return 'mfg';
@@ -46,7 +46,7 @@ function roleOf(header, allHeaders = []) {
   if (/^(mrp|mrp|price|mrpinr)$/.test(t)) return 'mrp';
   if (/^(rate|prate|purrate|purchaserate|ptr|pts|netrate)$/.test(t)) return 'rate';
   if (/^(qty|pqty|billedqty|qnty|quantityqty)$/.test(t)) return 'qty';
-  if (/^(free|freeqty|fqty|sch|scheme)$/.test(t)) return 'free';
+  if (/^(free|freeqty|fqty|fq|sch|scheme)$/.test(t)) return 'free';
   if (/^(dis|disc|discount|disper|discper|dis%|disc%|discount%)$/.test(t)) return 'disc_pct';
   if (/^(disamt|discamt|discountamt|discountamount|disamount|discamount)$/.test(t)) return 'disc_amt';
   if (/^(gst|gst%|gstper|tax%|taxper)$/.test(t)) return 'gst_pct';
