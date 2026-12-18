@@ -2136,7 +2136,7 @@
 
           <div class="panel" style="padding:0;max-height:520px;overflow:auto">
             <table>
-              <thead id="pur-thead">
+              <thead>
                 <tr>
                   <th style="min-width:210px">Name</th>
                   <th style="min-width:140px">Company</th>
@@ -2656,7 +2656,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:440px;overflow:auto;">
             <table>
-              <thead id="pur-thead">
+              <thead>
                 <tr>
                   <th>Bill No</th>
                   <th>Date</th>
@@ -2867,7 +2867,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:480px;overflow:auto;">
             <table>
-              <thead id="pur-thead">
+              <thead>
                 <tr>
                   <th>Bill No</th>
                   <th>Date</th>
@@ -3015,7 +3015,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:450px;overflow:auto;">
             <table>
-              <thead id="pur-thead">
+              <thead>
                 <tr>
                   <th>Date</th>
                   <th>Ref</th>
@@ -3088,7 +3088,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:240px;overflow:auto;">
             <table>
-              <thead id="pur-thead">
+              <thead>
                 <tr>
                   <th>Medicine</th>
                   <th>Batch</th>
@@ -3104,7 +3104,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:220px;overflow:auto;">
             <table>
-              <thead id="pur-thead">
+              <thead>
                 <tr>
                   <th>Credit Note</th>
                   <th>Date</th>
@@ -3245,7 +3245,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:280px;overflow:auto;">
             <table>
-              <thead id="pur-thead">
+              <thead>
                 <tr>
                   <th>Debit Note</th>
                   <th>Date</th>
@@ -3357,7 +3357,7 @@
 
           <div class="panel" style="padding:0;overflow:auto;max-height:340px;">
             <table>
-              <thead id="pur-thead">
+              <thead>
                 <tr>
                   <th>Medicine</th>
                   <th>Batch*</th>
@@ -3490,7 +3490,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:360px;overflow:auto;">
             <table>
-              <thead id="pur-thead">
+              <thead>
                 <tr>
                   <th>Bill No</th>
                   <th>Date</th>
@@ -3522,7 +3522,7 @@
               </div>
             </div>
             <table>
-              <thead id="pur-thead">
+              <thead>
                 <tr>
                   <th>Medicine</th>
                   <th>Batch</th>
@@ -3555,7 +3555,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:480px;overflow:auto;">
             <table>
-              <thead id="pur-thead">
+              <thead>
                 <tr>
                   <th>Medicine</th>
                   <th>Company</th>
@@ -3582,7 +3582,7 @@
           </div>
           <div class="panel" style="padding:0;max-height:500px;overflow:auto;">
             <table>
-              <thead id="pur-thead">
+              <thead>
                 <tr>
                   <th>Medicine</th>
                   <th>Company</th>
@@ -6092,7 +6092,7 @@
 
     function renderPurchaseLines() {
       const purType = $('#pur-type').value;
-      const thead = $('#pur-thead');
+      const thead = $('#pur-tbody')?.closest('table')?.querySelector('thead');
       if (thead) {
         thead.innerHTML = `<tr>
           <th>Medicine</th>
