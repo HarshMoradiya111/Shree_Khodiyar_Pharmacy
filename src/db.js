@@ -420,6 +420,9 @@ db.enqueueSync = function enqueueSync(entityType, entityId, action, payload, exi
     const syncUuid = existingUuid || db.getSyncUuid(entityType, entityId);
     db.prepare('INSERT INTO sync_outbox (sync_uuid, entity_type, entity_id, action, payload_json, device_id) VALUES (?,?,?,?,?,?)')
       .run(syncUuid, entityType, Number(entityId || 0), action, JSON.stringify(payload || {}), dev);
+    if (typeof db.onEnqueueSync === 'function') {
+      try { db.onEnqueueSync(); } catch {}
+    }
     return syncUuid;
   } catch (e) {
     console.error('enqueueSync error:', e.message);

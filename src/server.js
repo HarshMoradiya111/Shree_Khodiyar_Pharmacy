@@ -3421,6 +3421,43 @@ app.put('/api/sync/config', (req, res) => {
     res.json({ ok: true });
 });
 
+let syncInFlight = false;
+let autoSyncTimer = null;
+
+async function runAutoSync({ pull = true, push = true } = {}) {
+    if (syncInFlight) return;
+    const cfg = getSyncConfig();
+    if (!cfg.auto_startup || !cfg.repo || !cfg.token) return;
+    syncInFlight = true;
+    try {
+        if (pull) {
+            const p = await pullSyncFromGithub();
+            if (p.pulled) console.log(`Auto-sync pull: ${p.message}`);
+        }
+        if (push) {
+            const pending = db.prepare('SELECT COUNT(*) AS n FROM sync_outbox WHERE synced_at IS NULL').get().n;
+            if (pending > 0) {
+                const r = await pushSyncToGithub();
+                if (r.pushed) console.log(`Auto-sync push: ${r.summary}`);
+            }
+        }
+    } catch (e) {
+        // Offline or transient GitHub error: keep changes safely in sync_outbox for next cycle
+    } finally {
+        syncInFlight = false;
+    }
+}
+
+function scheduleAutoSync() {
+    if (autoSyncTimer) clearTimeout(autoSyncTimer);
+    autoSyncTimer = setTimeout(() => {
+        autoSyncTimer = null;
+        runAutoSync({ pull: true, push: true });
+    }, 1500);
+}
+
+db.onEnqueueSync = scheduleAutoSync;
+
 app.post('/api/sync/push', async (req, res) => {
     try { res.json(await pushSyncToGithub()); }
     catch (e) { res.status(500).json({ error: e.message }); }
@@ -3776,10 +3813,11 @@ if (require.main === module) {
         }
         const cfg = getSyncConfig();
         if (cfg.auto_startup && cfg.repo && cfg.token) {
-            pullSyncFromGithub()
-                .then(r => { if (r.pulled) console.log(`Startup sync: ${r.message}`); })
-                .catch(e => console.log(`Startup sync skipped (offline or error): ${e.message}`));
+            runAutoSync({ pull: true, push: true });
         }
+        setInterval(() => {
+            runAutoSync({ pull: true, push: true });
+        }, 30000).unref();
     });
 }
 module.exports = app;
