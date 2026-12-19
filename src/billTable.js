@@ -88,10 +88,17 @@ function tableToItems(columns, rows) {
   rows.forEach((r, idx) => {
     const name = cell(r, 'name');
     if (!name) return;                                  // footer / blank
-    const qty = num(r, 'qty', null);
+    const freeQty = num(r, 'free', 0) || 0;
+    let qty = num(r, 'qty', null);
     const gross = num(r, 'gross');
     let rate = num(r, 'rate');
     const amount = num(r, 'amount') ?? num(r, 'net') ?? gross;
+    const taxableIdx = columns.findIndex(c => /^taxable/i.test(String(c || '').trim()));
+    const taxableVal = taxableIdx >= 0 ? toNumber(r[taxableIdx]) : null;
+    // Free-only line item: if Free > 0 and printed Taxable/Amount is explicitly 0, keep Qty = 0 so Amount stays 0.00
+    if (freeQty > 0 && ((amount !== null && amount === 0) || (taxableVal !== null && taxableVal === 0))) {
+      qty = 0;
+    }
     if ((rate === null || rate <= 0) && amount > 0 && qty > 0) rate = +(amount / qty).toFixed(2);
 
     let discPct = num(r, 'disc_pct');
@@ -126,8 +133,8 @@ function tableToItems(columns, rows) {
       hsn: cell(r, 'hsn'),
       batch_no: batch,
       expiry,
-      qty: qty === null ? 1 : qty,
-      free_qty: num(r, 'free', 0) || 0,
+      qty: qty === null ? (freeQty > 0 ? 0 : 1) : qty,
+      free_qty: freeQty,
       mrp: num(r, 'mrp', 0) || 0,
       purchase_rate: rate || 0,
       discount_percent: discPct || 0,

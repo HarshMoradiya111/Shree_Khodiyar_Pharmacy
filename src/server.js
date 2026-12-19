@@ -1596,7 +1596,7 @@ function enrichParsedPurchaseData(parsed) {
       hsn: String(r.hsn || (it ? it.hsn : '') || ''),
       batch_no: String(r.batch_no || 'IMP').trim() || 'IMP',
       expiry: expMMYY,
-      qty: Number(r.qty || 1) || 1,
+      qty: r.qty != null ? Number(r.qty) : (Number(r.free_qty || 0) > 0 ? 0 : 1),
       free_qty: Number(r.free_qty || 0) || 0,
       mrp: Number(r.mrp || 0) > 0 ? Number(r.mrp) : Number(it ? it.mrp : 0),
       purchase_rate: Number(r.purchase_rate || 0) > 0 ? Number(r.purchase_rate) : Number(it ? it.purchase_rate : 0),

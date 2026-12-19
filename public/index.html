@@ -6106,8 +6106,8 @@
         const c = calcPurchaseLine(l, purType);
         sub += c.gross; disc += c.dAmt;
         if (isInter) igst += c.tax; else { cgst += c.tax / 2; sgst += c.tax / 2; }
-        const amtCell = $(`#pur-tbody td[data-pamt="${i}"] strong`);
-        if (amtCell) amtCell.textContent = '₹' + c.gross.toFixed(2);
+        const amtInp = $(`#pur-tbody input[data-pi="${i}"][data-f="line_amount"]`);
+        if (amtInp && document.activeElement !== amtInp) amtInp.value = c.total.toFixed(2);
       });
       if (purTaxManual) {
         cgst = Number($('#pur-cgst').value || 0);
@@ -6154,7 +6154,7 @@
           return `<td><input data-pi="${i}" data-extra="${esc(col)}" value="${esc(val)}" style="min-width:65px;width:72px"></td>`;
         }).join('');
         return `<tr>
-      <td><b>${esc(l.name)}</b><br><small style="color:var(--muted)">${esc(l.pack)}</small>${!l.item_id ? ' <small style="color:var(--warn)">(+ New)</small>' : ''}</td>
+      <td><input data-pi="${i}" data-f="name" value="${esc(l.name)}" placeholder="Medicine Name" style="min-width:175px;width:100%;font-weight:600;"><br><small style="color:var(--muted)">${esc(l.pack)}</small>${!l.item_id ? ' <small style="color:var(--warn)">(+ New)</small>' : ''}</td>
       <td><input data-pi="${i}" data-f="batch_no" value="${esc(l.batch_no)}" placeholder="Batch" style="min-width:85px;width:90px"></td>
       <td><input data-pi="${i}" data-f="expiry" value="${esc(l.expiry)}" placeholder="MM/YY" maxlength="5" style="min-width:75px;width:80px"></td>
       <td><input data-pi="${i}" data-f="qty" type="number" step="1" min="0" value="${l.qty}" style="min-width:60px;width:65px"></td>
@@ -6164,7 +6164,7 @@
       <td><input data-pi="${i}" data-f="discount_percent" type="number" step="0.01" value="${l.discount_percent}" style="min-width:55px;width:60px"></td>
       <td><input data-pi="${i}" data-f="gst_percent" type="number" step="0.01" value="${l.gst_percent}" style="min-width:55px;width:60px"></td>
       ${extraTds}
-      <td data-pamt="${i}"><strong>₹${c.gross.toFixed(2)}</strong></td>
+      <td data-pamt="${i}"><input data-pi="${i}" data-f="line_amount" type="number" step="0.01" min="0" value="${c.total.toFixed(2)}" style="min-width:82px;width:88px;font-weight:700;text-align:right;"></td>
       <td><button class="small" onclick="purLines.splice(${i},1);renderPurchaseLines()">✕</button></td>
     </tr>`;
       }).join('');
@@ -6185,6 +6185,22 @@
               ? `${digits.slice(0, 2)}/${digits.slice(2)}`
               : (digits.length === 2 && !isDel ? `${digits}/` : digits);
             purLines[idx][f] = inp.value;
+          } else if (f === 'name') {
+            purLines[idx].name = inp.value;
+            purLines[idx].item_id = null;
+          } else if (f === 'line_amount') {
+            const targetTotal = Math.max(0, Number(inp.value || 0));
+            const gstPct = purType === 'non_gst' ? 0 : Number(purLines[idx].gst_percent || 0);
+            const discPct = Number(purLines[idx].discount_percent || 0);
+            const taxable = targetTotal / (1 + gstPct / 100);
+            const gross = discPct < 100 ? (taxable / (1 - discPct / 100)) : taxable;
+            purLines[idx].csv_amount = +gross.toFixed(4);
+            if (Number(purLines[idx].qty || 0) > 0) {
+              const newRate = +(gross / Number(purLines[idx].qty)).toFixed(2);
+              purLines[idx].purchase_rate = newRate;
+              const rateInp = $(`#pur-tbody input[data-pi="${idx}"][data-f="purchase_rate"]`);
+              if (rateInp && document.activeElement !== rateInp) rateInp.value = newRate;
+            }
           } else {
             purLines[idx][f] = f === 'batch_no' ? inp.value : Number(inp.value || 0);
             if (f === 'qty' || f === 'purchase_rate') purLines[idx].csv_amount = null;
@@ -6223,12 +6239,16 @@
           <th style="min-width:52px;">Disc%</th>
           <th style="min-width:48px;">GST%</th>
           ${purImgExtraCols.map(c => `<th style="min-width:68px;">${esc(c)}</th>`).join('')}
-          <th style="min-width:78px;">Gross</th>
+          <th style="min-width:78px;">Net Amt</th>
           <th style="width:30px;"></th>
         </tr>`;
       }
+      const purTypeModal = $('#pur-img-type') ? $('#pur-img-type').value : 'gst';
       tb.innerHTML = purImgRows.length ? purImgRows.map((r, i) => {
         const gross = Number(r.qty || 0) * Number(r.purchase_rate || 0);
+        const taxable = gross * (1 - Number(r.discount_percent || 0) / 100);
+        const gst = purTypeModal === 'non_gst' ? 0 : Number(r.gst_percent || 0);
+        const rowTotal = (Number(r.qty || 0) === 0 && Number(r.free_qty || 0) > 0) ? 0 : taxable * (1 + gst / 100);
         const badge = r.item_id
           ? `<small style="color:var(--ok)">✓ Matched DB</small>`
           : `<small style="color:var(--warn)">+ Will create new</small>`;
@@ -6247,13 +6267,13 @@
           <td><input ${cls('batch_no')} value="${esc(r.batch_no)}" oninput="purImgRows[${i}].batch_no=this.value" style="width:80px;"></td>
           <td><input ${cls('expiry')} value="${esc(r.expiry)}" maxlength="5" oninput="purImgRows[${i}].expiry=this.value" style="width:58px;"></td>
           <td><input ${cls('qty')} type="number" step="1" min="0" value="${r.qty}" oninput="purImgRows[${i}].qty=Number(this.value||0);updatePurImgSummary()" style="width:50px;"></td>
-          <td><input type="number" step="1" min="0" value="${r.free_qty}" oninput="purImgRows[${i}].free_qty=Number(this.value||0)" style="width:46px;"></td>
+          <td><input type="number" step="1" min="0" value="${r.free_qty}" oninput="purImgRows[${i}].free_qty=Number(this.value||0);updatePurImgSummary()" style="width:46px;"></td>
           <td><input type="number" step="0.01" value="${r.mrp}" oninput="purImgRows[${i}].mrp=Number(this.value||0)" style="width:70px;"></td>
           <td><input type="number" step="0.01" value="${r.purchase_rate}" oninput="purImgRows[${i}].purchase_rate=Number(this.value||0);updatePurImgSummary()" style="width:72px;"></td>
           <td><input type="number" step="0.01" value="${r.discount_percent}" oninput="purImgRows[${i}].discount_percent=Number(this.value||0);updatePurImgSummary()" style="width:50px;"></td>
           <td><input ${cls('gst_percent')} type="number" step="0.01" value="${r.gst_percent ?? ''}" oninput="purImgRows[${i}].gst_percent=Number(this.value||0);updatePurImgSummary()" style="width:46px;"></td>
           ${extraCells}
-          <td><strong>₹${gross.toFixed(2)}</strong></td>
+          <td data-img-amt="${i}"><strong>₹${rowTotal.toFixed(2)}</strong></td>
           <td><button type="button" class="small" onclick="purImgRows.splice(${i},1);renderPurImgModalRows()">✕</button></td>
         </tr>`;
       }).join('') : `<tr><td colspan="${12 + purImgExtraCols.length}" style="color:var(--muted)">No medicines detected. Click "+ Add Medicine Row" to add manually.</td></tr>`;
@@ -6262,14 +6282,17 @@
     function updatePurImgSummary() {
       let incCount = 0, estNet = 0;
       const purType = $('#pur-img-type') ? $('#pur-img-type').value : 'gst';
-      for (const r of purImgRows) {
-        if (r.include === false) continue;
-        incCount++;
+      purImgRows.forEach((r, i) => {
         const gross = Number(r.qty || 0) * Number(r.purchase_rate || 0);
         const taxable = gross * (1 - Number(r.discount_percent || 0) / 100);
         const gst = purType === 'non_gst' ? 0 : Number(r.gst_percent || 0);
-        estNet += taxable * (1 + gst / 100);
-      }
+        const rowTotal = (Number(r.qty || 0) === 0 && Number(r.free_qty || 0) > 0) ? 0 : taxable * (1 + gst / 100);
+        const amtEl = $(`#pur-img-tbody td[data-img-amt="${i}"] strong`);
+        if (amtEl) amtEl.textContent = '₹' + rowTotal.toFixed(2);
+        if (r.include === false) return;
+        incCount++;
+        estNet += rowTotal;
+      });
       if ($('#pur-img-sum')) $('#pur-img-sum').innerHTML = `Selected: <b>${incCount}</b> item(s) &nbsp;|&nbsp; Est. Net: <b style="color:var(--accent)">${money(Math.round(estNet))}</b>`;
     }
     function addPurImgRow() {
