@@ -3793,6 +3793,102 @@
     </div>
   </div>
 
+  <!-- Purchase Bill Edit Modal Panel -->
+  <div class="modal-backdrop hidden" id="pur-edit-modal">
+    <div class="panel" style="width:1280px;max-width:98vw;max-height:92vh;display:flex;flex-direction:column;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+        <div>
+          <h3 id="pur-ed-title" style="margin:0;">Edit Purchase Bill</h3>
+          <div id="pur-ed-subtitle" style="font-size:12px;color:var(--muted);margin-top:2px;">Edit supplier, bill date, medicines, taxes, or net payable and click Update Purchase Bill.</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="small" id="btn-pur-ed-prev" onclick="navigatePurEditModal(-1)">◀ Prev Bill</button>
+          <button type="button" class="small" id="btn-pur-ed-next" onclick="navigatePurEditModal(1)">Next Bill ▶</button>
+          <button type="button" class="small" onclick="closePurEditModal()">✕</button>
+        </div>
+      </div>
+
+      <div style="background:#f8fafc;border:1px solid var(--line);border-radius:6px;padding:10px;margin-bottom:8px;">
+        <div class="row" style="gap:8px;">
+          <label style="flex:1.2 1 180px;">Supplier
+            <select id="pur-ed-sup-select" style="width:100%;min-width:0;"></select>
+          </label>
+          <label style="flex:1.2 1 180px;">Or New Supplier Name
+            <input id="pur-ed-sup-name" list="pur-sup-datalist" placeholder="Type new supplier name..." style="width:100%;min-width:0;">
+          </label>
+          <label style="flex:0.8 1 120px;">Supplier Bill No
+            <input id="pur-ed-bill-no" placeholder="Invoice / Bill No" style="width:100%;min-width:0;">
+          </label>
+          <label style="flex:0.7 1 125px;">Bill Date*
+            <input id="pur-ed-date" type="date" style="width:100%;min-width:0;">
+          </label>
+          <label style="flex:0.5 1 95px;">Bill Type
+            <select id="pur-ed-type" style="width:100%;min-width:0;">
+              <option value="gst">GST</option>
+              <option value="non_gst">Challan</option>
+            </select>
+          </label>
+          <label style="flex:0.5 1 95px;">Pay Mode
+            <select id="pur-ed-pay-mode" style="width:100%;min-width:0;">
+              <option value="credit">Credit</option>
+              <option value="cash">Cash</option>
+              <option value="bank">Bank / UPI</option>
+            </select>
+          </label>
+          <label style="flex:0.5 1 85px;">Paid ₹
+            <input id="pur-ed-paid" type="number" step="0.01" min="0" value="0" style="width:100%;min-width:0;">
+          </label>
+        </div>
+        <div class="row" style="gap:8px;margin-top:8px;align-items:flex-end;">
+          <label style="flex:1 1 280px;position:relative;">Add Medicine to Bill
+            <input id="pur-ed-item-search" placeholder="Search medicine by name, salt, company, or MRP..." autocomplete="off" style="width:100%;min-width:0;">
+            <div id="pur-ed-item-results" class="hidden" style="position:absolute;left:0;right:0;top:100%;z-index:20;background:#fff;border:1px solid var(--line);border-radius:6px;max-height:200px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.12);"></div>
+          </label>
+          <button type="button" class="small" onclick="addPurEditEmptyRow()">+ Add Blank Row</button>
+        </div>
+      </div>
+
+      <div style="flex:1;min-height:180px;overflow-y:auto;overflow-x:auto;border:1px solid var(--line);border-radius:5px;">
+        <table class="imp-confirm-table">
+          <thead>
+            <tr>
+              <th style="min-width:190px;">Medicine Name (Editable)</th>
+              <th style="min-width:84px;">Batch*</th>
+              <th style="min-width:64px;">Expiry*</th>
+              <th style="min-width:56px;">Qty</th>
+              <th style="min-width:50px;">Free</th>
+              <th style="min-width:74px;">MRP</th>
+              <th style="min-width:76px;">Pur.Rate</th>
+              <th style="min-width:54px;">Disc%</th>
+              <th style="min-width:52px;">GST%</th>
+              <th style="min-width:86px;">Amount</th>
+              <th style="width:30px;"></th>
+            </tr>
+          </thead>
+          <tbody id="pur-ed-tbody"></tbody>
+        </table>
+      </div>
+
+      <div id="pur-ed-msg" style="margin-top:6px;"></div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);">
+        <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:13px;">
+          <div>Sub: <strong id="pur-ed-sub">₹0.00</strong></div>
+          <div>Disc: <strong id="pur-ed-disc">₹0.00</strong></div>
+          <div>CGST: ₹<input id="pur-ed-cgst" type="number" step="0.01" min="0" value="0.00" style="width:74px;text-align:right;font-weight:700;padding:3px 5px;"></div>
+          <div>SGST: ₹<input id="pur-ed-sgst" type="number" step="0.01" min="0" value="0.00" style="width:74px;text-align:right;font-weight:700;padding:3px 5px;"></div>
+          <div>IGST: <strong id="pur-ed-igst">₹0.00</strong></div>
+          <div>Round: <strong id="pur-ed-round">₹0.00</strong></div>
+          <div style="font-size:15px;">Net: ₹<input id="pur-ed-net" type="number" step="0.01" min="0" value="0.00" style="width:98px;text-align:right;font-weight:700;color:var(--accent);font-size:16px;padding:3px 5px;"></div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" class="small" onclick="closePurEditModal()">Cancel</button>
+          <button type="button" class="primary" id="btn-pur-ed-save" onclick="savePurEditModal()">✅ Update Purchase Bill</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- SUPPLIER BILL SELECTION MODAL -->
   <div class="modal-backdrop hidden" id="sup-bills-modal">
     <div class="panel" style="width:900px;max-width:96vw;max-height:88vh;display:flex;flex-direction:column;">
@@ -6509,6 +6605,212 @@
       renderPurchaseLines();
       updatePurEditorNavButtons();
     }
+    let purEditModalId = null, purEditLines = [], purEditTaxManual = false, purEditNetManual = false, curPurEditModalIdx = -1;
+    function closePurEditModal() {
+      if ($('#pur-edit-modal')) $('#pur-edit-modal').classList.add('hidden');
+      if ($('#pur-ed-item-results')) $('#pur-ed-item-results').classList.add('hidden');
+    }
+    function updatePurEditModalTotals() {
+      const supId = Number($('#pur-ed-sup-select')?.value || 0);
+      const sup = purSuppliers.find(s => s.id === supId);
+      const purType = $('#pur-ed-type')?.value || 'gst';
+      const isInter = Boolean(purType === 'gst' && storeSettings.state_code && sup && sup.state_code && storeSettings.state_code !== sup.state_code);
+      let sub = 0, disc = 0, cgst = 0, sgst = 0, igst = 0;
+      purEditLines.forEach((l, i) => {
+        const c = calcPurchaseLine(l, purType);
+        sub += c.gross; disc += c.dAmt;
+        if (isInter) igst += c.tax; else { cgst += c.tax / 2; sgst += c.tax / 2; }
+        const amtInp = $(`#pur-ed-tbody input[data-pei="${i}"][data-pef="line_amount"]`);
+        if (amtInp && document.activeElement !== amtInp) amtInp.value = c.total.toFixed(2);
+      });
+      if (purEditTaxManual) {
+        cgst = Number($('#pur-ed-cgst')?.value || 0);
+        sgst = Number($('#pur-ed-sgst')?.value || 0);
+      } else {
+        if ($('#pur-ed-cgst')) $('#pur-ed-cgst').value = cgst.toFixed(2);
+        if ($('#pur-ed-sgst')) $('#pur-ed-sgst').value = sgst.toFixed(2);
+      }
+      const exact = sub - disc + cgst + sgst + igst;
+      const net = purEditNetManual ? Number($('#pur-ed-net')?.value || 0) : Math.round(exact);
+      if (!purEditNetManual && $('#pur-ed-net')) $('#pur-ed-net').value = net.toFixed(2);
+      if ($('#pur-ed-sub')) $('#pur-ed-sub').textContent = money(sub);
+      if ($('#pur-ed-disc')) $('#pur-ed-disc').textContent = money(disc);
+      if ($('#pur-ed-igst')) $('#pur-ed-igst').textContent = money(igst);
+      if ($('#pur-ed-round')) $('#pur-ed-round').textContent = money(net - exact);
+    }
+    if ($('#pur-ed-cgst')) $('#pur-ed-cgst').oninput = () => { purEditTaxManual = true; updatePurEditModalTotals(); };
+    if ($('#pur-ed-sgst')) $('#pur-ed-sgst').oninput = () => { purEditTaxManual = true; updatePurEditModalTotals(); };
+    if ($('#pur-ed-net')) $('#pur-ed-net').oninput = () => { purEditNetManual = true; updatePurEditModalTotals(); };
+    if ($('#pur-ed-type')) $('#pur-ed-type').onchange = updatePurEditModalTotals;
+    if ($('#pur-ed-sup-select')) $('#pur-ed-sup-select').onchange = () => { if ($('#pur-ed-sup-select').value && $('#pur-ed-sup-name')) $('#pur-ed-sup-name').value = ''; updatePurEditModalTotals(); };
+
+    function renderPurEditModalLines() {
+      const tb = $('#pur-ed-tbody');
+      if (!tb) return;
+      const purType = $('#pur-ed-type')?.value || 'gst';
+      tb.innerHTML = purEditLines.length ? purEditLines.map((l, i) => {
+        const c = calcPurchaseLine(l, purType);
+        return `<tr>
+          <td><input data-pei="${i}" data-pef="name" value="${esc(l.name)}" placeholder="Medicine Name" style="width:100%;min-width:185px;font-weight:600;">${!l.item_id ? '<div><small style="color:var(--warn)">+ Will create new</small></div>' : ''}</td>
+          <td><input data-pei="${i}" data-pef="batch_no" value="${esc(l.batch_no)}" placeholder="Batch" style="width:82px;"></td>
+          <td><input data-pei="${i}" data-pef="expiry" value="${esc(l.expiry)}" placeholder="MM/YY" maxlength="5" style="width:62px;"></td>
+          <td><input data-pei="${i}" data-pef="qty" type="number" step="1" min="0" value="${l.qty}" style="width:54px;"></td>
+          <td><input data-pei="${i}" data-pef="free_qty" type="number" step="1" min="0" value="${l.free_qty}" style="width:48px;"></td>
+          <td><input data-pei="${i}" data-pef="mrp" type="number" step="0.01" value="${l.mrp}" style="width:72px;"></td>
+          <td><input data-pei="${i}" data-pef="purchase_rate" type="number" step="0.01" value="${l.purchase_rate}" style="width:74px;"></td>
+          <td><input data-pei="${i}" data-pef="discount_percent" type="number" step="0.01" value="${l.discount_percent}" style="width:52px;"></td>
+          <td><input data-pei="${i}" data-pef="gst_percent" type="number" step="0.01" value="${l.gst_percent}" style="width:50px;"></td>
+          <td><input data-pei="${i}" data-pef="line_amount" type="number" step="0.01" min="0" value="${c.total.toFixed(2)}" style="width:84px;text-align:right;font-weight:700;"></td>
+          <td><button type="button" class="small" onclick="purEditLines.splice(${i},1);renderPurEditModalLines()">✕</button></td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="11" style="color:var(--muted)">No medicines on this bill. Search above or click "+ Add Blank Row".</td></tr>';
+
+      tb.querySelectorAll('input').forEach(inp => {
+        inp.oninput = e => {
+          const idx = +inp.dataset.pei, f = inp.dataset.pef;
+          if (f === 'expiry') {
+            const digits = inp.value.replace(/\D/g, '').slice(0, 4);
+            const isDel = e && e.inputType && e.inputType.startsWith('delete');
+            inp.value = digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : (digits.length === 2 && !isDel ? `${digits}/` : digits);
+            purEditLines[idx][f] = inp.value;
+          } else if (f === 'name') {
+            purEditLines[idx].name = inp.value;
+            purEditLines[idx].item_id = null;
+          } else if (f === 'line_amount') {
+            const targetTotal = Math.max(0, Number(inp.value || 0));
+            const gstPct = purType === 'non_gst' ? 0 : Number(purEditLines[idx].gst_percent || 0);
+            const discPct = Number(purEditLines[idx].discount_percent || 0);
+            const taxable = targetTotal / (1 + gstPct / 100);
+            const gross = discPct < 100 ? (taxable / (1 - discPct / 100)) : taxable;
+            purEditLines[idx].csv_amount = +gross.toFixed(4);
+            if (Number(purEditLines[idx].qty || 0) > 0) {
+              const newRate = +(gross / Number(purEditLines[idx].qty)).toFixed(2);
+              purEditLines[idx].purchase_rate = newRate;
+              const rateInp = $(`#pur-ed-tbody input[data-pei="${idx}"][data-pef="purchase_rate"]`);
+              if (rateInp && document.activeElement !== rateInp) rateInp.value = newRate;
+            }
+          } else {
+            purEditLines[idx][f] = f === 'batch_no' ? inp.value : Number(inp.value || 0);
+            if (f === 'qty' || f === 'purchase_rate') purEditLines[idx].csv_amount = null;
+          }
+          updatePurEditModalTotals();
+        };
+      });
+      updatePurEditModalTotals();
+    }
+    function addPurEditEmptyRow() {
+      purEditLines.push({ item_id: null, name: '', pack: '', batch_no: 'IMP', expiry: '12/28', qty: 1, free_qty: 0, mrp: 0, purchase_rate: 0, discount_percent: 0, gst_percent: 12 });
+      renderPurEditModalLines();
+    }
+    let purEdSearchTimer;
+    if ($('#pur-ed-item-search')) {
+      $('#pur-ed-item-search').oninput = () => {
+        clearTimeout(purEdSearchTimer);
+        const q = $('#pur-ed-item-search').value.trim();
+        const box = $('#pur-ed-item-results');
+        if (q.length < 2) { if (box) box.classList.add('hidden'); return; }
+        purEdSearchTimer = setTimeout(async () => {
+          const items = await api('/api/items?q=' + encodeURIComponent(q));
+          if (!box) return;
+          if (!items.length) { box.innerHTML = '<div style="padding:8px;color:var(--muted);font-size:12px;">No matching medicines</div>'; box.classList.remove('hidden'); return; }
+          box.innerHTML = items.slice(0, 20).map(it => `<div class="sr-opt" data-id="${it.id}" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid var(--line);font-size:12.5px;"><b>${esc(it.name)}</b> <small style="color:var(--muted)">MRP ₹${Number(it.mrp||0).toFixed(2)} | Rate ₹${Number(it.purchase_rate||0).toFixed(2)} | GST ${Number(it.gst_percent||0)}%</small></div>`).join('');
+          box.classList.remove('hidden');
+          box.querySelectorAll('.sr-opt').forEach(el => {
+            el.onclick = () => {
+              const it = items.find(x => x.id === Number(el.dataset.id));
+              if (!it) return;
+              purEditLines.push({
+                item_id: it.id, name: it.name, pack: it.pack || '', batch_no: '', expiry: '',
+                qty: 1, free_qty: 0, mrp: Number(it.mrp || 0), purchase_rate: Number(it.purchase_rate || 0),
+                discount_percent: 0, gst_percent: Number(it.gst_percent ?? 12),
+              });
+              $('#pur-ed-item-search').value = '';
+              box.classList.add('hidden');
+              renderPurEditModalLines();
+            };
+          });
+        }, 150);
+      };
+    }
+
+    async function openPurEditModal(id) {
+      if (!purListRows.length) {
+        const res = await api('/api/purchases?paged=1&limit=200&offset=0&sort=date_desc');
+        purListRows = Array.isArray(res) ? res : (res.items || []);
+      }
+      curPurEditModalIdx = purListRows.findIndex(r => r.id === Number(id));
+      const b = await api('/api/purchases/' + id);
+      purEditModalId = Number(b.id);
+      purEditTaxManual = false;
+      purEditNetManual = false;
+      if (!purSuppliers.length) purSuppliers = await api('/api/parties?type=supplier');
+      if ($('#pur-ed-sup-select')) {
+        $('#pur-ed-sup-select').innerHTML = '<option value="">-- Select Supplier --</option>' +
+          purSuppliers.map(s => `<option value="${s.id}">${esc(s.name)}${s.state_code ? ' (State ' + esc(s.state_code) + ')' : ''}</option>`).join('');
+        $('#pur-ed-sup-select').value = String(b.supplier_id || '');
+      }
+      if ($('#pur-ed-sup-name')) $('#pur-ed-sup-name').value = '';
+      if ($('#pur-ed-bill-no')) $('#pur-ed-bill-no').value = b.supplier_bill_no || '';
+      if ($('#pur-ed-date')) $('#pur-ed-date').value = b.bill_date || localDateStr(0);
+      if ($('#pur-ed-type')) $('#pur-ed-type').value = b.bill_type === 'non_gst' ? 'non_gst' : 'gst';
+      if ($('#pur-ed-pay-mode')) $('#pur-ed-pay-mode').value = ['credit', 'cash', 'bank', 'upi'].includes(b.payment_mode) ? (b.payment_mode === 'upi' ? 'bank' : b.payment_mode) : 'credit';
+      if ($('#pur-ed-paid')) $('#pur-ed-paid').value = Number(b.paid_amount || 0);
+      if ($('#pur-ed-title')) $('#pur-ed-title').textContent = `Edit Purchase Bill — ${b.bill_no}`;
+      if ($('#pur-ed-subtitle')) $('#pur-ed-subtitle').textContent = `${b.supplier_name || ''} · ${b.bill_date || ''} · Edit any field and click Update Purchase Bill.`;
+      if ($('#pur-ed-msg')) $('#pur-ed-msg').innerHTML = '';
+      if ($('#btn-pur-ed-prev')) $('#btn-pur-ed-prev').disabled = (curPurEditModalIdx <= 0);
+      if ($('#btn-pur-ed-next')) $('#btn-pur-ed-next').disabled = (curPurEditModalIdx < 0 || curPurEditModalIdx >= purListRows.length - 1);
+      purEditLines = (b.items || []).map(it => ({
+        item_id: it.item_id, name: it.item_name, pack: it.pack || '', batch_no: it.batch_no || '',
+        expiry: toMmYy(it.expiry), qty: Number(it.qty || 0), free_qty: Number(it.free_qty || 0),
+        mrp: Number(it.mrp || 0), purchase_rate: Number(it.purchase_rate || 0),
+        discount_percent: Number(it.discount_percent || 0), gst_percent: Number(it.gst_percent || 0),
+      }));
+      renderPurEditModalLines();
+      $('#pur-edit-modal').classList.remove('hidden');
+    }
+    async function navigatePurEditModal(dir) {
+      const nextIdx = curPurEditModalIdx + dir;
+      if (nextIdx >= 0 && nextIdx < purListRows.length) await openPurEditModal(purListRows[nextIdx].id);
+    }
+    async function savePurEditModal() {
+      if (!purEditModalId) return;
+      const supId = Number($('#pur-ed-sup-select')?.value || 0);
+      const supName = $('#pur-ed-sup-name')?.value.trim() || '';
+      if (!supId && !supName) { $('#pur-ed-msg').innerHTML = '<div class="msg err">Please select a Supplier or enter a New Supplier Name.</div>'; return; }
+      if (!purEditLines.length) { $('#pur-ed-msg').innerHTML = '<div class="msg err">Add at least one medicine row.</div>'; return; }
+      const btn = $('#btn-pur-ed-save');
+      if (btn) btn.disabled = true;
+      $('#pur-ed-msg').innerHTML = '<div class="msg ok">Updating purchase bill...</div>';
+      try {
+        const res = await api('/api/purchases/' + purEditModalId, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            supplier_id: supId || null,
+            supplier_name: supName,
+            bill_type: $('#pur-ed-type').value,
+            supplier_bill_no: $('#pur-ed-bill-no').value,
+            bill_date: $('#pur-ed-date').value,
+            payment_mode: $('#pur-ed-pay-mode').value,
+            paid_amount: Number($('#pur-ed-paid').value || 0),
+            cgst_override: purEditTaxManual ? Number($('#pur-ed-cgst').value || 0) : null,
+            sgst_override: purEditTaxManual ? Number($('#pur-ed-sgst').value || 0) : null,
+            net_amount_override: purEditNetManual ? Number($('#pur-ed-net').value || 0) : null,
+            items: purEditLines,
+          }),
+        });
+        purSuppliers = await api('/api/parties?type=supplier');
+        closePurEditModal();
+        loadPurchaseList();
+        if ($('#pur-list-msg')) $('#pur-list-msg').innerHTML = `<div class="msg">Updated Purchase Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}).</div>`;
+      } catch (err) {
+        $('#pur-ed-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     async function editPurchaseBill(id) {
       if (!purListRows.length) {
         const res = await api('/api/purchases?paged=1&limit=200&offset=0&sort=date_desc');
@@ -6529,7 +6831,7 @@
           purSuppliers.map(s => `<option value="${s.id}">${esc(s.name)}${s.state_code ? ' (State ' + esc(s.state_code) + ')' : ''}</option>`).join('');
       }
       if (!document.querySelector('#v-purchase-new:not(.hidden)')) {
-        showView('purchase-new');
+        show('purchase-new');
       }
       $('#pur-supplier').value = String(b.supplier_id || '');
       syncPurSupplierSearch();
@@ -6715,7 +7017,7 @@
         return `<tr>
     <td><b>${esc(p.bill_no)}</b></td><td>${esc(p.bill_date)}</td><td>${esc(p.supplier_name)}</td><td>${esc(p.supplier_bill_no)}</td>
     <td>${p.item_count}</td><td><span class="pill">${p.payment_mode}</span></td><td><strong>${money(net)}</strong></td><td>${stPill}</td>
-    <td><button class="small" onclick="viewPurchaseDetail(${p.id})">View</button> <button class="small" onclick="editPurchaseBill(${p.id})">Edit</button> <button class="small" onclick="printPurchaseBill(${p.id})">Print</button> <button class="small" onclick="openPayModal('purchases',${p.id},'${esc(p.bill_no)}',${net},${pd},'${p.payment_mode}')">Pay/Edit</button></td></tr>`;
+    <td><button class="small" onclick="viewPurchaseDetail(${p.id})">View</button> <button class="small" onclick="openPurEditModal(${p.id})">Edit</button> <button class="small" onclick="printPurchaseBill(${p.id})">Print</button> <button class="small" onclick="openPayModal('purchases',${p.id},'${esc(p.bill_no)}',${net},${pd},'${p.payment_mode}')">Pay/Edit</button></td></tr>`;
       }).join('')
         : '<tr><td colspan="9" style="color:var(--muted)">No purchase bills match your filter.</td></tr>';
       if ($('#pur-list-sum')) $('#pur-list-sum').innerHTML = `Showing <b>${list.length}</b> of <b>${purTotal.toLocaleString('en-IN')}</b> bills &nbsp;|&nbsp; Page Total: <b>${money(tot)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> &nbsp;|&nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;

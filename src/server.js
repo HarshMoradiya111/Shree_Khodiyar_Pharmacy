@@ -1930,7 +1930,23 @@ app.put('/api/purchases/:id', (req, res) => {
     const existing = db.prepare('SELECT * FROM purchases WHERE id=?').get(purchaseId);
     if (!existing) return res.status(404).json({ error: 'Purchase bill not found' });
 
-    const b = req.body;
+    const b = { ...(req.body || {}) };
+    try {
+        db.transaction(() => {
+            if (!Number(b.supplier_id || 0) && b.supplier_name && String(b.supplier_name).trim()) {
+                const supName = String(b.supplier_name).trim();
+                const exSup = db.prepare("SELECT id FROM parties WHERE type='supplier' AND LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1").get(supName);
+                b.supplier_id = exSup
+                    ? exSup.id
+                    : Number(db.prepare("INSERT INTO parties (name, type, state_code) VALUES (?, 'supplier', '24')").run(supName).lastInsertRowid);
+            }
+            if (Array.isArray(b.items) && b.items.some(it => !Number(it.item_id || 0) && String(it.name || '').trim())) {
+                b.items = resolveNewItemsForPurchase(b.items);
+            }
+        })();
+    } catch (e) {
+        return res.status(400).json({ error: e.message });
+    }
     const norm = normalizePurchasePayload(b);
     if (norm.error) return res.status(400).json({ error: norm.error });
     const { supplier, billType, normalizedLines, subtotal, discountAmount, cgstSum, sgstSum, igstSum, netAmount, roundOff, paymentMode, paidAmount } = norm;
