@@ -2632,6 +2632,9 @@
                   <option value="30d">Last 30 Days</option>
                 </select>
               </label>
+              <label>From Date <input id="sale-list-from" type="date"></label>
+              <label>To Date <input id="sale-list-to" type="date"></label>
+              <button type="button" class="small" id="sale-list-date-clear">Clear Dates</button>
               <label>Status
                 <select id="sale-list-status">
                   <option value="all">All Bills</option>
@@ -5137,7 +5140,11 @@
     let saleLines = [], saleCustomers = [], heldSale = null;
 
     async function initSaleView() {
-      if (!$('#sale-date').value) $('#sale-date').value = new Date().toISOString().slice(0, 10);
+      if (!editingSaleId && !$('#sale-date').dataset.userChanged) {
+        $('#sale-date').value = localDateStr(0);
+      } else if (!$('#sale-date').value) {
+        $('#sale-date').value = localDateStr(0);
+      }
       storeSettings = await api('/api/settings');
       $('#sale-tax-mode').value = storeSettings.tax_mode || 'inclusive';
       saleCustomers = await api('/api/parties?type=customer');
@@ -5159,6 +5166,7 @@
       }
       renderSaleLines();
     };
+    if ($('#sale-date')) $('#sale-date').onchange = () => { $('#sale-date').dataset.userChanged = '1'; };
     $('#sale-type').onchange = renderSaleLines;
     $('#sale-tax-mode').onchange = renderSaleLines;
 
@@ -5495,6 +5503,10 @@
         saleLines = []; $('#sale-cust-name').value = ''; $('#sale-cust-phone').value = ''; $('#sale-doc').value = '';
         if ($('#sale-other')) $('#sale-other').value = 0;
         setSaleEditMode(null);
+        if ($('#sale-date')) {
+          delete $('#sale-date').dataset.userChanged;
+          $('#sale-date').value = localDateStr(0);
+        }
         renderSaleLines();
         $('#sale-msg').innerHTML = `<div class="msg">${isEdit ? 'Updated' : 'Saved'} Sale Bill <b>${esc(res.bill_no)}</b> (${money(res.net_amount)}). &nbsp; <button type="button" class="small" onclick="printSaleBill(${res.id})">🖨 Print</button> <button type="button" class="small" style="background:#dcfce7;color:#166534;border-color:#86efac;" onclick="sendBillWhatsApp(${res.id})">💬 Send on WhatsApp</button></div>`;
         if (andPrint) printSaleBill(res.id);
@@ -5528,6 +5540,8 @@
         q: $('#sale-list-q').value.trim(),
         med: $('#sale-list-med') ? $('#sale-list-med').value.trim() : '',
         period: $('#sale-list-period') ? $('#sale-list-period').value : 'all',
+        from: $('#sale-list-from') ? $('#sale-list-from').value : '',
+        to: $('#sale-list-to') ? $('#sale-list-to').value : '',
         status: $('#sale-list-status') ? $('#sale-list-status').value : 'all',
         sort: $('#sale-list-sort') ? $('#sale-list-sort').value : 'date_desc',
       });
@@ -5553,6 +5567,13 @@
     if ($('#sale-list-med')) $('#sale-list-med').oninput = () => { clearTimeout(slTimer); slTimer = setTimeout(loadSaleList, 200); };
     if ($('#sale-list-sort')) $('#sale-list-sort').onchange = loadSaleList;
     if ($('#sale-list-period')) $('#sale-list-period').onchange = loadSaleList;
+    if ($('#sale-list-from')) $('#sale-list-from').onchange = loadSaleList;
+    if ($('#sale-list-to')) $('#sale-list-to').onchange = loadSaleList;
+    if ($('#sale-list-date-clear')) $('#sale-list-date-clear').onclick = () => {
+      if ($('#sale-list-from')) $('#sale-list-from').value = '';
+      if ($('#sale-list-to')) $('#sale-list-to').value = '';
+      loadSaleList();
+    };
     if ($('#sale-list-status')) $('#sale-list-status').onchange = loadSaleList;
     if ($('#dash-period')) $('#dash-period').onchange = loadDashboard;
 
@@ -5935,7 +5956,7 @@
     let purLines = [], purSuppliers = [], storeSettings = {};
 
     async function initPurchaseView() {
-      if (!$('#pur-date').value) $('#pur-date').value = new Date().toISOString().slice(0, 10);
+      if (!$('#pur-date').value) $('#pur-date').value = localDateStr(0);
       const prevSup = $('#pur-supplier').value;
       storeSettings = await api('/api/settings');
       purSuppliers = await api('/api/parties?type=supplier');
@@ -6441,7 +6462,7 @@
       if ($('#pur-supplier-search')) $('#pur-supplier-search').value = '';
       $('#pur-type').value = 'gst';
       $('#pur-sup-bill').value = '';
-      $('#pur-date').value = new Date().toISOString().slice(0, 10);
+      $('#pur-date').value = localDateStr(0);
       $('#pur-pay-mode').value = 'credit';
       $('#pur-paid').value = '0';
       $('#pur-msg').innerHTML = '';

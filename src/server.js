@@ -537,10 +537,18 @@ const SORT_MAP = {
     bill_desc: 'bill_no DESC',
 };
 
+function localDateYmd(offsetDays = 0) {
+    const d = new Date(Date.now() + offsetDays * 86400000);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
 function periodFromDate(period) {
-    if (period === 'today') return new Date().toISOString().slice(0, 10);
-    if (period === 'month') return new Date().toISOString().slice(0, 7) + '-01';
-    if (period === '30d') return new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+    if (period === 'today') return localDateYmd(0);
+    if (period === 'month') return localDateYmd(0).slice(0, 7) + '-01';
+    if (period === '30d') return localDateYmd(-30);
     return '2000-01-01';
 }
 
@@ -2087,7 +2095,11 @@ app.get('/api/sales/substitutes', (req, res) => {
 app.get('/api/sales', (req, res) => {
     const q = `%${(req.query.q || '').trim()}%`;
     const medRaw = (req.query.med || '').trim();
-    const fromDate = periodFromDate(req.query.period || 'all');
+    const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '').trim()) ? String(req.query.from).trim() : '';
+    const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to || '').trim()) ? String(req.query.to).trim() : '';
+    const fromDate = dateFrom || periodFromDate(req.query.period || 'all');
+    const toDateSql = dateTo ? 'AND s.bill_date <= ?' : '';
+    const rowLimit = (dateFrom || dateTo) ? 1000 : 200;
     const status = req.query.status || 'all';
     const statusSql = status === 'due' ? 'AND (s.net_amount - s.paid_amount) > 0.01' : (status === 'paid' ? 'AND (s.net_amount - s.paid_amount) <= 0.01' : '');
     const sortKey = req.query.sort || 'date_desc';
@@ -2140,10 +2152,10 @@ app.get('/api/sales', (req, res) => {
       ${matchedSelectSql}
     FROM sales s
     WHERE (s.bill_no LIKE ? OR s.customer_name LIKE ? OR s.customer_phone LIKE ?)
-      AND s.bill_date >= ? ${statusSql} ${medWhereSql}
+      AND s.bill_date >= ? ${toDateSql} ${statusSql} ${medWhereSql}
     ORDER BY ${orderSql}
-    LIMIT 200
-  `).all(...(medWhereSql ? medParams : []), q, q, q, fromDate, ...medParams);
+    LIMIT ${rowLimit}
+  `).all(...(medWhereSql ? medParams : []), q, q, q, fromDate, ...(dateTo ? [dateTo] : []), ...medParams);
     res.json(rows);
 });
 
