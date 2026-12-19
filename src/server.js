@@ -890,6 +890,22 @@ app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
         records.push(obj);
       }
 
+      const CORE_CSV_KEYS = new Set([
+        ...NAME_KEYS,
+        'supplier', 'suppliername', 'party', 'partyname', 'distributor', 'vendor',
+        'billno', 'supplierbillno', 'invoiceno', 'invno', 'challanno', 'refno', 'orderno',
+        'billdate', 'invoicedate', 'date', 'invdate', 'sr', 'srno', 'sno', 'slno',
+        'pack', 'packing', 'packsize', 'packsizelabel', 'unit',
+        'batch', 'batchno', 'batchnumber', 'lot', 'lotno',
+        'expiry', 'exp', 'expdate', 'expirydate', 'expdt',
+        'qty', 'quantity', 'billedqty', 'pqty', 'purqty', 'packs', 'strips',
+        'free', 'freeqty', 'fq', 'sch', 'scheme', 'bonus',
+        'mrp', 'mrprate', 'price', 'maxretailprice',
+        'purchaserate', 'purrate', 'prate', 'ptr', 'rate', 'unitrate', 'basicrate', 'netrate', 'cost',
+        'amount', 'amt', 'total', 'totalamount', 'netamt', 'netamount', 'gross', 'grossamount', 'value',
+        'disc', 'dis', 'discper', 'disper', 'discount', 'discountpercent', 'discpct', 'discountpct', 'discp', 'discpercent',
+        'gst', 'gstper', 'gstpercent', 'gstpct', 'gstp', 'tax', 'taxper', 'taxpct', 'igst', 'igstper', 'igstpct', 'cgst', 'cgstper', 'cgstpct', 'sgst', 'sgstper', 'sgstpct',
+      ]);
       for (const row of records) {
         const supNm = pickAny(row, ['supplier', 'suppliername', 'party', 'partyname', 'distributor', 'vendor']);
         if (supNm && !header.supplier_name) header.supplier_name = supNm;
@@ -901,20 +917,30 @@ app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
         const name = pickFuzzyName(row);
         if (!name || /^(total|grand\s*total|sub\s*total|net\s*amount)$/i.test(name)) continue;
 
-        const qty = parseNum(pickAny(row, ['qty', 'quantity', 'billedqty', 'pqty', 'purqty', 'packs', 'strips'])) || 1;
-        const freeQty = parseNum(pickAny(row, ['free', 'freeqty', 'sch', 'scheme', 'bonus']));
+        const freeQty = parseNum(pickAny(row, ['free', 'freeqty', 'fq', 'sch', 'scheme', 'bonus']));
+        const qtyRaw = pickAny(row, ['qty', 'quantity', 'billedqty', 'pqty', 'purqty', 'packs', 'strips']);
+        const qty = qtyRaw !== '' ? parseNum(qtyRaw) : (freeQty > 0 ? 0 : 1);
         const mrp = parseNum(pickAny(row, ['mrp', 'mrprate', 'price', 'maxretailprice']));
         let pRate = parseNum(pickAny(row, ['purchaserate', 'purrate', 'prate', 'ptr', 'rate', 'unitrate', 'basicrate', 'netrate', 'cost']));
         const amount = parseNum(pickAny(row, ['amount', 'amt', 'total', 'totalamount', 'netamt', 'netamount', 'gross', 'grossamount', 'value']));
         if (pRate <= 0 && amount > 0 && qty > 0) pRate = +(amount / qty).toFixed(2);
-        const discPct = parseNum(pickAny(row, ['disc', 'discper', 'discount', 'discountpercent', 'discpct']));
+        const discPct = parseNum(pickAny(row, ['disc', 'dis', 'discper', 'disper', 'discount', 'discountpercent', 'discpct', 'discountpct', 'discp', 'discpercent']));
 
-        let gstRaw = pickAny(row, ['gst', 'gstper', 'gstpercent', 'tax', 'taxper', 'igst', 'igstper']);
+        let gstRaw = pickAny(row, ['gst', 'gstper', 'gstpercent', 'gstpct', 'gstp', 'tax', 'taxper', 'taxpct', 'igst', 'igstper', 'igstpct']);
         let gstPct = gstRaw !== '' ? parseNum(gstRaw) : NaN;
         if (isNaN(gstPct)) {
-          const cg = pickAny(row, ['cgst', 'cgstper']);
-          const sg = pickAny(row, ['sgst', 'sgstper']);
+          const cg = pickAny(row, ['cgst', 'cgstper', 'cgstpct']);
+          const sg = pickAny(row, ['sgst', 'sgstper', 'sgstpct']);
           if (cg !== '' || sg !== '') gstPct = parseNum(cg) + parseNum(sg);
+        }
+
+        const extra = {};
+        for (const h of hdrCols) {
+          const nk = normKey(h);
+          if (!CORE_CSV_KEYS.has(nk) || ['hsn', 'hsncode', 'hsncd', 'mfg', 'manufacturer', 'company', 'taxablevalue', 'taxable', 'netamount', 'netamt'].includes(nk)) {
+            const v = String(row[h] ?? '').trim();
+            if (v) extra[h] = v;
+          }
         }
 
         parsedRows.push({
@@ -931,6 +957,7 @@ app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
           discount_percent: discPct,
           gst_percent: Number.isFinite(gstPct) ? gstPct : null,
           amount,
+          extra,
         });
       }
     }
@@ -958,6 +985,7 @@ app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
 
   let matched = 0, created = 0;
   const itemsOut = [];
+  const extraColSet = new Set();
 
   db.transaction(() => {
     if (header.supplier_name) {
@@ -981,6 +1009,8 @@ app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
       }
       const normExp = normalizeExpiry(r.expiry) || '2028-12';
       const expMMYY = /^\d{4}-\d{2}$/.test(normExp) ? `${normExp.slice(5, 7)}/${normExp.slice(2, 4)}` : r.expiry;
+      const extraObj = r.extra && typeof r.extra === 'object' ? { ...r.extra } : {};
+      for (const k of Object.keys(extraObj)) extraColSet.add(k);
       itemsOut.push({
         item_id: it.id,
         name: it.name,
@@ -994,11 +1024,12 @@ app.post('/api/purchases/parse-csv', upload.single('file'), (req, res) => {
         discount_percent: r.discount_percent,
         gst_percent: r.gst_percent != null ? r.gst_percent : Number(it.gst_percent ?? 12),
         csv_amount: r.amount > 0 ? r.amount : null,
+        extra: extraObj,
       });
     }
   })();
 
-  res.json({ header, items: itemsOut, stats: { rows: itemsOut.length, matched, created } });
+  res.json({ header, items: itemsOut, extra_columns: [...extraColSet], stats: { rows: itemsOut.length, matched, created } });
 });
 
 // ---------- Purchase Bill Photo / Image Import (Offline Windows OCR + Optional Gemini Vision) ----------
