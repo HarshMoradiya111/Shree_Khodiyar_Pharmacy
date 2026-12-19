@@ -389,6 +389,22 @@ CREATE TABLE IF NOT EXISTS sync_applied (
   device_id TEXT NOT NULL DEFAULT '',
   applied_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS customer_reminders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  customer_name TEXT NOT NULL DEFAULT '',
+  customer_phone TEXT NOT NULL UNIQUE,
+  last_sale_id INTEGER,
+  last_bill_no TEXT NOT NULL DEFAULT '',
+  last_bill_date TEXT NOT NULL DEFAULT '',
+  medicines_summary TEXT NOT NULL DEFAULT '',
+  reminder_days INTEGER NOT NULL DEFAULT 30,
+  next_reminder_date TEXT NOT NULL DEFAULT '',
+  auto_enabled INTEGER NOT NULL DEFAULT 1,
+  last_reminded_at TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
+);
 `);
 
 const syncDefaults = {

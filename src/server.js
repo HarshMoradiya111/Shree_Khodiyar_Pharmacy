@@ -545,6 +545,57 @@ function localDateYmd(offsetDays = 0) {
     return `${y}-${m}-${day}`;
 }
 
+function normPhoneDigits(phone) {
+    const d = String(phone || '').replace(/\D/g, '');
+    if (d.length < 10) return '';
+    return d.length > 10 && d.startsWith('91') ? d.slice(-10) : (d.length > 10 && d.startsWith('0') ? d.slice(-10) : d.slice(-10));
+}
+
+function addDaysYmd(ymd, days) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || '').trim());
+    const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+    base.setDate(base.getDate() + (parseInt(days, 10) || 0));
+    const y = base.getFullYear();
+    const mo = String(base.getMonth() + 1).padStart(2, '0');
+    const da = String(base.getDate()).padStart(2, '0');
+    return `${y}-${mo}-${da}`;
+}
+
+function upsertCustomerReminder({ customer_name, customer_phone, last_sale_id, last_bill_no, last_bill_date, medicines_summary, reminder_days = 30, auto_enabled = 1, notes = '' }) {
+    const phone = normPhoneDigits(customer_phone);
+    if (!phone) return null;
+    const days = Math.max(1, Math.min(365, parseInt(reminder_days, 10) || 30));
+    const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(String(last_bill_date || '')) ? last_bill_date : localDateYmd(0);
+    const nextDate = addDaysYmd(baseDate, days);
+    const name = String(customer_name || '').trim() || 'Customer';
+    const existing = db.prepare('SELECT id, reminder_days FROM customer_reminders WHERE customer_phone=?').get(phone);
+    if (existing) {
+        const useDays = reminder_days != null ? days : (existing.reminder_days || 30);
+        const updNext = addDaysYmd(baseDate, useDays);
+        db.prepare(`UPDATE customer_reminders
+          SET customer_name=CASE WHEN ?!='' THEN ? ELSE customer_name END,
+              last_sale_id=COALESCE(?, last_sale_id),
+              last_bill_no=CASE WHEN ?!='' THEN ? ELSE last_bill_no END,
+              last_bill_date=CASE WHEN ?!='' THEN ? ELSE last_bill_date END,
+              medicines_summary=CASE WHEN ?!='' THEN ? ELSE medicines_summary END,
+              reminder_days=?, next_reminder_date=?, auto_enabled=?, updated_at=datetime('now')
+          WHERE id=?`).run(
+            name, name, last_sale_id || null,
+            last_bill_no || '', last_bill_no || '',
+            baseDate, baseDate,
+            medicines_summary || '', medicines_summary || '',
+            useDays, updNext, auto_enabled ? 1 : 0, existing.id
+        );
+        return existing.id;
+    }
+    const r = db.prepare(`INSERT INTO customer_reminders
+      (customer_name, customer_phone, last_sale_id, last_bill_no, last_bill_date, medicines_summary, reminder_days, next_reminder_date, auto_enabled, notes)
+      VALUES (?,?,?,?,?,?,?,?,?,?)`).run(
+        name, phone, last_sale_id || null, last_bill_no || '', baseDate, medicines_summary || '', days, nextDate, auto_enabled ? 1 : 0, String(notes || '')
+    );
+    return Number(r.lastInsertRowid);
+}
+
 function periodFromDate(period) {
     if (period === 'today') return localDateYmd(0);
     if (period === 'month') return localDateYmd(0).slice(0, 7) + '-01';
@@ -2446,6 +2497,19 @@ app.post('/api/sales', (req, res) => {
             );
             const saleId = Number(sRes.lastInsertRowid);
             insertSaleLinesAndMovements(saleId, p.normalizedLines);
+            if (req.body && req.body.auto_reminder && normPhoneDigits(p.customerPhone)) {
+                const medsSummary = p.normalizedLines.map(l => l.item.name).filter(Boolean).slice(0, 6).join(', ');
+                upsertCustomerReminder({
+                    customer_name: p.customerName,
+                    customer_phone: p.customerPhone,
+                    last_sale_id: saleId,
+                    last_bill_no: billNo,
+                    last_bill_date: p.billDate,
+                    medicines_summary: medsSummary,
+                    reminder_days: Number(req.body.reminder_days || 30),
+                    auto_enabled: 1,
+                });
+            }
             return { id: saleId, bill_no: billNo, net_amount: p.netAmount };
         })();
         db.enqueueSync('sale', result.id, 'upsert', {
@@ -4010,6 +4074,234 @@ app.post('/api/whatsapp/disconnect', async (req, res) => {
     } catch (e) {
         res.status(500).json({ error: e.message });
     }
+});
+
+// ---------- Customer Auto-Reminders ----------
+app.get('/api/reminders', (req, res) => {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const filter = String(req.query.filter || 'all');
+    const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '').trim()) ? String(req.query.from).trim() : '';
+    const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to || '').trim()) ? String(req.query.to).trim() : '';
+    const sort = String(req.query.sort || 'next_asc');
+    const today = localDateYmd(0);
+    const todayMs = new Date(today + 'T00:00:00').getTime();
+
+    const allReminders = db.prepare('SELECT * FROM customer_reminders ORDER BY next_reminder_date ASC, id DESC').all().map(r => {
+        const nextMs = /^\d{4}-\d{2}-\d{2}$/.test(r.next_reminder_date) ? new Date(r.next_reminder_date + 'T00:00:00').getTime() : todayMs;
+        const daysLeft = Math.round((nextMs - todayMs) / 86400000);
+        return { ...r, days_left: daysLeft, is_due: Boolean(r.auto_enabled && r.next_reminder_date && r.next_reminder_date <= today) };
+    });
+    const dueCount = allReminders.filter(r => r.is_due).length;
+
+    const reminders = allReminders.filter(r => {
+        if (filter === 'due' && !r.is_due) return false;
+        if (filter === 'enabled' && !r.auto_enabled) return false;
+        if (filter === 'disabled' && r.auto_enabled) return false;
+        if (dateFrom && (!r.next_reminder_date || r.next_reminder_date < dateFrom)) return false;
+        if (dateTo && (!r.next_reminder_date || r.next_reminder_date > dateTo)) return false;
+        if (q) {
+            const hay = `${r.customer_name} ${r.customer_phone} ${r.last_bill_no} ${r.medicines_summary} ${r.notes}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    }).sort((a, b) => {
+        if (sort === 'created_desc') return (b.id - a.id);
+        if (sort === 'created_asc') return (a.id - b.id);
+        if (sort === 'next_desc') return String(b.next_reminder_date || '').localeCompare(String(a.next_reminder_date || '')) || (b.id - a.id);
+        if (sort === 'bill_desc') return String(b.last_bill_date || '').localeCompare(String(a.last_bill_date || '')) || (b.id - a.id);
+        if (sort === 'bill_asc') return String(a.last_bill_date || '').localeCompare(String(b.last_bill_date || '')) || (a.id - b.id);
+        if (sort === 'name_asc') return String(a.customer_name || '').localeCompare(String(b.customer_name || ''));
+        return String(a.next_reminder_date || '').localeCompare(String(b.next_reminder_date || '')) || (b.id - a.id);
+    });
+
+    // Also fetch distinct mobile-number customers from sales & parties not yet in customer_reminders
+    const existingPhones = new Set(allReminders.map(r => normPhoneDigits(r.customer_phone)));
+    const mobileMap = new Map();
+    const saleCusts = db.prepare(`
+        SELECT s.id AS sale_id, s.bill_no, s.bill_date, s.customer_name, s.customer_phone,
+               (SELECT GROUP_CONCAT(i.name, ', ') FROM sale_items si JOIN items i ON i.id=si.item_id WHERE si.sale_id=s.id) AS meds
+        FROM sales s
+        WHERE LENGTH(TRIM(s.customer_phone)) >= 10
+        ORDER BY s.bill_date DESC, s.id DESC
+        LIMIT 1500
+    `).all();
+    for (const s of saleCusts) {
+        const ph = normPhoneDigits(s.customer_phone);
+        if (!ph || existingPhones.has(ph) || mobileMap.has(ph)) continue;
+        mobileMap.set(ph, {
+            customer_name: s.customer_name || 'Customer',
+            customer_phone: ph,
+            last_sale_id: s.sale_id,
+            last_bill_no: s.bill_no || '',
+            last_bill_date: s.bill_date || '',
+            medicines_summary: String(s.meds || '').slice(0, 180),
+        });
+    }
+    const partyCusts = db.prepare("SELECT name, phone FROM parties WHERE type='customer' AND LENGTH(TRIM(phone)) >= 10 ORDER BY id DESC LIMIT 500").all();
+    for (const pt of partyCusts) {
+        const ph = normPhoneDigits(pt.phone);
+        if (!ph || existingPhones.has(ph) || mobileMap.has(ph)) continue;
+        mobileMap.set(ph, {
+            customer_name: pt.name || 'Customer',
+            customer_phone: ph,
+            last_sale_id: null,
+            last_bill_no: '',
+            last_bill_date: '',
+            medicines_summary: '',
+        });
+    }
+    let mobileCustomers = [...mobileMap.values()];
+    if (dateFrom) mobileCustomers = mobileCustomers.filter(c => c.last_bill_date && c.last_bill_date >= dateFrom);
+    if (dateTo) mobileCustomers = mobileCustomers.filter(c => c.last_bill_date && c.last_bill_date <= dateTo);
+    if (q) {
+        mobileCustomers = mobileCustomers.filter(c => `${c.customer_name} ${c.customer_phone} ${c.last_bill_no} ${c.medicines_summary}`.toLowerCase().includes(q));
+    }
+    mobileCustomers.sort((a, b) => {
+        if (sort === 'bill_asc' || sort === 'next_asc') return String(a.last_bill_date || '').localeCompare(String(b.last_bill_date || ''));
+        if (sort === 'name_asc') return String(a.customer_name || '').localeCompare(String(b.customer_name || ''));
+        return String(b.last_bill_date || '').localeCompare(String(a.last_bill_date || ''));
+    });
+
+    res.json({ reminders, mobile_customers: mobileCustomers, due_count: dueCount, today });
+});
+
+app.post('/api/reminders', (req, res) => {
+    const b = req.body || {};
+    const phone = normPhoneDigits(b.customer_phone);
+    if (!phone) return res.status(400).json({ error: 'Valid 10-digit mobile number is required' });
+    const days = Math.max(1, Math.min(365, parseInt(b.reminder_days || 30, 10) || 30));
+    const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(String(b.last_bill_date || '')) ? b.last_bill_date : localDateYmd(0);
+    const id = upsertCustomerReminder({
+        customer_name: b.customer_name || 'Customer',
+        customer_phone: phone,
+        last_sale_id: b.last_sale_id || null,
+        last_bill_no: b.last_bill_no || '',
+        last_bill_date: baseDate,
+        medicines_summary: b.medicines_summary || '',
+        reminder_days: days,
+        auto_enabled: b.auto_enabled !== undefined ? (b.auto_enabled ? 1 : 0) : 1,
+        notes: b.notes || '',
+    });
+    if (b.next_reminder_date && /^\d{4}-\d{2}-\d{2}$/.test(b.next_reminder_date)) {
+        db.prepare('UPDATE customer_reminders SET next_reminder_date=? WHERE id=?').run(b.next_reminder_date, id);
+    }
+    if (b.notes !== undefined) {
+        db.prepare('UPDATE customer_reminders SET notes=? WHERE id=?').run(String(b.notes || ''), id);
+    }
+    res.json({ ok: true, id });
+});
+
+app.patch('/api/reminders/:id', (req, res) => {
+    const row = db.prepare('SELECT * FROM customer_reminders WHERE id=?').get(req.params.id);
+    if (!row) return res.status(404).json({ error: 'Reminder not found' });
+    const b = req.body || {};
+    const name = b.customer_name !== undefined ? String(b.customer_name || '').trim() : row.customer_name;
+    const phone = b.customer_phone !== undefined ? (normPhoneDigits(b.customer_phone) || row.customer_phone) : row.customer_phone;
+    const days = b.reminder_days !== undefined ? Math.max(1, Math.min(365, parseInt(b.reminder_days, 10) || 30)) : row.reminder_days;
+    const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(row.last_bill_date) ? row.last_bill_date : localDateYmd(0);
+    const nextDate = (b.next_reminder_date && /^\d{4}-\d{2}-\d{2}$/.test(b.next_reminder_date))
+        ? b.next_reminder_date
+        : (b.reminder_days !== undefined ? addDaysYmd(baseDate, days) : row.next_reminder_date);
+    const autoEnabled = b.auto_enabled !== undefined ? (b.auto_enabled ? 1 : 0) : row.auto_enabled;
+    const meds = b.medicines_summary !== undefined ? String(b.medicines_summary || '') : row.medicines_summary;
+    const notes = b.notes !== undefined ? String(b.notes || '') : row.notes;
+    db.prepare(`UPDATE customer_reminders SET customer_name=?, customer_phone=?, reminder_days=?, next_reminder_date=?, auto_enabled=?, medicines_summary=?, notes=?, updated_at=datetime('now') WHERE id=?`)
+        .run(name, phone, days, nextDate, autoEnabled, meds, notes, row.id);
+    res.json({ ok: true });
+});
+
+app.post('/api/reminders/bulk-days', (req, res) => {
+    const b = req.body || {};
+    const ids = Array.isArray(b.ids) ? b.ids.map(Number).filter(n => n > 0) : [];
+    if (!ids.length) return res.status(400).json({ error: 'Select at least one customer' });
+    const days = b.reminder_days !== undefined ? Math.max(1, Math.min(365, parseInt(b.reminder_days, 10) || 30)) : null;
+    const today = localDateYmd(0);
+    db.transaction(() => {
+        for (const id of ids) {
+            const row = db.prepare('SELECT * FROM customer_reminders WHERE id=?').get(id);
+            if (!row) continue;
+            const useDays = days !== null ? days : row.reminder_days;
+            const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(row.last_bill_date) ? row.last_bill_date : today;
+            const nextDate = days !== null ? addDaysYmd(baseDate, useDays) : row.next_reminder_date;
+            const autoEn = b.auto_enabled !== undefined ? (b.auto_enabled ? 1 : 0) : row.auto_enabled;
+            db.prepare(`UPDATE customer_reminders SET reminder_days=?, next_reminder_date=?, auto_enabled=?, updated_at=datetime('now') WHERE id=?`)
+                .run(useDays, nextDate, autoEn, id);
+        }
+    })();
+    res.json({ ok: true, updated: ids.length });
+});
+
+app.post('/api/reminders/bulk-enable', (req, res) => {
+    const b = req.body || {};
+    const customers = Array.isArray(b.customers) ? b.customers : [];
+    if (!customers.length) return res.status(400).json({ error: 'Select at least one mobile-number customer' });
+    const days = Math.max(1, Math.min(365, parseInt(b.reminder_days || 30, 10) || 30));
+    let count = 0;
+    db.transaction(() => {
+        for (const c of customers) {
+            const id = upsertCustomerReminder({
+                customer_name: c.customer_name,
+                customer_phone: c.customer_phone,
+                last_sale_id: c.last_sale_id || null,
+                last_bill_no: c.last_bill_no || '',
+                last_bill_date: c.last_bill_date || localDateYmd(0),
+                medicines_summary: c.medicines_summary || '',
+                reminder_days: days,
+                auto_enabled: 1,
+            });
+            if (id) count++;
+        }
+    })();
+    res.json({ ok: true, count });
+});
+
+app.post('/api/reminders/:id/mark-reminded', (req, res) => {
+    const row = db.prepare('SELECT * FROM customer_reminders WHERE id=?').get(req.params.id);
+    if (!row) return res.status(404).json({ error: 'Reminder not found' });
+    const today = localDateYmd(0);
+    const nextDate = addDaysYmd(today, row.reminder_days || 30);
+    db.prepare(`UPDATE customer_reminders SET last_reminded_at=datetime('now'), next_reminder_date=?, updated_at=datetime('now') WHERE id=?`)
+        .run(nextDate, row.id);
+    res.json({ ok: true, next_reminder_date: nextDate });
+});
+
+app.post('/api/reminders/send-whatsapp', async (req, res) => {
+    const b = req.body || {};
+    const ids = Array.isArray(b.ids) ? b.ids.map(Number).filter(n => n > 0) : [];
+    if (!ids.length) return res.status(400).json({ error: 'Select at least one customer' });
+    const settings = getSettingsMap();
+    const storeName = settings.company_name || 'SHREE KHODIYAR MEDICAL';
+    const today = localDateYmd(0);
+    const waReady = waState.status === 'ready' && waState.client;
+    const sent = [], waLinks = [], errors = [];
+
+    for (const id of ids) {
+        const row = db.prepare('SELECT * FROM customer_reminders WHERE id=?').get(id);
+        if (!row) continue;
+        const phone = normPhoneDigits(row.customer_phone);
+        if (!phone) continue;
+        const medsPart = row.medicines_summary ? ` (${row.medicines_summary})` : '';
+        const text = `Hello ${row.customer_name || 'Customer'},\nGentle reminder from *${storeName}*: your medicines${medsPart} may be due for refill. Please visit or message us to reorder. Thank you!`;
+        const waDigits = '91' + phone;
+        if (waReady) {
+            try {
+                await waState.client.sendMessage(`${waDigits}@c.us`, text);
+                const nextDate = addDaysYmd(today, row.reminder_days || 30);
+                db.prepare(`UPDATE customer_reminders SET last_reminded_at=datetime('now'), next_reminder_date=?, updated_at=datetime('now') WHERE id=?`).run(nextDate, row.id);
+                sent.push({ id: row.id, phone: waDigits, name: row.customer_name });
+            } catch (e) {
+                errors.push(`${row.customer_name}: ${e.message}`);
+            }
+        } else {
+            waLinks.push({ id: row.id, phone: waDigits, name: row.customer_name, url: `https://wa.me/${waDigits}?text=${encodeURIComponent(text)}` });
+        }
+    }
+    res.json({ ok: true, mode: waReady ? 'direct' : 'links', sent, wa_links: waLinks, errors });
+});
+
+app.delete('/api/reminders/:id', (req, res) => {
+    db.prepare('DELETE FROM customer_reminders WHERE id=?').run(req.params.id);
+    res.json({ ok: true });
 });
 
 app.post('/api/whatsapp/send-bill', async (req, res) => {

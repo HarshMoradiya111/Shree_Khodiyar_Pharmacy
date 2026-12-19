@@ -1873,6 +1873,7 @@
             </div>
             <div class="sub-item" data-view="med-sales"><span>Medicine-wise Sales</span></div>
             <div class="sub-item" data-view="sale-return"><span>Sale Return (Credit Note)</span></div>
+            <div class="sub-item" data-view="reminders"><span>Auto Reminders</span></div>
           </div>
         </div>
 
@@ -2521,6 +2522,14 @@
               </div>
               <div class="mb-field"><span>Doctor Name</span><input id="sale-doc" list="doc-list"
                   placeholder="Dr. Name (Req. H/H1)"><datalist id="doc-list"></datalist></div>
+              <div class="mb-field" style="gap:6px;">
+                <span>Auto Reminder</span>
+                <label style="display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                  <input type="checkbox" id="sale-auto-reminder" checked style="width:auto;"> Set
+                </label>
+                <input id="sale-reminder-days" type="number" min="1" max="365" value="30" title="Reminder Days" style="width:54px;text-align:center;">
+                <span style="font-size:11px;color:var(--muted);min-width:auto;">days</span>
+              </div>
 
               <div class="mb-field" style="grid-column:1 / -1;position:relative;">
                 <span>Add Medicine</span>
@@ -3119,6 +3128,82 @@
                 </tr>
               </thead>
               <tbody id="sr-list-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- CUSTOMER AUTO-REMINDERS VIEW -->
+        <section id="v-reminders" class="hidden">
+          <div class="page-head">
+            <h2 class="page-title">Customer Auto Reminders <span id="rem-due-badge" class="pill err hidden">0 Due</span></h2>
+            <div class="breadcrumb">Sale / Auto Reminders (Mobile Customers)</div>
+          </div>
+
+          <div class="panel">
+            <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="primary small" id="rem-tab-list" onclick="switchRemTab('reminders')">Auto Reminders List</button>
+                <button type="button" class="small" id="rem-tab-mobile" onclick="switchRemTab('mobile')">All Mobile Customers</button>
+                <button type="button" class="small" onclick="$('#rem-new-box').classList.toggle('hidden')">+ New Customer Reminder</button>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <input id="rem-q" placeholder="Search name, mobile, medicine..." style="min-width:190px;">
+                <select id="rem-filter">
+                  <option value="all">All Reminders</option>
+                  <option value="due">Due Today / Overdue</option>
+                  <option value="enabled">Auto Enabled Only</option>
+                  <option value="disabled">Paused / Disabled</option>
+                </select>
+                <label style="display:flex;align-items:center;gap:4px;font-size:12px;">From <input id="rem-from" type="date" style="padding:3px 5px;"></label>
+                <label style="display:flex;align-items:center;gap:4px;font-size:12px;">To <input id="rem-to" type="date" style="padding:3px 5px;"></label>
+                <button type="button" class="small" id="rem-date-clear">Clear</button>
+                <select id="rem-sort" title="Datewise Sorting">
+                  <option value="next_asc">Reminder Date (Soonest First)</option>
+                  <option value="next_desc">Reminder Date (Latest First)</option>
+                  <option value="created_desc">Newest to Oldest</option>
+                  <option value="created_asc">Oldest to Newest</option>
+                  <option value="bill_desc">Last Bill Date (Newest First)</option>
+                  <option value="bill_asc">Last Bill Date (Oldest First)</option>
+                  <option value="name_asc">Customer Name (A → Z)</option>
+                </select>
+                <button type="button" class="small" id="rem-reset-filters">Reset Filters</button>
+                <button type="button" class="small" onclick="loadRemindersView()">Refresh</button>
+              </div>
+            </div>
+
+            <div id="rem-new-box" class="hidden" style="margin-top:10px;padding:10px;background:#f8fafc;border:1px solid var(--line);border-radius:6px;">
+              <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;">NEW CUSTOMER AUTO REMINDER</div>
+              <div class="row" style="gap:8px;">
+                <label>Customer Name* <input id="rem-new-name" placeholder="Customer name"></label>
+                <label>Mobile No.* <input id="rem-new-phone" placeholder="10-digit mobile"></label>
+                <label>Reminder Days <input id="rem-new-days" type="number" min="1" max="365" value="30" style="width:72px;"></label>
+                <label>Next Date <input id="rem-new-date" type="date"></label>
+                <label>Medicines / Notes <input id="rem-new-meds" placeholder="e.g. Thyronorm 75, Metformin..." style="min-width:200px;"></label>
+                <label style="display:flex;align-items:center;gap:5px;padding-top:16px;font-weight:600;">
+                  <input type="checkbox" id="rem-new-auto" checked style="width:auto;"> Auto Enabled
+                </label>
+                <button type="button" class="primary" onclick="saveNewCustomerReminder()" style="align-self:flex-end;">Save Reminder</button>
+              </div>
+            </div>
+
+            <div id="rem-bulk-bar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;">
+              <span id="rem-sel-count">Selected: <b>0</b></span>
+              <label style="display:flex;align-items:center;gap:5px;">Custom Days:
+                <input id="rem-bulk-days" type="number" min="1" max="365" value="30" style="width:62px;padding:3px 6px;">
+              </label>
+              <button type="button" class="small" id="btn-rem-bulk-days" onclick="applyBulkReminderDays()">Apply Days to Selected</button>
+              <button type="button" class="small" id="btn-rem-bulk-on" onclick="applyBulkReminderToggle(1)">Enable Selected</button>
+              <button type="button" class="small" id="btn-rem-bulk-off" onclick="applyBulkReminderToggle(0)">Pause Selected</button>
+              <button type="button" class="small" id="btn-rem-bulk-wa" style="background:#dcfce7;color:#166534;border-color:#86efac;" onclick="sendBulkWhatsAppReminders()">💬 Send WhatsApp Reminder (Selected)</button>
+              <button type="button" class="primary small hidden" id="btn-rem-bulk-enable-mobile" onclick="enableSelectedMobileCustomers()">+ Enable Auto-Reminder for Selected</button>
+            </div>
+            <div id="rem-msg" style="margin-top:6px;"></div>
+          </div>
+
+          <div class="panel" style="padding:0;max-height:480px;overflow:auto;">
+            <table>
+              <thead id="rem-thead"></thead>
+              <tbody id="rem-tbody"></tbody>
             </table>
           </div>
         </section>
@@ -4313,7 +4398,7 @@
       closeMobileNav();
       view = v;
       const isRoadmap = v.startsWith('roadmap-');
-      for (const id of ['dashboard', 'sync', 'items', 'parties', 'import', 'settings', 'sale-new', 'sale-list', 'med-sales', 'sale-return', 'purchase-new', 'purchase-list', 'purchase-orders', 'purchase-order-list', 'purchase-return', 'inventory-stock', 'inventory-reorder', 'inventory-adjust', 'acc-vouchers', 'acc-books', 'acc-ledger', 'rep-mis', 'rep-gst', 'rep-h1', 'rep-expiry', 'rep-profit', 'roadmap']) {
+      for (const id of ['dashboard', 'sync', 'items', 'parties', 'import', 'settings', 'sale-new', 'sale-list', 'med-sales', 'sale-return', 'reminders', 'purchase-new', 'purchase-list', 'purchase-orders', 'purchase-order-list', 'purchase-return', 'inventory-stock', 'inventory-reorder', 'inventory-adjust', 'acc-vouchers', 'acc-books', 'acc-ledger', 'rep-mis', 'rep-gst', 'rep-h1', 'rep-expiry', 'rep-profit', 'roadmap']) {
         $('#v-' + id).classList.toggle('hidden', isRoadmap ? id !== 'roadmap' : id !== v);
       }
       if (isRoadmap) {
@@ -4335,6 +4420,7 @@
       if (v === 'sale-list') loadSaleList();
       if (v === 'med-sales') loadDashSalesSummary(dsMode);
       if (v === 'sale-return') initSaleReturnView();
+      if (v === 'reminders') loadRemindersView();
       if (v === 'purchase-new') initPurchaseView();
       if (v === 'purchase-list') loadPurchaseList();
       if (v === 'purchase-orders') initPoView();
@@ -5594,6 +5680,8 @@
             payment_mode: $('#sale-pay-mode').value,
             paid_amount: Number($('#sale-paid').value || 0),
             other_amount: Number(($('#sale-other') && $('#sale-other').value) || 0),
+            auto_reminder: Boolean($('#sale-auto-reminder') && $('#sale-auto-reminder').checked),
+            reminder_days: Number(($('#sale-reminder-days') && $('#sale-reminder-days').value) || 30),
             items: saleLines,
           }),
         });
@@ -5691,6 +5779,223 @@
     if ($('#dash-period')) $('#dash-period').onchange = loadDashboard;
 
     let ctxSaleData = null;
+    // ---------- Customer Auto-Reminders ----------
+    let remData = { reminders: [], mobile_customers: [], due_count: 0, today: '' };
+    let remActiveTab = 'reminders';
+    let remSelectedIds = new Set();
+    let remSelectedPhones = new Set();
+
+    function switchRemTab(tab) {
+      remActiveTab = tab;
+      if ($('#rem-tab-list')) $('#rem-tab-list').className = tab === 'reminders' ? 'primary small' : 'small';
+      if ($('#rem-tab-mobile')) $('#rem-tab-mobile').className = tab === 'mobile' ? 'primary small' : 'small';
+      if ($('#rem-filter')) $('#rem-filter').classList.toggle('hidden', tab !== 'reminders');
+      if ($('#btn-rem-bulk-days')) $('#btn-rem-bulk-days').classList.toggle('hidden', tab !== 'reminders');
+      if ($('#btn-rem-bulk-on')) $('#btn-rem-bulk-on').classList.toggle('hidden', tab !== 'reminders');
+      if ($('#btn-rem-bulk-off')) $('#btn-rem-bulk-off').classList.toggle('hidden', tab !== 'reminders');
+      if ($('#btn-rem-bulk-wa')) $('#btn-rem-bulk-wa').classList.toggle('hidden', tab !== 'reminders');
+      if ($('#btn-rem-bulk-enable-mobile')) $('#btn-rem-bulk-enable-mobile').classList.toggle('hidden', tab !== 'mobile');
+      renderRemindersTable();
+    }
+
+    async function loadRemindersView() {
+      const q = $('#rem-q') ? $('#rem-q').value.trim() : '';
+      const filter = $('#rem-filter') ? $('#rem-filter').value : 'all';
+      const from = $('#rem-from') ? $('#rem-from').value : '';
+      const to = $('#rem-to') ? $('#rem-to').value : '';
+      const sort = $('#rem-sort') ? $('#rem-sort').value : 'next_asc';
+      remData = await api('/api/reminders?' + new URLSearchParams({ q, filter, from, to, sort }).toString());
+      const badge = $('#rem-due-badge');
+      if (badge) {
+        badge.textContent = `${remData.due_count || 0} Due`;
+        badge.classList.toggle('hidden', !(remData.due_count > 0));
+      }
+      renderRemindersTable();
+    }
+
+    function updateRemSelectionCount() {
+      const n = remActiveTab === 'reminders' ? remSelectedIds.size : remSelectedPhones.size;
+      if ($('#rem-sel-count')) $('#rem-sel-count').innerHTML = `Selected: <b>${n}</b>`;
+    }
+
+    function renderRemindersTable() {
+      const th = $('#rem-thead'), tb = $('#rem-tbody');
+      if (!th || !tb) return;
+      if (remActiveTab === 'reminders') {
+        const list = remData.reminders || [];
+        const allChk = list.length > 0 && list.every(r => remSelectedIds.has(r.id));
+        th.innerHTML = `<tr>
+          <th style="width:28px;"><input type="checkbox" ${allChk ? 'checked' : ''} onchange="toggleAllRem(this.checked)" style="width:auto;"></th>
+          <th>Customer</th>
+          <th>Mobile No.</th>
+          <th>Last Bill</th>
+          <th>Medicines / Notes</th>
+          <th>Days</th>
+          <th>Next Reminder</th>
+          <th>Auto</th>
+          <th>Actions</th>
+        </tr>`;
+        tb.innerHTML = list.length ? list.map(r => {
+          const duePill = !r.auto_enabled
+            ? `<span class="pill">Paused</span>`
+            : (r.days_left <= 0 ? `<span class="pill err">${r.days_left === 0 ? 'Due Today' : Math.abs(r.days_left) + 'd Overdue'}</span>` : `<span class="pill ok">In ${r.days_left}d</span>`);
+          return `<tr>
+            <td><input type="checkbox" ${remSelectedIds.has(r.id) ? 'checked' : ''} onchange="toggleRemId(${r.id}, this.checked)" style="width:auto;"></td>
+            <td><b>${esc(r.customer_name)}</b></td>
+            <td><span class="pill">${esc(r.customer_phone)}</span></td>
+            <td>${esc(r.last_bill_no || '-')}<br><small style="color:var(--muted)">${esc(r.last_bill_date || '')}</small></td>
+            <td style="max-width:220px;"><small>${esc(r.medicines_summary || r.notes || '-')}</small></td>
+            <td><input type="number" min="1" max="365" value="${r.reminder_days}" onchange="updateSingleReminder(${r.id}, { reminder_days: Number(this.value||30) })" style="width:58px;padding:3px 5px;text-align:center;"></td>
+            <td><input type="date" value="${esc(r.next_reminder_date)}" onchange="updateSingleReminder(${r.id}, { next_reminder_date: this.value })" style="padding:3px 5px;"><br>${duePill}</td>
+            <td><input type="checkbox" ${r.auto_enabled ? 'checked' : ''} onchange="updateSingleReminder(${r.id}, { auto_enabled: this.checked })" style="width:auto;"></td>
+            <td style="white-space:nowrap;">
+              <button type="button" class="small" style="background:#dcfce7;color:#166534;border-color:#86efac;" onclick="sendSingleWhatsAppReminder(${r.id})">💬 Remind</button>
+              <button type="button" class="small" onclick="markReminderDone(${r.id})">✓ Done</button>
+              <button type="button" class="small" onclick="deleteReminder(${r.id})">✕</button>
+            </td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="9" style="color:var(--muted)">No auto-reminders yet. Save a Sale Bill with mobile number & Auto Reminder checked, or check "All Mobile Customers".</td></tr>';
+      } else {
+        const list = remData.mobile_customers || [];
+        const allChk = list.length > 0 && list.every(c => remSelectedPhones.has(c.customer_phone));
+        th.innerHTML = `<tr>
+          <th style="width:28px;"><input type="checkbox" ${allChk ? 'checked' : ''} onchange="toggleAllMobileCust(this.checked)" style="width:auto;"></th>
+          <th>Customer</th>
+          <th>Mobile No.</th>
+          <th>Last Bill</th>
+          <th>Medicines</th>
+          <th>Action</th>
+        </tr>`;
+        tb.innerHTML = list.length ? list.map(c => `<tr>
+          <td><input type="checkbox" ${remSelectedPhones.has(c.customer_phone) ? 'checked' : ''} onchange="toggleMobilePhone('${esc(c.customer_phone)}', this.checked)" style="width:auto;"></td>
+          <td><b>${esc(c.customer_name)}</b></td>
+          <td><span class="pill">${esc(c.customer_phone)}</span></td>
+          <td>${esc(c.last_bill_no || '-')}<br><small style="color:var(--muted)">${esc(c.last_bill_date || '')}</small></td>
+          <td style="max-width:260px;"><small>${esc(c.medicines_summary || '-')}</small></td>
+          <td><button type="button" class="small primary" onclick='enableSingleMobileCustomer(${JSON.stringify(c).replace(/'/g, "&#39;")})'>+ Enable Auto Reminder</button></td>
+        </tr>`).join('') : '<tr><td colspan="6" style="color:var(--muted)">All mobile-number customers are already in Auto Reminders List.</td></tr>';
+      }
+      updateRemSelectionCount();
+    }
+
+    function toggleRemId(id, checked) { if (checked) remSelectedIds.add(id); else remSelectedIds.delete(id); updateRemSelectionCount(); }
+    function toggleAllRem(checked) {
+      remSelectedIds.clear();
+      if (checked) (remData.reminders || []).forEach(r => remSelectedIds.add(r.id));
+      renderRemindersTable();
+    }
+    function toggleMobilePhone(ph, checked) { if (checked) remSelectedPhones.add(ph); else remSelectedPhones.delete(ph); updateRemSelectionCount(); }
+    function toggleAllMobileCust(checked) {
+      remSelectedPhones.clear();
+      if (checked) (remData.mobile_customers || []).forEach(c => remSelectedPhones.add(c.customer_phone));
+      renderRemindersTable();
+    }
+
+    async function saveNewCustomerReminder() {
+      const name = $('#rem-new-name').value.trim();
+      const phone = $('#rem-new-phone').value.trim();
+      const days = Number($('#rem-new-days').value || 30);
+      const nextDate = $('#rem-new-date').value;
+      const meds = $('#rem-new-meds').value.trim();
+      const autoEn = $('#rem-new-auto').checked;
+      if (!phone || phone.replace(/\D/g, '').length < 10) {
+        $('#rem-msg').innerHTML = '<div class="msg err">Please enter a valid 10-digit mobile number.</div>';
+        return;
+      }
+      try {
+        await api('/api/reminders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ customer_name: name || 'Customer', customer_phone: phone, reminder_days: days, next_reminder_date: nextDate, medicines_summary: meds, auto_enabled: autoEn }),
+        });
+        $('#rem-new-name').value = ''; $('#rem-new-phone').value = ''; $('#rem-new-meds').value = ''; $('#rem-new-date').value = '';
+        $('#rem-new-box').classList.add('hidden');
+        $('#rem-msg').innerHTML = '<div class="msg">Saved customer auto-reminder.</div>';
+        await loadRemindersView();
+      } catch (err) { $('#rem-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+    }
+
+    async function updateSingleReminder(id, patch) {
+      try {
+        await api('/api/reminders/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+        await loadRemindersView();
+      } catch (err) { $('#rem-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+    }
+    async function markReminderDone(id) {
+      await api('/api/reminders/' + id + '/mark-reminded', { method: 'POST' });
+      await loadRemindersView();
+    }
+    async function deleteReminder(id) {
+      if (!confirm('Remove this customer reminder?')) return;
+      await api('/api/reminders/' + id, { method: 'DELETE' });
+      remSelectedIds.delete(id);
+      await loadRemindersView();
+    }
+    async function applyBulkReminderDays() {
+      const ids = [...remSelectedIds];
+      if (!ids.length) return alert('Select at least one customer first.');
+      const days = Number($('#rem-bulk-days').value || 30);
+      await api('/api/reminders/bulk-days', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, reminder_days: days }) });
+      $('#rem-msg').innerHTML = `<div class="msg">Updated reminder days to ${days} day(s) for ${ids.length} customer(s).</div>`;
+      await loadRemindersView();
+    }
+    async function applyBulkReminderToggle(enabled) {
+      const ids = [...remSelectedIds];
+      if (!ids.length) return alert('Select at least one customer first.');
+      await api('/api/reminders/bulk-days', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, auto_enabled: enabled }) });
+      await loadRemindersView();
+    }
+    async function enableSingleMobileCustomer(c) {
+      const days = Number($('#rem-bulk-days')?.value || 30);
+      await api('/api/reminders/bulk-enable', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customers: [c], reminder_days: days }) });
+      remSelectedPhones.delete(c.customer_phone);
+      await loadRemindersView();
+    }
+    async function enableSelectedMobileCustomers() {
+      const chosen = (remData.mobile_customers || []).filter(c => remSelectedPhones.has(c.customer_phone));
+      if (!chosen.length) return alert('Select at least one mobile-number customer.');
+      const days = Number($('#rem-bulk-days')?.value || 30);
+      const res = await api('/api/reminders/bulk-enable', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customers: chosen, reminder_days: days }) });
+      remSelectedPhones.clear();
+      $('#rem-msg').innerHTML = `<div class="msg">Enabled ${days}-day auto-reminder for ${res.count} customer(s).</div>`;
+      switchRemTab('reminders');
+      await loadRemindersView();
+    }
+    async function sendWhatsAppRemindersByIds(ids) {
+      if (!ids.length) return alert('Select at least one customer.');
+      try {
+        const res = await api('/api/reminders/send-whatsapp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+        if (res.mode === 'direct') {
+          $('#rem-msg').innerHTML = `<div class="msg">Sent WhatsApp reminder to ${res.sent.length} customer(s).${res.errors?.length ? ' Errors: ' + esc(res.errors.join('; ')) : ''}</div>`;
+        } else if (res.wa_links?.length) {
+          res.wa_links.slice(0, 5).forEach(l => window.open(l.url, '_blank'));
+          $('#rem-msg').innerHTML = `<div class="msg ok">Opened WhatsApp link(s) for ${res.wa_links.length} customer(s). (Connect WA Link for automatic direct sending.)</div>`;
+        }
+        await loadRemindersView();
+      } catch (err) { $('#rem-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+    }
+    function sendSingleWhatsAppReminder(id) { sendWhatsAppRemindersByIds([id]); }
+    function sendBulkWhatsAppReminders() { sendWhatsAppRemindersByIds([...remSelectedIds]); }
+
+    let remTimer;
+    if ($('#rem-q')) $('#rem-q').oninput = () => { clearTimeout(remTimer); remTimer = setTimeout(loadRemindersView, 150); };
+    if ($('#rem-filter')) $('#rem-filter').onchange = loadRemindersView;
+    if ($('#rem-from')) $('#rem-from').onchange = loadRemindersView;
+    if ($('#rem-to')) $('#rem-to').onchange = loadRemindersView;
+    if ($('#rem-sort')) $('#rem-sort').onchange = loadRemindersView;
+    if ($('#rem-date-clear')) $('#rem-date-clear').onclick = () => {
+      if ($('#rem-from')) $('#rem-from').value = '';
+      if ($('#rem-to')) $('#rem-to').value = '';
+      loadRemindersView();
+    };
+    if ($('#rem-reset-filters')) $('#rem-reset-filters').onclick = () => {
+      if ($('#rem-q')) $('#rem-q').value = '';
+      if ($('#rem-filter')) $('#rem-filter').value = 'all';
+      if ($('#rem-from')) $('#rem-from').value = '';
+      if ($('#rem-to')) $('#rem-to').value = '';
+      if ($('#rem-sort')) $('#rem-sort').value = 'next_asc';
+      loadRemindersView();
+    };
     const hideSaleCtx = () => { if ($('#sale-ctx-menu')) $('#sale-ctx-menu').style.display = 'none'; };
     if ($('#sale-list-tbody')) {
       $('#sale-list-tbody').addEventListener('contextmenu', e => {
