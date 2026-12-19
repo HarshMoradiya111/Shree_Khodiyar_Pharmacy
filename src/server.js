@@ -4281,7 +4281,8 @@ app.post('/api/reminders/send-whatsapp', async (req, res) => {
         const phone = normPhoneDigits(row.customer_phone);
         if (!phone) continue;
         const medsPart = row.medicines_summary ? ` (${row.medicines_summary})` : '';
-        const text = `Hello ${row.customer_name || 'Customer'},\nGentle reminder from *${storeName}*: your medicines${medsPart} may be due for refill. Please visit or message us to reorder. Thank you!`;
+        const custName = row.customer_name || 'Customer';
+        const text = `Hello ${custName},\nGentle reminder from *${storeName}*: your medicines${medsPart} may be due for refill. Please visit or message us to reorder. Thank you!\n\nનમસ્તે ${custName},\n*${storeName}* તરફથી નમ્ર યાદ: તમારી દવાઓ${medsPart} ફરીથી લેવાનો સમય થઈ ગયો છે. નવો ઓર્ડર કરવા માટે અમારી દુકાને આવો અથવા અમને મેસેજ કરો. આભાર!`;
         const waDigits = '91' + phone;
         if (waReady) {
             try {
