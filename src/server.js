@@ -3454,11 +3454,15 @@ function resolveOrCreateItemForSync(it, syncUuid = null) {
         return found.id;
     }
     const upp = Math.max(1, parseInt(it?.units_per_pack || 1, 10) || 1);
+    let safeBarcode = it?.barcode || null;
+    if (safeBarcode && db.prepare('SELECT id FROM items WHERE barcode=? LIMIT 1').get(safeBarcode)) {
+        safeBarcode = null;
+    }
     const ins = db.prepare(`INSERT INTO items (name, company, pack, composition, hsn, gst_percent, mrp, schedule, rack, barcode, min_stock, units_per_pack, purchase_rate, sale_rate, discount_percent)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         name || 'Synced Item', company, pack, it?.composition || '', it?.hsn || '',
         Number(it?.gst_percent ?? 12), Number(it?.mrp || 0), it?.schedule || '', it?.rack || '',
-        it?.barcode || null, Number(it?.min_stock || 0), upp,
+        safeBarcode, Number(it?.min_stock || 0), upp,
         Number(it?.purchase_rate || 0), Number(it?.sale_rate || 0), Number(it?.discount_percent || 0)
     );
     const newId = Number(ins.lastInsertRowid);
@@ -3514,22 +3518,34 @@ function applySyncChange(ch) {
         return;
     }
 
-    if (ch.entity_type === 'purchase' && ch.action === 'create') {
-        if (db.findLocalBySyncUuid('purchase', ch.sync_uuid)) return;
+    if (ch.entity_type === 'purchase' && (ch.action === 'create' || ch.action === 'update')) {
+        let purchaseId = db.findLocalBySyncUuid('purchase', ch.sync_uuid);
+        if (ch.action === 'create' && purchaseId) return;
         const supId = resolveOrCreatePartyForSync(p.supplier, 'supplier');
-        let billNo = String(p.bill_no || '').trim();
-        if (!billNo || db.prepare('SELECT id FROM purchases WHERE bill_no=?').get(billNo)) {
-            const nextId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM purchases').get().n;
-            billNo = `${billNo ? billNo + '-' : 'PUR-'}${String(nextId).padStart(4, '0')}`;
+        if (purchaseId && ch.action === 'update') {
+            db.prepare("DELETE FROM stock_movements WHERE ref_type='purchase' AND ref_id=?").run(purchaseId);
+            db.prepare('DELETE FROM purchase_items WHERE purchase_id=?').run(purchaseId);
+            db.prepare(`UPDATE purchases SET supplier_id=?, supplier_bill_no=?, bill_date=?, bill_type=?, subtotal=?, discount_amount=?, cgst=?, sgst=?, igst=?, round_off=?, net_amount=?, payment_mode=?, paid_amount=?, notes=? WHERE id=?`)
+                .run(
+                    supId, p.supplier_bill_no || '', p.bill_date, p.bill_type || 'gst',
+                    Number(p.subtotal || 0), Number(p.discount_amount || 0), Number(p.cgst || 0), Number(p.sgst || 0), Number(p.igst || 0),
+                    Number(p.round_off || 0), Number(p.net_amount || 0), p.payment_mode || 'credit', Number(p.paid_amount || 0), p.notes || '', purchaseId
+                );
+        } else {
+            let billNo = String(p.bill_no || '').trim();
+            if (!billNo || db.prepare('SELECT id FROM purchases WHERE bill_no=?').get(billNo)) {
+                const nextId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM purchases').get().n;
+                billNo = `${billNo ? billNo + '-' : 'PUR-'}${String(nextId).padStart(4, '0')}`;
+            }
+            const pRes = db.prepare(`INSERT INTO purchases (bill_no, supplier_id, supplier_bill_no, bill_date, bill_type, subtotal, discount_amount, cgst, sgst, igst, round_off, net_amount, payment_mode, paid_amount, notes)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+                billNo, supId, p.supplier_bill_no || '', p.bill_date, p.bill_type || 'gst',
+                Number(p.subtotal || 0), Number(p.discount_amount || 0), Number(p.cgst || 0), Number(p.sgst || 0), Number(p.igst || 0),
+                Number(p.round_off || 0), Number(p.net_amount || 0), p.payment_mode || 'credit', Number(p.paid_amount || 0), p.notes || ''
+            );
+            purchaseId = Number(pRes.lastInsertRowid);
+            db.setSyncUuid('purchase', purchaseId, ch.sync_uuid);
         }
-        const pRes = db.prepare(`INSERT INTO purchases (bill_no, supplier_id, supplier_bill_no, bill_date, bill_type, subtotal, discount_amount, cgst, sgst, igst, round_off, net_amount, payment_mode, paid_amount, notes)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-            billNo, supId, p.supplier_bill_no || '', p.bill_date, p.bill_type || 'gst',
-            Number(p.subtotal || 0), Number(p.discount_amount || 0), Number(p.cgst || 0), Number(p.sgst || 0), Number(p.igst || 0),
-            Number(p.round_off || 0), Number(p.net_amount || 0), p.payment_mode || 'credit', Number(p.paid_amount || 0), p.notes || ''
-        );
-        const purchaseId = Number(pRes.lastInsertRowid);
-        db.setSyncUuid('purchase', purchaseId, ch.sync_uuid);
 
         const findBatch = db.prepare('SELECT id FROM batches WHERE item_id=? AND batch_no=? AND expiry=?');
         const insBatch = db.prepare('INSERT INTO batches (item_id, batch_no, expiry, mrp, purchase_rate) VALUES (?,?,?,?,?)');
@@ -3657,14 +3673,22 @@ async function pullSyncFromGithub() {
             const srcDevice = parsed.device_id || folder.name;
             if (srcDevice === cfg.device_id) continue;
 
-            db.transaction(() => {
-                for (const ch of changes) applySyncChange(ch);
-                db.prepare('INSERT OR IGNORE INTO sync_applied (batch_id, device_id) VALUES (?,?)').run(batchId, srcDevice);
-                db.prepare('INSERT INTO sync_history (batch_id, direction, device_id, remote_path, summary, record_count, status) VALUES (?,?,?,?,?,?,?)')
-                    .run(batchId, 'pull', srcDevice, f.path, summarizeChanges(changes), changes.length, 'ok');
-            })();
-            totalPulled += changes.length;
-            batchesApplied++;
+            try {
+                db.transaction(() => {
+                    for (const ch of changes) applySyncChange(ch);
+                    db.prepare('INSERT OR IGNORE INTO sync_applied (batch_id, device_id) VALUES (?,?)').run(batchId, srcDevice);
+                    db.prepare('INSERT INTO sync_history (batch_id, direction, device_id, remote_path, summary, record_count, status) VALUES (?,?,?,?,?,?,?)')
+                        .run(batchId, 'pull', srcDevice, f.path, summarizeChanges(changes), changes.length, 'ok');
+                })();
+                totalPulled += changes.length;
+                batchesApplied++;
+            } catch (batchErr) {
+                console.error(`Sync batch ${batchId} failed:`, batchErr.message);
+                try {
+                    db.prepare('INSERT INTO sync_history (batch_id, direction, device_id, remote_path, summary, record_count, status) VALUES (?,?,?,?,?,?,?)')
+                        .run(batchId, 'pull', srcDevice, f.path, `Error: ${String(batchErr.message).slice(0, 180)}`, changes.length, 'error');
+                } catch {}
+            }
         }
     }
     return { pulled: totalPulled, batches: batchesApplied, message: batchesApplied ? `Pulled ${totalPulled} changes from ${batchesApplied} batch(es)` : 'Already up to date' };
@@ -3718,7 +3742,7 @@ async function runAutoSync({ pull = true, push = true } = {}) {
             }
         }
     } catch (e) {
-        // Offline or transient GitHub error: keep changes safely in sync_outbox for next cycle
+        console.error('Auto-sync error:', e.message);
     } finally {
         syncInFlight = false;
     }
