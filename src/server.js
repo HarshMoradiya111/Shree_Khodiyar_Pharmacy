@@ -1833,8 +1833,14 @@ function normalizePurchasePayload(b) {
         });
     }
 
-    const subtotal = normalizedLines.reduce((s, l) => s + l.gross, 0);
-    const discountAmount = normalizedLines.reduce((s, l) => s + l.discAmt, 0);
+    let subtotal = normalizedLines.reduce((s, l) => s + l.gross, 0);
+    let discountAmount = normalizedLines.reduce((s, l) => s + l.discAmt, 0);
+    if (b.subtotal_override !== undefined && b.subtotal_override !== null && b.subtotal_override !== '' && Number.isFinite(Number(b.subtotal_override))) {
+        subtotal = Number(b.subtotal_override);
+    }
+    if (b.discount_override !== undefined && b.discount_override !== null && b.discount_override !== '' && Number.isFinite(Number(b.discount_override))) {
+        discountAmount = Number(b.discount_override);
+    }
     let cgstSum = normalizedLines.reduce((s, l) => s + l.cgst, 0);
     let sgstSum = normalizedLines.reduce((s, l) => s + l.sgst, 0);
     const igstSum = normalizedLines.reduce((s, l) => s + l.igst, 0);
@@ -2380,8 +2386,14 @@ function prepareSalePayload(b) {
         });
     }
 
-    const subtotal = normalizedLines.reduce((s, l) => s + l.gross, 0);
-    const discountAmount = normalizedLines.reduce((s, l) => s + l.discAmt, 0);
+    let subtotal = normalizedLines.reduce((s, l) => s + l.gross, 0);
+    let discountAmount = normalizedLines.reduce((s, l) => s + l.discAmt, 0);
+    if (b.subtotal_override !== undefined && b.subtotal_override !== null && b.subtotal_override !== '' && Number.isFinite(Number(b.subtotal_override))) {
+        subtotal = Number(b.subtotal_override);
+    }
+    if (b.discount_override !== undefined && b.discount_override !== null && b.discount_override !== '' && Number.isFinite(Number(b.discount_override))) {
+        discountAmount = Number(b.discount_override);
+    }
     const cgstSum = normalizedLines.reduce((s, l) => s + l.cgst, 0);
     const sgstSum = normalizedLines.reduce((s, l) => s + l.sgst, 0);
     const igstSum = normalizedLines.reduce((s, l) => s + l.igst, 0);

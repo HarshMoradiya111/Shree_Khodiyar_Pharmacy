@@ -3383,8 +3383,8 @@
           <div class="panel">
             <div class="row" style="justify-content:space-between;align-items:center;">
               <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;">
-                <div>Subtotal: <strong id="pur-sub">₹0.00</strong></div>
-                <div>Discount: <strong id="pur-disc">₹0.00</strong></div>
+                <div>Subtotal: ₹<input id="pur-sub" type="number" step="0.01" min="0" value="0.00" style="width:82px;text-align:right;font-weight:700;padding:3px 6px;"></div>
+                <div>Discount: ₹<input id="pur-disc" type="number" step="0.01" min="0" value="0.00" style="width:78px;text-align:right;font-weight:700;padding:3px 6px;"></div>
                 <div>CGST: ₹<input id="pur-cgst" type="number" step="0.01" min="0" value="0.00" style="width:78px;text-align:right;font-weight:700;padding:3px 6px;"></div>
                 <div>SGST: ₹<input id="pur-sgst" type="number" step="0.01" min="0" value="0.00" style="width:78px;text-align:right;font-weight:700;padding:3px 6px;"></div>
                 <div>IGST: <strong id="pur-igst">₹0.00</strong></div>
@@ -3873,8 +3873,8 @@
 
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);">
         <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:13px;">
-          <div>Sub: <strong id="pur-ed-sub">₹0.00</strong></div>
-          <div>Disc: <strong id="pur-ed-disc">₹0.00</strong></div>
+          <div>Sub: ₹<input id="pur-ed-sub" type="number" step="0.01" min="0" value="0.00" style="width:78px;text-align:right;font-weight:700;padding:3px 5px;"></div>
+          <div>Disc: ₹<input id="pur-ed-disc" type="number" step="0.01" min="0" value="0.00" style="width:74px;text-align:right;font-weight:700;padding:3px 5px;"></div>
           <div>CGST: ₹<input id="pur-ed-cgst" type="number" step="0.01" min="0" value="0.00" style="width:74px;text-align:right;font-weight:700;padding:3px 5px;"></div>
           <div>SGST: ₹<input id="pur-ed-sgst" type="number" step="0.01" min="0" value="0.00" style="width:74px;text-align:right;font-weight:700;padding:3px 5px;"></div>
           <div>IGST: <strong id="pur-ed-igst">₹0.00</strong></div>
@@ -6190,7 +6190,7 @@
       return { gross, dAmt, tax, total: taxable + tax };
     }
 
-    let purTaxManual = false, purNetManual = false;
+    let purTaxManual = false, purNetManual = false, purSubManual = false, purDiscManual = false;
     let purExtraCols = [], purLoadedSourceTable = null, purLoadedEngine = '', purLoadedWarnings = [];
     function updatePurchaseTotals() {
       const supId = Number($('#pur-supplier').value);
@@ -6205,6 +6205,10 @@
         const amtInp = $(`#pur-tbody input[data-pi="${i}"][data-f="line_amount"]`);
         if (amtInp && document.activeElement !== amtInp) amtInp.value = c.total.toFixed(2);
       });
+      if (purSubManual) sub = Number($('#pur-sub').value || 0);
+      else $('#pur-sub').value = sub.toFixed(2);
+      if (purDiscManual) disc = Number($('#pur-disc').value || 0);
+      else $('#pur-disc').value = disc.toFixed(2);
       if (purTaxManual) {
         cgst = Number($('#pur-cgst').value || 0);
         sgst = Number($('#pur-sgst').value || 0);
@@ -6215,11 +6219,11 @@
       const exact = sub - disc + cgst + sgst + igst;
       const net = purNetManual ? Number($('#pur-net').value || 0) : Math.round(exact);
       if (!purNetManual) $('#pur-net').value = net.toFixed(2);
-      $('#pur-sub').textContent = money(sub);
-      $('#pur-disc').textContent = money(disc);
       $('#pur-igst').textContent = money(igst);
       $('#pur-round').textContent = money(net - exact);
     }
+    if ($('#pur-sub')) $('#pur-sub').oninput = () => { purSubManual = true; updatePurchaseTotals(); };
+    if ($('#pur-disc')) $('#pur-disc').oninput = () => { purDiscManual = true; updatePurchaseTotals(); };
     if ($('#pur-cgst')) $('#pur-cgst').oninput = () => { purTaxManual = true; updatePurchaseTotals(); };
     if ($('#pur-sgst')) $('#pur-sgst').oninput = () => { purTaxManual = true; updatePurchaseTotals(); };
     if ($('#pur-net')) $('#pur-net').oninput = () => { purNetManual = true; updatePurchaseTotals(); };
@@ -6418,6 +6422,8 @@
       purLoadedEngine = purImgEngine;
       purLoadedWarnings = Array.isArray(purImgWarnings) ? [...purImgWarnings] : [];
       const newCount = purLines.filter(r => !r.item_id).length;
+      purSubManual = false;
+      purDiscManual = false;
       purTaxManual = false;
       purNetManual = false;
       renderPurchaseLines();
@@ -6589,6 +6595,8 @@
       purLoadedSourceTable = null;
       purLoadedEngine = '';
       purLoadedWarnings = [];
+      purSubManual = false;
+      purDiscManual = false;
       purTaxManual = false;
       purNetManual = false;
       if ($('#pur-new-title')) $('#pur-new-title').textContent = 'New Purchase Bill';
@@ -6605,7 +6613,7 @@
       renderPurchaseLines();
       updatePurEditorNavButtons();
     }
-    let purEditModalId = null, purEditLines = [], purEditTaxManual = false, purEditNetManual = false, curPurEditModalIdx = -1;
+    let purEditModalId = null, purEditLines = [], purEditTaxManual = false, purEditNetManual = false, purEditSubManual = false, purEditDiscManual = false, curPurEditModalIdx = -1;
     function closePurEditModal() {
       if ($('#pur-edit-modal')) $('#pur-edit-modal').classList.add('hidden');
       if ($('#pur-ed-item-results')) $('#pur-ed-item-results').classList.add('hidden');
@@ -6623,6 +6631,10 @@
         const amtInp = $(`#pur-ed-tbody input[data-pei="${i}"][data-pef="line_amount"]`);
         if (amtInp && document.activeElement !== amtInp) amtInp.value = c.total.toFixed(2);
       });
+      if (purEditSubManual) sub = Number($('#pur-ed-sub')?.value || 0);
+      else if ($('#pur-ed-sub')) $('#pur-ed-sub').value = sub.toFixed(2);
+      if (purEditDiscManual) disc = Number($('#pur-ed-disc')?.value || 0);
+      else if ($('#pur-ed-disc')) $('#pur-ed-disc').value = disc.toFixed(2);
       if (purEditTaxManual) {
         cgst = Number($('#pur-ed-cgst')?.value || 0);
         sgst = Number($('#pur-ed-sgst')?.value || 0);
@@ -6633,11 +6645,11 @@
       const exact = sub - disc + cgst + sgst + igst;
       const net = purEditNetManual ? Number($('#pur-ed-net')?.value || 0) : Math.round(exact);
       if (!purEditNetManual && $('#pur-ed-net')) $('#pur-ed-net').value = net.toFixed(2);
-      if ($('#pur-ed-sub')) $('#pur-ed-sub').textContent = money(sub);
-      if ($('#pur-ed-disc')) $('#pur-ed-disc').textContent = money(disc);
       if ($('#pur-ed-igst')) $('#pur-ed-igst').textContent = money(igst);
       if ($('#pur-ed-round')) $('#pur-ed-round').textContent = money(net - exact);
     }
+    if ($('#pur-ed-sub')) $('#pur-ed-sub').oninput = () => { purEditSubManual = true; updatePurEditModalTotals(); };
+    if ($('#pur-ed-disc')) $('#pur-ed-disc').oninput = () => { purEditDiscManual = true; updatePurEditModalTotals(); };
     if ($('#pur-ed-cgst')) $('#pur-ed-cgst').oninput = () => { purEditTaxManual = true; updatePurEditModalTotals(); };
     if ($('#pur-ed-sgst')) $('#pur-ed-sgst').oninput = () => { purEditTaxManual = true; updatePurEditModalTotals(); };
     if ($('#pur-ed-net')) $('#pur-ed-net').oninput = () => { purEditNetManual = true; updatePurEditModalTotals(); };
@@ -6741,6 +6753,8 @@
       curPurEditModalIdx = purListRows.findIndex(r => r.id === Number(id));
       const b = await api('/api/purchases/' + id);
       purEditModalId = Number(b.id);
+      purEditSubManual = false;
+      purEditDiscManual = false;
       purEditTaxManual = false;
       purEditNetManual = false;
       if (!purSuppliers.length) purSuppliers = await api('/api/parties?type=supplier');
@@ -6794,6 +6808,8 @@
             bill_date: $('#pur-ed-date').value,
             payment_mode: $('#pur-ed-pay-mode').value,
             paid_amount: Number($('#pur-ed-paid').value || 0),
+            subtotal_override: purEditSubManual ? Number($('#pur-ed-sub').value || 0) : null,
+            discount_override: purEditDiscManual ? Number($('#pur-ed-disc').value || 0) : null,
             cgst_override: purEditTaxManual ? Number($('#pur-ed-cgst').value || 0) : null,
             sgst_override: purEditTaxManual ? Number($('#pur-ed-sgst').value || 0) : null,
             net_amount_override: purEditNetManual ? Number($('#pur-ed-net').value || 0) : null,
@@ -6823,6 +6839,8 @@
       purLoadedSourceTable = null;
       purLoadedEngine = '';
       purLoadedWarnings = [];
+      purSubManual = false;
+      purDiscManual = false;
       purTaxManual = false;
       purNetManual = false;
       if (!purSuppliers.length) {
@@ -6891,6 +6909,8 @@
           bill_date: $('#pur-date').value,
           payment_mode: $('#pur-pay-mode').value,
           paid_amount: Number($('#pur-paid').value || 0),
+          subtotal_override: purSubManual ? Number($('#pur-sub').value || 0) : null,
+          discount_override: purDiscManual ? Number($('#pur-disc').value || 0) : null,
           cgst_override: purTaxManual ? Number($('#pur-cgst').value || 0) : null,
           sgst_override: purTaxManual ? Number($('#pur-sgst').value || 0) : null,
           net_amount_override: purNetManual ? Number($('#pur-net').value || 0) : null,
