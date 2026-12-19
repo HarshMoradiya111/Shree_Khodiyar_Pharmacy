@@ -2168,6 +2168,38 @@ app.patch('/api/sales/:id/payment', (req, res) => {
     res.json({ ok: true, paid_amount: +paid.toFixed(2), payment_mode: mode });
 });
 
+app.get('/api/sales/fix-dates/preview', (req, res) => {
+    const rows = db.prepare(`
+        SELECT id, bill_no, bill_date,
+               date(datetime(created_at, '+5 hours', '+30 minutes')) AS actual_date
+        FROM sales
+        WHERE bill_no NOT LIKE 'OLD-%'
+          AND created_at IS NOT NULL
+          AND bill_date >= '2026-12-15'
+          AND bill_date < date(datetime(created_at, '+5 hours', '+30 minutes'))
+        ORDER BY id DESC
+    `).all();
+    res.json({ count: rows.length, rows: rows.slice(0, 50) });
+});
+
+app.post('/api/sales/fix-dates', (req, res) => {
+    const rows = db.prepare(`
+        SELECT id, bill_no, bill_date,
+               date(datetime(created_at, '+5 hours', '+30 minutes')) AS actual_date
+        FROM sales
+        WHERE bill_no NOT LIKE 'OLD-%'
+          AND created_at IS NOT NULL
+          AND bill_date >= '2026-12-15'
+          AND bill_date < date(datetime(created_at, '+5 hours', '+30 minutes'))
+    `).all();
+    if (!rows.length) return res.json({ updated: 0 });
+    const upd = db.prepare('UPDATE sales SET bill_date=? WHERE id=?');
+    db.transaction(() => {
+        for (const r of rows) upd.run(r.actual_date, r.id);
+    })();
+    res.json({ updated: rows.length });
+});
+
 app.get('/api/sales/nav', (req, res) => {
     const dir = req.query.dir === 'next' ? 'next' : 'prev';
     const curId = parseInt(req.query.id || '0', 10) || 0;

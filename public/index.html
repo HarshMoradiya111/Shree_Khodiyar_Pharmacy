@@ -2635,6 +2635,7 @@
               <label>From Date <input id="sale-list-from" type="date"></label>
               <label>To Date <input id="sale-list-to" type="date"></label>
               <button type="button" class="small" id="sale-list-date-clear">Clear Dates</button>
+              <button type="button" class="small" id="sale-list-fix-dates" title="Move bills saved under an earlier date to their actual creation date">Fix Merged Dates</button>
               <label>Status
                 <select id="sale-list-status">
                   <option value="all">All Bills</option>
@@ -5573,6 +5574,22 @@
       if ($('#sale-list-from')) $('#sale-list-from').value = '';
       if ($('#sale-list-to')) $('#sale-list-to').value = '';
       loadSaleList();
+    };
+    if ($('#sale-list-fix-dates')) $('#sale-list-fix-dates').onclick = async () => {
+      try {
+        const prev = await api('/api/sales/fix-dates/preview');
+        if (!prev.count) {
+          alert('No merged-date sale bills found (since 2026-12-15).');
+          return;
+        }
+        const sample = (prev.rows || []).slice(0, 5).map(r => `${r.bill_no}: ${r.bill_date} → ${r.actual_date}`).join('\n');
+        if (!confirm(`Found ${prev.count} bill(s) saved under an earlier date than when they were created:\n\n${sample}${prev.count > 5 ? '\n...' : ''}\n\nMove them to their actual creation date?`)) return;
+        const res = await api('/api/sales/fix-dates', { method: 'POST' });
+        alert(`Updated ${res.updated} bill(s) to their actual date.`);
+        loadSaleList();
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
     };
     if ($('#sale-list-status')) $('#sale-list-status').onchange = loadSaleList;
     if ($('#dash-period')) $('#dash-period').onchange = loadDashboard;
