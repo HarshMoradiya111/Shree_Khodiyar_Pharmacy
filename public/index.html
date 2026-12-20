@@ -155,7 +155,7 @@
     [data-theme="charcoal-night"] .mb-grid-wrap,
     [data-theme="charcoal-night"] .mb-info-box,
     [data-theme="charcoal-night"] .mb-kpi-card,
-    [data-theme="charcoal-night"] .modal-backdrop > .panel {
+    [data-theme="charcoal-night"] .modal-backdrop>.panel {
       background: #22262e !important;
       color: #d8dee9;
       border-color: #323844;
@@ -1440,13 +1440,13 @@
       min-width: 0;
     }
 
-    .row > label,
-    .row > div {
+    .row>label,
+    .row>div {
       min-width: 0;
       max-width: 100%;
     }
 
-    .modal-backdrop > .panel {
+    .modal-backdrop>.panel {
       max-width: 96vw !important;
       max-height: 92vh !important;
     }
@@ -1520,7 +1520,7 @@
         scrollbar-width: thin;
       }
 
-      .topbar-right > * {
+      .topbar-right>* {
         flex-shrink: 0;
       }
 
@@ -1608,7 +1608,7 @@
         scrollbar-width: thin;
       }
 
-      .topbar-right > * {
+      .topbar-right>* {
         flex-shrink: 0;
       }
 
@@ -1759,13 +1759,13 @@
         gap: 8px;
       }
 
-      .row > label,
+      .row>label,
       label {
         min-width: 0;
         max-width: 100%;
       }
 
-      .row > label {
+      .row>label {
         flex: 1 1 100%;
         width: 100%;
       }
@@ -1794,7 +1794,7 @@
         gap: 8px;
       }
 
-      .mb-action-bar > * {
+      .mb-action-bar>* {
         flex: 1 1 auto;
       }
 
@@ -1829,7 +1829,7 @@
         overflow-y: auto;
       }
 
-      .modal-backdrop > .panel,
+      .modal-backdrop>.panel,
       .calc-box {
         width: 100%;
         max-width: 100%;
@@ -1883,6 +1883,7 @@
     }
 
     @media (max-width: 1024px) {
+
       #pur-ac,
       #sale-ac,
       #po-ac {
@@ -1891,6 +1892,7 @@
     }
 
     @media (max-width: 720px) {
+
       input,
       select,
       textarea {
@@ -1898,14 +1900,14 @@
         max-width: 100%;
       }
 
-      .row > label {
+      .row>label {
         flex: 1 1 160px;
         min-width: 0;
       }
 
-      .row > label input,
-      .row > label select,
-      .row > label textarea {
+      .row>label input,
+      .row>label select,
+      .row>label textarea {
         width: 100%;
       }
 
@@ -1913,7 +1915,7 @@
         align-items: flex-start;
       }
 
-      .page-head > div:first-child {
+      .page-head>div:first-child {
         width: 100%;
       }
 
@@ -1942,7 +1944,7 @@
         padding: 8px;
       }
 
-      .modal-backdrop > .panel {
+      .modal-backdrop>.panel {
         width: 100% !important;
         max-width: 100% !important;
         max-height: 92dvh !important;
@@ -1956,8 +1958,8 @@
         gap: 8px;
       }
 
-      #pur-pager > div,
-      #sale-pager > div {
+      #pur-pager>div,
+      #sale-pager>div {
         justify-content: space-between;
       }
 
@@ -1972,7 +1974,7 @@
         gap: 8px;
       }
 
-      .row > label {
+      .row>label {
         flex: 1 1 100%;
       }
 
@@ -2078,6 +2080,7 @@
       padding: 0;
       margin: 0;
     }
+
     /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
     [data-theme="charcoal-night"] {
       color-scheme: dark;
@@ -2141,10 +2144,68 @@
       border-color: rgba(239, 68, 68, 0.35);
     }
 
-    [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
-      background: #2b2920 !important;
-      color: #fde68a !important;
+    [data-theme="charcoal-night"] .panel,
+    [data-theme="charcoal-night"] .kpi,
+    [data-theme="charcoal-night"] .right-panel,
+    [data-theme="charcoal-night"] .mb-bill-win,
+    [data-theme="charcoal-night"] .mb-info-boxes,
+    [data-theme="charcoal-night"] .mb-box,
+    [data-theme="charcoal-night"] .mb-grid-wrap,
+    [data-theme="charcoal-night"] .mb-info-box,
+    [data-theme="charcoal-night"] .mb-kpi-card,
+    [data-theme="charcoal-night"] .modal-backdrop>.panel {
+      background: #22262e !important;
+      color: #d8dee9 !important;
+      border-color: #323844 !important;
     }
+
+    [data-theme="charcoal-night"] th,
+    [data-theme="charcoal-night"] thead,
+    [data-theme="charcoal-night"] .rp-head,
+    [data-theme="charcoal-night"] .mb-bill-tabbar,
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tabs-bar,
+    [data-theme="charcoal-night"] .mb-tab,
+    [data-theme="charcoal-night"] .mb-tab.on,
+    [data-theme="charcoal-night"] .mb-hdr-grid,
+    [data-theme="charcoal-night"] .mb-grid th,
+    [data-theme="charcoal-night"] .mb-grid-foot,
+    [data-theme="charcoal-night"] .mb-sum-bar,
+    [data-theme="charcoal-night"] .mb-action-bar,
+    [data-theme="charcoal-night"] .sc-card,
+    [data-theme="charcoal-night"] .tab-btn {
+      background: #282d37 !important;
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tab.on {
+      background: #22262e !important;
+      border-bottom-color: #22262e !important;
+      color: #60a5fa !important;
+    }
+
+    [data-theme="charcoal-night"] .brand {
+      background: #1c2026 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-grid-foot *,
+    [data-theme="charcoal-night"] .mb-sum-bar *,
+    [data-theme="charcoal-night"] .mb-tabs-bar * {
+
+      [data-theme="charcoal-night"] .mb-tabs-bar *,
+      [data-theme="charcoal-night"] .mb-bal-bar,
+      [data-theme="charcoal-night"] .mb-box-title {
+        color: #d8dee9 !important;
+        border-color: #343b48 !important;
+      }
+
+      [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
+        background: #2b2920 !important;
+        color: #fde68a !important;
+      }
   </style>
 </head>
 
@@ -2198,7 +2259,8 @@
           <span class="ico">🔄</span><span>Sync</span>
           <span class="badge-count hidden" id="sync-hdr-badge">0</span>
         </button>
-        <button class="icon-btn" id="btn-app-update" onclick="updateAppFromGithub()" title="Pull Latest Code Changes from GitHub">
+        <button class="icon-btn" id="btn-app-update" onclick="updateAppFromGithub()"
+          title="Pull Latest Code Changes from GitHub">
           <span class="ico">⬇</span><span>Update</span>
         </button>
         <button class="icon-btn" onclick="openWaModal()" title="Link Store WhatsApp (QR Scan)">
@@ -2214,8 +2276,8 @@
             class="ico">⌨</span><span>Shortcut</span></button>
         <button class="icon-btn" onclick="show('sale-list')" title="Sale History (Alt+M)"><span
             class="ico">🕒</span><span>History</span></button>
-        <button class="icon-btn" id="btn-logout" title="Logout"><span
-            class="ico">🔒</span><span id="hdr-user">Logout</span></button>
+        <button class="icon-btn" id="btn-logout" title="Logout"><span class="ico">🔒</span><span
+            id="hdr-user">Logout</span></button>
       </div>
     </header>
 
@@ -2554,7 +2616,8 @@
               <tbody id="tbody"></tbody>
             </table>
           </div>
-          <div id="item-pager" class="panel" style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;margin-top:8px;">
+          <div id="item-pager" class="panel"
+            style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;margin-top:8px;">
             <span id="item-pager-info" style="font-size:13px;color:var(--muted);">Loading...</span>
             <div style="display:flex;gap:8px;align-items:center;">
               <button type="button" class="small" id="btn-item-prev">← Prev</button>
@@ -2716,27 +2779,33 @@
                 <input id="sync-branch" value="main" style="min-width:90px">
               </label>
               <label>GitHub Personal Access Token
-                <input id="sync-token" type="password" placeholder="ghp_... (leave blank to keep saved)" style="min-width:240px">
+                <input id="sync-token" type="password" placeholder="ghp_... (leave blank to keep saved)"
+                  style="min-width:240px">
               </label>
             </div>
-            <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+            <div
+              style="margin-top:10px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
               <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;">
                 <input type="checkbox" id="sync-auto" checked> Auto-pull changes on startup when internet is available
               </label>
               <div style="display:flex;gap:8px;">
                 <button type="button" class="primary" id="btn-save-sync-cfg">Save Sync Config</button>
-                <button type="button" id="btn-disconnect-sync" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;">Disconnect / Remove Config</button>
+                <button type="button" id="btn-disconnect-sync"
+                  style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;">Disconnect / Remove Config</button>
               </div>
             </div>
           </div>
 
           <div class="panel">
-            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <div
+              style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;">
               <div>
                 <h3 style="margin:0;font-size:14px;">Sync History &amp; Security Cleanup</h3>
-                <small style="color:var(--muted);">Removing an entry deletes that synced file from GitHub for security while keeping all bills &amp; stock intact locally.</small>
+                <small style="color:var(--muted);">Removing an entry deletes that synced file from GitHub for security
+                  while keeping all bills &amp; stock intact locally.</small>
               </div>
-              <button type="button" class="small" id="btn-purge-cloud" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;">🧹 Purge All Cloud Sync Data</button>
+              <button type="button" class="small" id="btn-purge-cloud"
+                style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;">🧹 Purge All Cloud Sync Data</button>
             </div>
             <div class="table-wrap">
               <table>
@@ -2854,7 +2923,8 @@
                     <tr data-cat="trans">
                       <td>12</td>
                       <td>Gemini API Key (Optional AI Bill Photo Scan)</td>
-                      <td><input name="gemini_api_key" type="password" placeholder="Optional — improves phone photo accuracy" style="width:100%"></td>
+                      <td><input name="gemini_api_key" type="password"
+                          placeholder="Optional — improves phone photo accuracy" style="width:100%"></td>
                     </tr>
                   </tbody>
                 </table>
@@ -2862,28 +2932,53 @@
               </form>
               <div id="cr-backup-box" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line);">
                 <strong>Database Backup (SQLite .db + All CSV Files)</strong>
-                <p style="color:var(--muted);margin:4px 0 10px;">One-click backup saves a WAL-safe <code>pharmacy.db</code> snapshot plus CSV exports of all tables (medicines, batches, sales, purchases, parties, ledgers, vouchers) to <code>data/backups/</code> and downloads a <code>.zip</code>.</p>
+                <p style="color:var(--muted);margin:4px 0 10px;">One-click backup saves a WAL-safe
+                  <code>pharmacy.db</code> snapshot plus CSV exports of all tables (medicines, batches, sales,
+                  purchases, parties, ledgers, vouchers) to <code>data/backups/</code> and downloads a
+                  <code>.zip</code>.
+                </p>
                 <div class="row" style="gap:10px;align-items:center;">
-                  <button type="button" class="primary" onclick="triggerFullBackup()">⬇ One-Click Full Backup (.db + CSVs)</button>
-                  <a class="small" href="/api/backup" style="display:inline-block;text-decoration:none;padding:6px 10px;border:1px solid var(--line);border-radius:6px;">Download .db Only</a>
+                  <button type="button" class="primary" onclick="triggerFullBackup()">⬇ One-Click Full Backup (.db +
+                    CSVs)</button>
+                  <a class="small" href="/api/backup"
+                    style="display:inline-block;text-decoration:none;padding:6px 10px;border:1px solid var(--line);border-radius:6px;">Download
+                    .db Only</a>
                 </div>
-                <div class="row" style="gap:8px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);">
-                  <label style="flex-direction:row;align-items:center;gap:6px;">Restore Backup (.db): <input type="file" id="restore-db-file" accept=".db,.sqlite,.sqlite3" style="font-size:12px;"></label>
-                  <button type="button" class="small" onclick="restoreDbBackup()" style="border-color:var(--warn);color:#b45309;font-weight:600;">⬆ Restore Database</button>
+                <div class="row"
+                  style="gap:8px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);">
+                  <label style="flex-direction:row;align-items:center;gap:6px;">Restore Backup (.db): <input type="file"
+                      id="restore-db-file" accept=".db,.sqlite,.sqlite3" style="font-size:12px;"></label>
+                  <button type="button" class="small" onclick="restoreDbBackup()"
+                    style="border-color:var(--warn);color:#b45309;font-weight:600;">⬆ Restore Database</button>
                 </div>
                 <div id="backup-status" style="margin-top:8px;font-size:13px;"></div>
               </div>
-              <div id="cr-users-box" class="hidden" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line);">
+              <div id="cr-users-box" class="hidden"
+                style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line);">
                 <strong>Users &amp; Passwords</strong>
                 <form id="uf" class="row" style="margin:8px 0;">
                   <label>Username* <input name="username" required style="min-width:120px"></label>
                   <label>Full Name <input name="full_name" style="min-width:140px"></label>
-                  <label>Password* <input name="password" type="password" required minlength="4" style="min-width:120px"></label>
-                  <label>Role <select name="role"><option value="staff">Staff</option><option value="admin">Admin</option></select></label>
+                  <label>Password* <input name="password" type="password" required minlength="4"
+                      style="min-width:120px"></label>
+                  <label>Role <select name="role">
+                      <option value="staff">Staff</option>
+                      <option value="admin">Admin</option>
+                    </select></label>
                   <button class="primary" type="submit">Add / Update User</button>
                 </form>
                 <div id="umsg"></div>
-                <table><thead><tr><th>Username</th><th>Name</th><th>Role</th><th></th></tr></thead><tbody id="u-tbody"></tbody></table>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Username</th>
+                      <th>Name</th>
+                      <th>Role</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="u-tbody"></tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -2922,10 +3017,13 @@
               <div class="mb-field">
                 <span>Auto Reminder</span>
                 <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;flex-wrap:nowrap;">
-                  <label style="display:inline-flex;flex-direction:row;align-items:center;gap:4px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;margin:0;">
-                    <input type="checkbox" id="sale-auto-reminder" checked style="flex:0 0 auto;width:auto;margin:0;"> Set
+                  <label
+                    style="display:inline-flex;flex-direction:row;align-items:center;gap:4px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;margin:0;">
+                    <input type="checkbox" id="sale-auto-reminder" checked style="flex:0 0 auto;width:auto;margin:0;">
+                    Set
                   </label>
-                  <input id="sale-reminder-days" type="number" min="1" max="365" value="30" title="Reminder Days" style="flex:0 0 auto;width:54px;text-align:center;padding:3px 4px;">
+                  <input id="sale-reminder-days" type="number" min="1" max="365" value="30" title="Reminder Days"
+                    style="flex:0 0 auto;width:54px;text-align:center;padding:3px 4px;">
                   <span style="width:auto;min-width:0;font-size:11.5px;color:var(--muted);">days</span>
                 </div>
               </div>
@@ -2998,7 +3096,8 @@
                     <input id="sale-paid" type="number" step="0.01" style="min-width:85px;width:90px;padding:3px 6px;">
                   </label>
                   <label style="flex-direction:row;align-items:center;gap:6px;">Other Amt ₹
-                    <input id="sale-other" type="number" step="0.01" value="0" style="min-width:70px;width:80px;padding:3px 6px;">
+                    <input id="sale-other" type="number" step="0.01" value="0"
+                      style="min-width:70px;width:80px;padding:3px 6px;">
                   </label>
                 </div>
               </div>
@@ -3010,7 +3109,8 @@
                 <button class="mb-btn" id="btn-save-sale">Save Only</button>
                 <button class="mb-btn" id="btn-clear-sale"><kbd>Esc</kbd> Clear ✕</button>
                 <button type="button" class="mb-btn" id="btn-sale-prev" title="Load Previous Saved Bill">◀ Prev</button>
-                <button type="button" class="mb-btn" id="btn-sale-next" title="Load Next Saved Bill / New Bill">Next ▶</button>
+                <button type="button" class="mb-btn" id="btn-sale-next" title="Load Next Saved Bill / New Bill">Next
+                  ▶</button>
                 <span id="sale-edit-badge" class="pill warn hidden"></span>
               </div>
               <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;">
@@ -3034,8 +3134,8 @@
             <div class="row">
               <label>Search Bill No / Customer / Phone <input id="sale-list-q" placeholder="INV- or customer..."
                   style="min-width:210px"></label>
-              <label>Search Medicine / MRP <input id="sale-list-med" placeholder="Medicine or MRP (e.g. 425 or 425 m)..."
-                  style="min-width:230px"></label>
+              <label>Search Medicine / MRP <input id="sale-list-med"
+                  placeholder="Medicine or MRP (e.g. 425 or 425 m)..." style="min-width:230px"></label>
               <label>Period
                 <select id="sale-list-period">
                   <option value="all">All Time</option>
@@ -3047,7 +3147,8 @@
               <label>From Date <input id="sale-list-from" type="date"></label>
               <label>To Date <input id="sale-list-to" type="date"></label>
               <button type="button" class="small" id="sale-list-date-clear">Clear Dates</button>
-              <button type="button" class="small" id="sale-list-fix-dates" title="Move bills saved under an earlier date to their actual creation date">Fix Merged Dates</button>
+              <button type="button" class="small" id="sale-list-fix-dates"
+                title="Move bills saved under an earlier date to their actual creation date">Fix Merged Dates</button>
               <label>Status
                 <select id="sale-list-status">
                   <option value="all">All Bills</option>
@@ -3088,12 +3189,21 @@
               <tbody id="sale-list-tbody"></tbody>
             </table>
           </div>
-          <div id="sale-ctx-menu" style="display:none;position:fixed;z-index:250;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 28px rgba(15,23,42,.22);padding:4px;min-width:195px;">
-            <button type="button" id="ctx-sale-print" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;">🖨 Print Bill</button>
-            <button type="button" id="ctx-sale-edit" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;">📝 Edit Bill Items</button>
-            <button type="button" id="ctx-sale-pay" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;">✏ Pay / Edit Status</button>
+          <div id="sale-ctx-menu"
+            style="display:none;position:fixed;z-index:250;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 28px rgba(15,23,42,.22);padding:4px;min-width:195px;">
+            <button type="button" id="ctx-sale-print"
+              style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;">🖨
+              Print Bill</button>
+            <button type="button" id="ctx-sale-edit"
+              style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;">📝
+              Edit Bill Items</button>
+            <button type="button" id="ctx-sale-pay"
+              style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;">✏
+              Pay / Edit Status</button>
             <div style="height:1px;background:var(--border);margin:4px 0;"></div>
-            <button type="button" id="ctx-sale-del" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;color:var(--err);font-weight:600;">🗑 Delete Customer Bill</button>
+            <button type="button" id="ctx-sale-del"
+              style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;color:var(--err);font-weight:600;">🗑
+              Delete Customer Bill</button>
           </div>
         </section>
 
@@ -3449,33 +3559,64 @@
         <!-- MEDICINE-WISE SALES BREAKDOWN VIEW -->
         <section id="v-med-sales" class="hidden">
           <div class="page-head">
-            <h2 class="page-title">Medicine-wise Sales Breakdown <small id="ds-label" style="color:var(--muted);font-weight:500;font-size:13px;"></small></h2>
-            <div class="breadcrumb">Sale / Medicine-wise Sales &nbsp;·&nbsp; <span class="pill ok" id="ds-total-pill">₹0.00</span></div>
+            <h2 class="page-title">Medicine-wise Sales Breakdown <small id="ds-label"
+                style="color:var(--muted);font-weight:500;font-size:13px;"></small></h2>
+            <div class="breadcrumb">Sale / Medicine-wise Sales &nbsp;·&nbsp; <span class="pill ok"
+                id="ds-total-pill">₹0.00</span></div>
           </div>
           <div class="panel">
             <div class="row" style="align-items:center;">
-              <button type="button" class="tab-btn on" id="ds-btn-today" onclick="loadDashSalesSummary('today')">Today</button>
-              <button type="button" class="tab-btn" id="ds-btn-yesterday" onclick="loadDashSalesSummary('yesterday')">Yesterday</button>
-              <button type="button" class="tab-btn" id="ds-btn-week" onclick="loadDashSalesSummary('week')">This Week (7d)</button>
-              <button type="button" class="tab-btn" id="ds-btn-month" onclick="loadDashSalesSummary('month')">This Month</button>
-              <button type="button" class="tab-btn" id="ds-btn-2m" onclick="loadDashSalesSummary('2m')">2 Months</button>
-              <button type="button" class="tab-btn" id="ds-btn-3m" onclick="loadDashSalesSummary('3m')">3 Months</button>
-              <button type="button" class="tab-btn" id="ds-btn-6m" onclick="loadDashSalesSummary('6m')">6 Months</button>
-              <button type="button" class="tab-btn" id="ds-btn-year" onclick="loadDashSalesSummary('year')">1 Year</button>
-              <label style="flex-direction:row;align-items:center;gap:6px;">Any Date <input id="ds-date" type="date" style="min-width:130px;padding:4px 6px;"></label>
-              <label style="flex-direction:row;align-items:center;gap:6px;">Any Month <input id="ds-month" type="month" style="min-width:135px;padding:4px 6px;"></label>
-              <label style="flex-direction:row;align-items:center;gap:6px;">From <input id="ds-from" type="date" style="min-width:125px;padding:4px 6px;"></label>
-              <label style="flex-direction:row;align-items:center;gap:6px;">To <input id="ds-to" type="date" style="min-width:125px;padding:4px 6px;"></label>
-              <button type="button" class="small" onclick="if($('#ds-from').value && $('#ds-to').value) loadDashSalesSummary('range')">Apply Range</button>
+              <button type="button" class="tab-btn on" id="ds-btn-today"
+                onclick="loadDashSalesSummary('today')">Today</button>
+              <button type="button" class="tab-btn" id="ds-btn-yesterday"
+                onclick="loadDashSalesSummary('yesterday')">Yesterday</button>
+              <button type="button" class="tab-btn" id="ds-btn-week" onclick="loadDashSalesSummary('week')">This Week
+                (7d)</button>
+              <button type="button" class="tab-btn" id="ds-btn-month" onclick="loadDashSalesSummary('month')">This
+                Month</button>
+              <button type="button" class="tab-btn" id="ds-btn-2m" onclick="loadDashSalesSummary('2m')">2
+                Months</button>
+              <button type="button" class="tab-btn" id="ds-btn-3m" onclick="loadDashSalesSummary('3m')">3
+                Months</button>
+              <button type="button" class="tab-btn" id="ds-btn-6m" onclick="loadDashSalesSummary('6m')">6
+                Months</button>
+              <button type="button" class="tab-btn" id="ds-btn-year" onclick="loadDashSalesSummary('year')">1
+                Year</button>
+              <label style="flex-direction:row;align-items:center;gap:6px;">Any Date <input id="ds-date" type="date"
+                  style="min-width:130px;padding:4px 6px;"></label>
+              <label style="flex-direction:row;align-items:center;gap:6px;">Any Month <input id="ds-month" type="month"
+                  style="min-width:135px;padding:4px 6px;"></label>
+              <label style="flex-direction:row;align-items:center;gap:6px;">From <input id="ds-from" type="date"
+                  style="min-width:125px;padding:4px 6px;"></label>
+              <label style="flex-direction:row;align-items:center;gap:6px;">To <input id="ds-to" type="date"
+                  style="min-width:125px;padding:4px 6px;"></label>
+              <button type="button" class="small"
+                onclick="if($('#ds-from').value && $('#ds-to').value) loadDashSalesSummary('range')">Apply
+                Range</button>
               <input id="ds-q" placeholder="Filter medicine..." style="min-width:170px;padding:4px 8px;">
-              <label style="flex-direction:row;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;"><input type="checkbox" id="ds-reorder-only" onchange="renderDashSalesItems()"> Needs Reorder Only</label>
-              <button type="button" class="small" onclick="exportTableCsv('ds-table','medicine_sales_breakdown.csv')">Export CSV</button>
+              <label style="flex-direction:row;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;"><input
+                  type="checkbox" id="ds-reorder-only" onchange="renderDashSalesItems()"> Needs Reorder Only</label>
+              <button type="button" class="small"
+                onclick="exportTableCsv('ds-table','medicine_sales_breakdown.csv')">Export CSV</button>
             </div>
             <div id="ds-summary" style="font-size:13px;margin-top:10px;color:var(--muted);"></div>
           </div>
           <div class="panel" style="padding:0;max-height:500px;overflow:auto;">
             <table id="ds-table">
-              <thead><tr><th>Medicine</th><th>Company</th><th>Pack</th><th>Bills</th><th>Strips Sold</th><th>Avg / Day</th><th>Cur Stock</th><th>Days Left</th><th>Order Req (15d)</th><th>Revenue</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Medicine</th>
+                  <th>Company</th>
+                  <th>Pack</th>
+                  <th>Bills</th>
+                  <th>Strips Sold</th>
+                  <th>Avg / Day</th>
+                  <th>Cur Stock</th>
+                  <th>Days Left</th>
+                  <th>Order Req (15d)</th>
+                  <th>Revenue</th>
+                </tr>
+              </thead>
               <tbody id="ds-tbody"></tbody>
             </table>
           </div>
@@ -3538,7 +3679,8 @@
         <!-- CUSTOMER AUTO-REMINDERS VIEW -->
         <section id="v-reminders" class="hidden">
           <div class="page-head">
-            <h2 class="page-title">Customer Auto Reminders <span id="rem-due-badge" class="pill err hidden">0 Due</span></h2>
+            <h2 class="page-title">Customer Auto Reminders <span id="rem-due-badge" class="pill err hidden">0 Due</span>
+            </h2>
             <div class="breadcrumb">Sale / Auto Reminders (Mobile Customers)</div>
           </div>
 
@@ -3546,17 +3688,21 @@
             <!-- Row 1: Tabs & New/Refresh -->
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <button type="button" class="primary small" id="rem-tab-list" onclick="switchRemTab('reminders')">Auto Reminders List</button>
-                <button type="button" class="small" id="rem-tab-mobile" onclick="switchRemTab('mobile')">All Mobile Customers</button>
+                <button type="button" class="primary small" id="rem-tab-list" onclick="switchRemTab('reminders')">Auto
+                  Reminders List</button>
+                <button type="button" class="small" id="rem-tab-mobile" onclick="switchRemTab('mobile')">All Mobile
+                  Customers</button>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <button type="button" class="small" onclick="$('#rem-new-box').classList.toggle('hidden')">+ New Customer Reminder</button>
+                <button type="button" class="small" onclick="$('#rem-new-box').classList.toggle('hidden')">+ New
+                  Customer Reminder</button>
                 <button type="button" class="small" onclick="loadRemindersView()">Refresh</button>
               </div>
             </div>
 
             <!-- Row 2: Search & Datewise Filters -->
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;align-items:end;padding-top:8px;border-top:1px solid var(--line);">
+            <div
+              style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;align-items:end;padding-top:8px;border-top:1px solid var(--line);">
               <label style="grid-column:span 2;">Search Customer / Mobile / Medicine
                 <input id="rem-q" placeholder="Name, mobile, medicine..." style="width:100%;min-width:0;">
               </label>
@@ -3592,16 +3738,24 @@
             </div>
 
             <!-- Collapsible New Customer Reminder Form -->
-            <div id="rem-new-box" class="hidden" style="padding:10px;background:#f8fafc;border:1px solid var(--line);border-radius:6px;">
-              <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px;">NEW CUSTOMER AUTO REMINDER</div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px;align-items:end;">
-                <label>Customer Name* <input id="rem-new-name" placeholder="Customer name" style="width:100%;min-width:0;"></label>
-                <label>Mobile No.* <input id="rem-new-phone" placeholder="10-digit mobile" style="width:100%;min-width:0;"></label>
-                <label>Reminder Days <input id="rem-new-days" type="number" min="1" max="365" value="30" style="width:100%;min-width:0;"></label>
+            <div id="rem-new-box" class="hidden"
+              style="padding:10px;background:#f8fafc;border:1px solid var(--line);border-radius:6px;">
+              <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px;">NEW CUSTOMER AUTO
+                REMINDER</div>
+              <div
+                style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px;align-items:end;">
+                <label>Customer Name* <input id="rem-new-name" placeholder="Customer name"
+                    style="width:100%;min-width:0;"></label>
+                <label>Mobile No.* <input id="rem-new-phone" placeholder="10-digit mobile"
+                    style="width:100%;min-width:0;"></label>
+                <label>Reminder Days <input id="rem-new-days" type="number" min="1" max="365" value="30"
+                    style="width:100%;min-width:0;"></label>
                 <label>Next Date <input id="rem-new-date" type="date" style="width:100%;min-width:0;"></label>
-                <label style="grid-column:span 2;">Medicines / Notes <input id="rem-new-meds" placeholder="e.g. Thyronorm 75, Metformin..." style="width:100%;min-width:0;"></label>
+                <label style="grid-column:span 2;">Medicines / Notes <input id="rem-new-meds"
+                    placeholder="e.g. Thyronorm 75, Metformin..." style="width:100%;min-width:0;"></label>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                  <label style="display:inline-flex;flex-direction:row;align-items:center;gap:5px;font-weight:600;white-space:nowrap;cursor:pointer;">
+                  <label
+                    style="display:inline-flex;flex-direction:row;align-items:center;gap:5px;font-weight:600;white-space:nowrap;cursor:pointer;">
                     <input type="checkbox" id="rem-new-auto" checked style="width:auto;margin:0;"> Auto Enabled
                   </label>
                   <button type="button" class="primary" onclick="saveNewCustomerReminder()">Save</button>
@@ -3610,17 +3764,25 @@
             </div>
 
             <!-- Row 3: Bulk Action Bar -->
-            <div id="rem-bulk-bar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;">
+            <div id="rem-bulk-bar"
+              style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;">
               <span id="rem-sel-count" class="pill" style="background:#f1f5f9;">Selected: <b>0</b></span>
               <div style="display:inline-flex;align-items:center;gap:6px;">
                 <span style="font-size:12px;color:var(--muted);white-space:nowrap;">Custom Days:</span>
-                <input id="rem-bulk-days" type="number" min="1" max="365" value="30" style="width:60px;padding:4px 6px;text-align:center;">
+                <input id="rem-bulk-days" type="number" min="1" max="365" value="30"
+                  style="width:60px;padding:4px 6px;text-align:center;">
               </div>
-              <button type="button" class="small" id="btn-rem-bulk-days" onclick="applyBulkReminderDays()">Apply Days to Selected</button>
-              <button type="button" class="small" id="btn-rem-bulk-on" onclick="applyBulkReminderToggle(1)">Enable Selected</button>
-              <button type="button" class="small" id="btn-rem-bulk-off" onclick="applyBulkReminderToggle(0)">Pause Selected</button>
-              <button type="button" class="small" id="btn-rem-bulk-wa" style="background:#dcfce7;color:#166534;border-color:#86efac;" onclick="sendBulkWhatsAppReminders()">💬 Send WhatsApp Reminder (Selected)</button>
-              <button type="button" class="primary small hidden" id="btn-rem-bulk-enable-mobile" onclick="enableSelectedMobileCustomers()">+ Enable Auto-Reminder for Selected</button>
+              <button type="button" class="small" id="btn-rem-bulk-days" onclick="applyBulkReminderDays()">Apply Days to
+                Selected</button>
+              <button type="button" class="small" id="btn-rem-bulk-on" onclick="applyBulkReminderToggle(1)">Enable
+                Selected</button>
+              <button type="button" class="small" id="btn-rem-bulk-off" onclick="applyBulkReminderToggle(0)">Pause
+                Selected</button>
+              <button type="button" class="small" id="btn-rem-bulk-wa"
+                style="background:#dcfce7;color:#166534;border-color:#86efac;" onclick="sendBulkWhatsAppReminders()">💬
+                Send WhatsApp Reminder (Selected)</button>
+              <button type="button" class="primary small hidden" id="btn-rem-bulk-enable-mobile"
+                onclick="enableSelectedMobileCustomers()">+ Enable Auto-Reminder for Selected</button>
             </div>
             <div id="rem-msg"></div>
           </div>
@@ -3804,9 +3966,12 @@
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <h2 class="page-title" id="pur-new-title" style="margin:0;">New Purchase Bill</h2>
               <div style="display:flex;gap:6px;align-items:center;">
-                <button type="button" class="small" id="btn-pur-new-prev" title="Previous Bill from Purchase List">◀ Prev Bill</button>
-                <button type="button" class="small" id="btn-pur-new-next" title="Next Bill from Purchase List">Next Bill ▶</button>
-                <button type="button" class="small hidden" id="btn-pur-new-reset" title="Switch back to New Purchase Bill">+ New Bill</button>
+                <button type="button" class="small" id="btn-pur-new-prev" title="Previous Bill from Purchase List">◀
+                  Prev Bill</button>
+                <button type="button" class="small" id="btn-pur-new-next" title="Next Bill from Purchase List">Next Bill
+                  ▶</button>
+                <button type="button" class="small hidden" id="btn-pur-new-reset"
+                  title="Switch back to New Purchase Bill">+ New Bill</button>
               </div>
             </div>
             <div class="breadcrumb" id="pur-new-breadcrumb">Purchase / New Purchase Bill</div>
@@ -3816,7 +3981,8 @@
               <label>Supplier*
                 <div style="display:flex;gap:6px;align-items:center;">
                   <div style="position:relative;">
-                    <input id="pur-supplier-search" placeholder="Search supplier..." autocomplete="off" style="min-width:170px">
+                    <input id="pur-supplier-search" placeholder="Search supplier..." autocomplete="off"
+                      style="min-width:170px">
                     <div id="pur-sup-ac" class="panel hidden"
                       style="position:absolute;z-index:35;left:0;min-width:260px;max-height:240px;overflow:auto;padding:0;margin-top:2px;box-shadow:0 8px 24px rgba(15,23,42,.18);">
                     </div>
@@ -3848,9 +4014,11 @@
                   style="position:absolute;z-index:30;width:min(820px,calc(100vw - 260px));max-height:290px;overflow:auto;padding:0;margin-top:2px;box-shadow:0 8px 24px rgba(15,23,42,.18);">
                 </div>
               </div>
-              <div style="display:flex;gap:8px;align-items:flex-end;padding-bottom:2px;flex-wrap:wrap;border-left:1px solid var(--line);padding-left:10px;">
+              <div
+                style="display:flex;gap:8px;align-items:flex-end;padding-bottom:2px;flex-wrap:wrap;border-left:1px solid var(--line);padding-left:10px;">
                 <label style="font-size:11.5px;">Import Supplier Name
-                  <input id="pur-imp-sup-name" list="pur-sup-datalist" placeholder="Type or pick supplier..." style="min-width:170px;">
+                  <input id="pur-imp-sup-name" list="pur-sup-datalist" placeholder="Type or pick supplier..."
+                    style="min-width:170px;">
                   <datalist id="pur-sup-datalist"></datalist>
                 </label>
                 <label style="font-size:11.5px;">Import Bill No
@@ -3861,10 +4029,15 @@
                 <input type="file" id="pur-csv-file" accept=".csv,.txt" style="max-width:210px;font-size:12px;">
                 <button type="button" class="small" id="btn-import-pur-csv">📥 Import Bill CSV</button>
               </div>
-              <div style="display:flex;gap:8px;align-items:center;padding-bottom:2px;flex-wrap:wrap;border-left:1px solid var(--line);padding-left:10px;">
-                <input type="file" id="pur-img-file" accept="image/*" capture="environment" style="max-width:210px;font-size:12px;">
-                <button type="button" class="small" id="btn-img-to-csv" style="background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600;">📄 Image bill to CSV converter</button>
-                <button type="button" class="small" id="btn-import-pur-img" style="border-color:var(--accent);color:var(--accent);font-weight:600;">📷 Scan Bill Photo</button>
+              <div
+                style="display:flex;gap:8px;align-items:center;padding-bottom:2px;flex-wrap:wrap;border-left:1px solid var(--line);padding-left:10px;">
+                <input type="file" id="pur-img-file" accept="image/*" capture="environment"
+                  style="max-width:210px;font-size:12px;">
+                <button type="button" class="small" id="btn-img-to-csv"
+                  style="background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600;">📄
+                  Image bill to CSV converter</button>
+                <button type="button" class="small" id="btn-import-pur-img"
+                  style="border-color:var(--accent);color:var(--accent);font-weight:600;">📷 Scan Bill Photo</button>
               </div>
             </div>
           </div>
@@ -3893,16 +4066,22 @@
           <div class="panel">
             <div class="row" style="justify-content:space-between;align-items:center;">
               <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;">
-                <div>Subtotal: ₹<input id="pur-sub" type="number" step="0.01" min="0" value="0.00" style="width:82px;text-align:right;font-weight:700;padding:3px 6px;"></div>
-                <div>Discount: ₹<input id="pur-disc" type="number" step="0.01" min="0" value="0.00" style="width:78px;text-align:right;font-weight:700;padding:3px 6px;"></div>
-                <div>CGST: ₹<input id="pur-cgst" type="number" step="0.01" min="0" value="0.00" style="width:78px;text-align:right;font-weight:700;padding:3px 6px;"></div>
-                <div>SGST: ₹<input id="pur-sgst" type="number" step="0.01" min="0" value="0.00" style="width:78px;text-align:right;font-weight:700;padding:3px 6px;"></div>
+                <div>Subtotal: ₹<input id="pur-sub" type="number" step="0.01" min="0" value="0.00"
+                    style="width:82px;text-align:right;font-weight:700;padding:3px 6px;"></div>
+                <div>Discount: ₹<input id="pur-disc" type="number" step="0.01" min="0" value="0.00"
+                    style="width:78px;text-align:right;font-weight:700;padding:3px 6px;"></div>
+                <div>CGST: ₹<input id="pur-cgst" type="number" step="0.01" min="0" value="0.00"
+                    style="width:78px;text-align:right;font-weight:700;padding:3px 6px;"></div>
+                <div>SGST: ₹<input id="pur-sgst" type="number" step="0.01" min="0" value="0.00"
+                    style="width:78px;text-align:right;font-weight:700;padding:3px 6px;"></div>
                 <div>IGST: <strong id="pur-igst">₹0.00</strong></div>
                 <div>Round Off: <strong id="pur-round">₹0.00</strong></div>
               </div>
               <div style="display:flex;align-items:center;gap:14px;">
-                <div style="font-size:16px;">Net Payable: ₹<input id="pur-net" type="number" step="0.01" min="0" value="0.00"
-                    style="width:104px;text-align:right;font-weight:700;color:var(--accent);font-size:18px;padding:3px 6px;"></div>
+                <div style="font-size:16px;">Net Payable: ₹<input id="pur-net" type="number" step="0.01" min="0"
+                    value="0.00"
+                    style="width:104px;text-align:right;font-weight:700;color:var(--accent);font-size:18px;padding:3px 6px;">
+                </div>
                 <button class="primary" id="btn-save-purchase">Save Purchase Bill</button>
                 <button class="small" id="btn-clear-purchase">Clear</button>
               </div>
@@ -3948,21 +4127,28 @@
                 </select>
               </label>
               <button class="primary" onclick="loadPurchaseList()">Refresh</button>
-              <button type="button" class="small" id="btn-pur-sup-due" style="height:33px;padding:0 12px;font-weight:600;border-color:var(--err);color:var(--err);" onclick="toggleSupplierDues()">Supplier-wise Due</button>
+              <button type="button" class="small" id="btn-pur-sup-due"
+                style="height:33px;padding:0 12px;font-weight:600;border-color:var(--err);color:var(--err);"
+                onclick="toggleSupplierDues()">Supplier-wise Due</button>
             </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px;">
+            <div
+              style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px;">
               <div id="pur-list-sum" style="font-size:12.5px;color:var(--muted);"></div>
-              <div id="pur-sup-filter-chip" class="hidden" style="display:inline-flex;align-items:center;gap:6px;background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;">
+              <div id="pur-sup-filter-chip" class="hidden"
+                style="display:inline-flex;align-items:center;gap:6px;background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;">
                 <span id="pur-sup-filter-name"></span>
-                <button type="button" onclick="clearPurSupplierFilter()" style="border:0;background:transparent;color:inherit;cursor:pointer;font-weight:700;padding:0 2px;">✕</button>
+                <button type="button" onclick="clearPurSupplierFilter()"
+                  style="border:0;background:transparent;color:inherit;cursor:pointer;font-weight:700;padding:0 2px;">✕</button>
               </div>
             </div>
           </div>
           <div class="panel hidden" id="pur-sup-due-panel" style="border-left:4px solid var(--err);">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+            <div
+              style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
               <div>
                 <h3 style="margin:0;">Company / Supplier-wise Pending Due</h3>
-                <div id="pur-sup-due-summary" style="font-size:12.5px;color:var(--muted);margin-top:2px;">Loading...</div>
+                <div id="pur-sup-due-summary" style="font-size:12.5px;color:var(--muted);margin-top:2px;">Loading...
+                </div>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <input id="pur-sup-due-q" placeholder="Search supplier / company..." style="min-width:190px;">
@@ -3978,10 +4164,13 @@
                 <button type="button" class="small" onclick="toggleSupplierDues(false)">Close</button>
               </div>
             </div>
-            <div id="pur-sup-undo-bar" class="hidden" style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:#ecfdf3;border:1px solid #abefc6;color:#065f46;border-radius:5px;padding:7px 10px;margin-bottom:8px;font-size:12.5px;">
+            <div id="pur-sup-undo-bar" class="hidden"
+              style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:#ecfdf3;border:1px solid #abefc6;color:#065f46;border-radius:5px;padding:7px 10px;margin-bottom:8px;font-size:12.5px;">
               <span id="pur-sup-undo-text"></span>
               <div style="display:flex;gap:6px;align-items:center;">
-                <button type="button" class="small" style="background:#fff;border-color:#dc2626;color:#dc2626;font-weight:600;" onclick="undoSupplierAllPaid()">↩ Undo</button>
+                <button type="button" class="small"
+                  style="background:#fff;border-color:#dc2626;color:#dc2626;font-weight:600;"
+                  onclick="undoSupplierAllPaid()">↩ Undo</button>
                 <button type="button" class="small" onclick="$('#pur-sup-undo-bar').classList.add('hidden')">✕</button>
               </div>
             </div>
@@ -4020,7 +4209,8 @@
               <tbody id="pur-list-tbody"></tbody>
             </table>
           </div>
-          <div id="pur-pager" class="panel" style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;margin-top:8px;">
+          <div id="pur-pager" class="panel"
+            style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;margin-top:8px;">
             <span id="pur-pager-info" style="font-size:13px;color:var(--muted);">Loading...</span>
             <div style="display:flex;gap:8px;align-items:center;">
               <button type="button" class="small" id="btn-pur-prev">← Prev</button>
@@ -4149,16 +4339,19 @@
   <div class="modal-backdrop hidden" id="login-overlay" style="background:rgba(15,23,42,0.85);z-index:100;">
     <div class="panel" style="width:360px;max-width:94vw;padding:22px;">
       <div style="text-align:center;margin-bottom:14px;">
-        <div class="brand-logo" style="font-size:22px;"><span class="marg">Shr. Khodiyar</span> <span class="books">Medical</span></div>
+        <div class="brand-logo" style="font-size:22px;"><span class="marg">Shr. Khodiyar</span> <span
+            class="books">Medical</span></div>
         <div style="font-size:12px;color:var(--muted);margin-top:2px;">Sign in to continue</div>
       </div>
       <form id="lf" class="row" style="flex-direction:column;align-items:stretch;">
         <label>Username <input id="l-user" name="username" required autocomplete="username" value="admin"></label>
-        <label>Password <input id="l-pass" name="password" type="password" required autocomplete="current-password" placeholder="Enter password"></label>
+        <label>Password <input id="l-pass" name="password" type="password" required autocomplete="current-password"
+            placeholder="Enter password"></label>
         <button class="primary" type="submit" style="margin-top:6px;">Sign In</button>
       </form>
       <div id="lmsg"></div>
-      <div class="hint" style="text-align:center;margin-top:10px;">Default login: <b>admin</b> / <b>admin123</b> (change in Settings)</div>
+      <div class="hint" style="text-align:center;margin-top:10px;">Default login: <b>admin</b> / <b>admin123</b> (change
+        in Settings)</div>
     </div>
   </div>
 
@@ -4213,32 +4406,42 @@
   <!-- PURCHASE BILL PHOTO CONFIRMATION MODAL -->
   <div class="modal-backdrop hidden" id="pur-img-confirm-modal">
     <div class="panel" style="width:1280px;max-width:98vw;max-height:92vh;display:flex;flex-direction:column;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
         <div>
           <h3 id="pur-imp-modal-title" style="margin:0;">Confirm &amp; Edit Imported Purchase Bill</h3>
-          <div id="pur-img-mode-info" style="font-size:12px;color:var(--muted);margin-top:2px;">Review supplier, bill details, and medicines, fix any mistakes, and click Confirm.</div>
+          <div id="pur-img-mode-info" style="font-size:12px;color:var(--muted);margin-top:2px;">Review supplier, bill
+            details, and medicines, fix any mistakes, and click Confirm.</div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
-          <button type="button" class="small hidden" id="btn-pur-download-csv" onclick="downloadConvertedPurCsv()">⬇ Download CSV</button>
-          <button type="button" class="small" id="btn-pur-img-toggle-photo" onclick="$('#pur-img-preview-wrap').classList.toggle('hidden')">🖼 Toggle Photo</button>
-          <button type="button" class="small" id="btn-pur-img-toggle-raw" onclick="$('#pur-img-raw-box').classList.toggle('hidden')">📄 Raw OCR Text</button>
+          <button type="button" class="small hidden" id="btn-pur-download-csv" onclick="downloadConvertedPurCsv()">⬇
+            Download CSV</button>
+          <button type="button" class="small" id="btn-pur-img-toggle-photo"
+            onclick="$('#pur-img-preview-wrap').classList.toggle('hidden')">🖼 Toggle Photo</button>
+          <button type="button" class="small" id="btn-pur-img-toggle-raw"
+            onclick="$('#pur-img-raw-box').classList.toggle('hidden')">📄 Raw OCR Text</button>
           <button type="button" class="small" onclick="$('#pur-img-confirm-modal').classList.add('hidden')">✕</button>
         </div>
       </div>
 
-      <div id="pur-img-preview-wrap" class="hidden" style="margin-bottom:8px;max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:5px;padding:6px;background:#f8fafc;text-align:center;">
+      <div id="pur-img-preview-wrap" class="hidden"
+        style="margin-bottom:8px;max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:5px;padding:6px;background:#f8fafc;text-align:center;">
         <img id="pur-img-preview" alt="Bill Photo" style="max-width:100%;max-height:175px;object-fit:contain;">
       </div>
-      <pre id="pur-img-raw-box" class="hidden" style="margin:0 0 8px;max-height:120px;overflow:auto;padding:8px;background:#0f172a;color:#e2e8f0;border-radius:5px;font-size:11px;white-space:pre-wrap;"></pre>
+      <pre id="pur-img-raw-box" class="hidden"
+        style="margin:0 0 8px;max-height:120px;overflow:auto;padding:8px;background:#0f172a;color:#e2e8f0;border-radius:5px;font-size:11px;white-space:pre-wrap;"></pre>
 
       <div style="background:#f8fafc;border:1px solid var(--line);border-radius:6px;padding:10px;margin-bottom:10px;">
-        <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;text-transform:uppercase;letter-spacing:.3px;">Supplier &amp; Bill Details</div>
+        <div
+          style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;text-transform:uppercase;letter-spacing:.3px;">
+          Supplier &amp; Bill Details</div>
         <div class="row" style="gap:8px;">
           <label style="flex:1.2 1 180px;">Supplier
             <select id="pur-img-sup-select" style="width:100%;min-width:0;"></select>
           </label>
           <label style="flex:1.3 1 200px;">Or New Supplier Name
-            <input id="pur-img-sup-name" list="pur-sup-datalist" placeholder="Type or add new supplier..." style="width:100%;min-width:0;">
+            <input id="pur-img-sup-name" list="pur-sup-datalist" placeholder="Type or add new supplier..."
+              style="width:100%;min-width:0;">
           </label>
           <label style="flex:0.8 1 125px;">Supplier Bill No
             <input id="pur-img-bill-no" placeholder="Invoice / Bill No" style="width:100%;min-width:0;">
@@ -4265,7 +4468,8 @@
         </div>
       </div>
 
-      <div style="flex:1;min-height:180px;overflow-y:auto;overflow-x:auto;border:1px solid var(--line);border-radius:5px;">
+      <div
+        style="flex:1;min-height:180px;overflow-y:auto;overflow-x:auto;border:1px solid var(--line);border-radius:5px;">
         <table class="imp-confirm-table">
           <thead id="pur-img-thead">
             <tr>
@@ -4289,15 +4493,18 @@
 
       <div id="pur-img-modal-msg"></div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);">
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button type="button" class="small" onclick="addPurImgRow()">+ Add Medicine Row</button>
           <span id="pur-img-sum" style="font-size:13px;color:var(--muted);"></span>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button type="button" class="small" onclick="$('#pur-img-confirm-modal').classList.add('hidden')">Cancel</button>
+          <button type="button" class="small"
+            onclick="$('#pur-img-confirm-modal').classList.add('hidden')">Cancel</button>
           <button type="button" class="small" onclick="loadPurImgIntoForm()">Load into Form</button>
-          <button type="button" class="primary" id="btn-pur-img-confirm" onclick="confirmAndSavePurImg()">✅ Confirm &amp; Add Purchase Bill</button>
+          <button type="button" class="primary" id="btn-pur-img-confirm" onclick="confirmAndSavePurImg()">✅ Confirm
+            &amp; Add Purchase Bill</button>
         </div>
       </div>
     </div>
@@ -4306,14 +4513,18 @@
   <!-- Purchase Bill Edit Modal Panel -->
   <div class="modal-backdrop hidden" id="pur-edit-modal">
     <div class="panel" style="width:1280px;max-width:98vw;max-height:92vh;display:flex;flex-direction:column;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
         <div>
           <h3 id="pur-ed-title" style="margin:0;">Edit Purchase Bill</h3>
-          <div id="pur-ed-subtitle" style="font-size:12px;color:var(--muted);margin-top:2px;">Edit supplier, bill date, medicines, taxes, or net payable and click Update Purchase Bill.</div>
+          <div id="pur-ed-subtitle" style="font-size:12px;color:var(--muted);margin-top:2px;">Edit supplier, bill date,
+            medicines, taxes, or net payable and click Update Purchase Bill.</div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
-          <button type="button" class="small" id="btn-pur-ed-prev" onclick="navigatePurEditModal(-1)">◀ Prev Bill</button>
-          <button type="button" class="small" id="btn-pur-ed-next" onclick="navigatePurEditModal(1)">Next Bill ▶</button>
+          <button type="button" class="small" id="btn-pur-ed-prev" onclick="navigatePurEditModal(-1)">◀ Prev
+            Bill</button>
+          <button type="button" class="small" id="btn-pur-ed-next" onclick="navigatePurEditModal(1)">Next Bill
+            ▶</button>
           <button type="button" class="small" onclick="closePurEditModal()">✕</button>
         </div>
       </div>
@@ -4324,7 +4535,8 @@
             <select id="pur-ed-sup-select" style="width:100%;min-width:0;"></select>
           </label>
           <label style="flex:1.2 1 180px;">Or New Supplier Name
-            <input id="pur-ed-sup-name" list="pur-sup-datalist" placeholder="Type new supplier name..." style="width:100%;min-width:0;">
+            <input id="pur-ed-sup-name" list="pur-sup-datalist" placeholder="Type new supplier name..."
+              style="width:100%;min-width:0;">
           </label>
           <label style="flex:0.8 1 120px;">Supplier Bill No
             <input id="pur-ed-bill-no" placeholder="Invoice / Bill No" style="width:100%;min-width:0;">
@@ -4351,14 +4563,18 @@
         </div>
         <div class="row" style="gap:8px;margin-top:8px;align-items:flex-end;">
           <label style="flex:1 1 280px;position:relative;">Add Medicine to Bill
-            <input id="pur-ed-item-search" placeholder="Search medicine by name, salt, company, or MRP..." autocomplete="off" style="width:100%;min-width:0;">
-            <div id="pur-ed-item-results" class="hidden" style="position:absolute;left:0;right:0;top:100%;z-index:20;background:#fff;border:1px solid var(--line);border-radius:6px;max-height:200px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.12);"></div>
+            <input id="pur-ed-item-search" placeholder="Search medicine by name, salt, company, or MRP..."
+              autocomplete="off" style="width:100%;min-width:0;">
+            <div id="pur-ed-item-results" class="hidden"
+              style="position:absolute;left:0;right:0;top:100%;z-index:20;background:#fff;border:1px solid var(--line);border-radius:6px;max-height:200px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.12);">
+            </div>
           </label>
           <button type="button" class="small" onclick="addPurEditEmptyRow()">+ Add Blank Row</button>
         </div>
       </div>
 
-      <div style="flex:1;min-height:180px;overflow-y:auto;overflow-x:auto;border:1px solid var(--line);border-radius:5px;">
+      <div
+        style="flex:1;min-height:180px;overflow-y:auto;overflow-x:auto;border:1px solid var(--line);border-radius:5px;">
         <table class="imp-confirm-table">
           <thead>
             <tr>
@@ -4381,19 +4597,27 @@
 
       <div id="pur-ed-msg" style="margin-top:6px;"></div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);">
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);">
         <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:13px;">
-          <div>Sub: ₹<input id="pur-ed-sub" type="number" step="0.01" min="0" value="0.00" style="width:78px;text-align:right;font-weight:700;padding:3px 5px;"></div>
-          <div>Disc: ₹<input id="pur-ed-disc" type="number" step="0.01" min="0" value="0.00" style="width:74px;text-align:right;font-weight:700;padding:3px 5px;"></div>
-          <div>CGST: ₹<input id="pur-ed-cgst" type="number" step="0.01" min="0" value="0.00" style="width:74px;text-align:right;font-weight:700;padding:3px 5px;"></div>
-          <div>SGST: ₹<input id="pur-ed-sgst" type="number" step="0.01" min="0" value="0.00" style="width:74px;text-align:right;font-weight:700;padding:3px 5px;"></div>
+          <div>Sub: ₹<input id="pur-ed-sub" type="number" step="0.01" min="0" value="0.00"
+              style="width:78px;text-align:right;font-weight:700;padding:3px 5px;"></div>
+          <div>Disc: ₹<input id="pur-ed-disc" type="number" step="0.01" min="0" value="0.00"
+              style="width:74px;text-align:right;font-weight:700;padding:3px 5px;"></div>
+          <div>CGST: ₹<input id="pur-ed-cgst" type="number" step="0.01" min="0" value="0.00"
+              style="width:74px;text-align:right;font-weight:700;padding:3px 5px;"></div>
+          <div>SGST: ₹<input id="pur-ed-sgst" type="number" step="0.01" min="0" value="0.00"
+              style="width:74px;text-align:right;font-weight:700;padding:3px 5px;"></div>
           <div>IGST: <strong id="pur-ed-igst">₹0.00</strong></div>
           <div>Round: <strong id="pur-ed-round">₹0.00</strong></div>
-          <div style="font-size:15px;">Net: ₹<input id="pur-ed-net" type="number" step="0.01" min="0" value="0.00" style="width:98px;text-align:right;font-weight:700;color:var(--accent);font-size:16px;padding:3px 5px;"></div>
+          <div style="font-size:15px;">Net: ₹<input id="pur-ed-net" type="number" step="0.01" min="0" value="0.00"
+              style="width:98px;text-align:right;font-weight:700;color:var(--accent);font-size:16px;padding:3px 5px;">
+          </div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
           <button type="button" class="small" onclick="closePurEditModal()">Cancel</button>
-          <button type="button" class="primary" id="btn-pur-ed-save" onclick="savePurEditModal()">✅ Update Purchase Bill</button>
+          <button type="button" class="primary" id="btn-pur-ed-save" onclick="savePurEditModal()">✅ Update Purchase
+            Bill</button>
         </div>
       </div>
     </div>
@@ -4402,7 +4626,8 @@
   <!-- SUPPLIER BILL SELECTION MODAL -->
   <div class="modal-backdrop hidden" id="sup-bills-modal">
     <div class="panel" style="width:900px;max-width:96vw;max-height:88vh;display:flex;flex-direction:column;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
         <div>
           <h3 id="sup-bills-title" style="margin:0;">Select Supplier Bills</h3>
           <div id="sup-bills-sub" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
@@ -4421,7 +4646,8 @@
         <table>
           <thead>
             <tr>
-              <th style="width:34px;"><input type="checkbox" id="sup-bills-chk-all" onchange="toggleAllSupBillChecks(this.checked)" style="min-width:auto;"></th>
+              <th style="width:34px;"><input type="checkbox" id="sup-bills-chk-all"
+                  onchange="toggleAllSupBillChecks(this.checked)" style="min-width:auto;"></th>
               <th>Bill No</th>
               <th>Date</th>
               <th>Supplier Bill</th>
@@ -4436,8 +4662,10 @@
           <tbody id="sup-bills-tbody"></tbody>
         </table>
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);">
-        <div id="sup-bills-sel-sum" style="font-size:13px;">Selected: <b>0</b> bill(s) &nbsp;|&nbsp; Selected Due: <b style="color:var(--err)">₹0.00</b></div>
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);">
+        <div id="sup-bills-sel-sum" style="font-size:13px;">Selected: <b>0</b> bill(s) &nbsp;|&nbsp; Selected Due: <b
+            style="color:var(--err)">₹0.00</b></div>
         <div style="display:flex;gap:8px;align-items:center;">
           <label style="flex-direction:row;align-items:center;gap:5px;margin:0;">Pay Mode
             <select id="sup-bills-pay-mode" style="min-width:100px;">
@@ -4447,7 +4675,8 @@
             </select>
           </label>
           <button type="button" class="small" onclick="closeSupBillsModal()">Close</button>
-          <button type="button" class="primary" id="btn-sup-bills-pay-selected" onclick="markSelectedSupplierBillsPaid()" disabled>Mark Selected Full Paid</button>
+          <button type="button" class="primary" id="btn-sup-bills-pay-selected"
+            onclick="markSelectedSupplierBillsPaid()" disabled>Mark Selected Full Paid</button>
         </div>
       </div>
     </div>
@@ -4459,12 +4688,15 @@
       <h3 style="margin-top:0;">Link Store WhatsApp</h3>
       <p id="wa-status-txt" style="font-size:12.5px;color:var(--muted);margin:6px 0;">Checking WhatsApp status...</p>
       <div id="wa-qr-wrap" class="hidden" style="margin:12px auto;">
-        <img id="wa-qr-img" alt="WhatsApp QR" style="width:220px;height:220px;border:1px solid var(--border);border-radius:8px;padding:6px;background:#fff;">
-        <p style="font-size:11.5px;color:var(--muted);margin-top:6px;">Open WhatsApp on your phone → Linked Devices → Link a Device → Scan QR</p>
+        <img id="wa-qr-img" alt="WhatsApp QR"
+          style="width:220px;height:220px;border:1px solid var(--border);border-radius:8px;padding:6px;background:#fff;">
+        <p style="font-size:11.5px;color:var(--muted);margin-top:6px;">Open WhatsApp on your phone → Linked Devices →
+          Link a Device → Scan QR</p>
       </div>
       <div style="display:flex;gap:8px;justify-content:center;margin-top:12px;">
         <button type="button" class="primary small" id="btn-wa-connect">Connect / Show QR</button>
-        <button type="button" class="small" id="btn-wa-disconnect" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;">Disconnect</button>
+        <button type="button" class="small" id="btn-wa-disconnect"
+          style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;">Disconnect</button>
         <button type="button" class="small" onclick="closeWaModal()">Close</button>
       </div>
     </div>
@@ -5068,6 +5300,63 @@
       background: rgba(239, 68, 68, 0.14);
       color: #fca5a5;
       border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .panel,
+    [data-theme="charcoal-night"] .kpi,
+    [data-theme="charcoal-night"] .right-panel,
+    [data-theme="charcoal-night"] .mb-bill-win,
+    [data-theme="charcoal-night"] .mb-info-boxes,
+    [data-theme="charcoal-night"] .mb-box,
+    [data-theme="charcoal-night"] .mb-grid-wrap,
+    [data-theme="charcoal-night"] .mb-info-box,
+    [data-theme="charcoal-night"] .mb-kpi-card,
+    [data-theme="charcoal-night"] .modal-backdrop > .panel {
+      background: #22262e !important;
+      color: #d8dee9 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] th,
+    [data-theme="charcoal-night"] thead,
+    [data-theme="charcoal-night"] .rp-head,
+    [data-theme="charcoal-night"] .mb-bill-tabbar,
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tabs-bar,
+    [data-theme="charcoal-night"] .mb-tab,
+    [data-theme="charcoal-night"] .mb-tab.on,
+    [data-theme="charcoal-night"] .mb-hdr-grid,
+    [data-theme="charcoal-night"] .mb-grid th,
+    [data-theme="charcoal-night"] .mb-grid-foot,
+    [data-theme="charcoal-night"] .mb-sum-bar,
+    [data-theme="charcoal-night"] .mb-action-bar,
+    [data-theme="charcoal-night"] .sc-card,
+    [data-theme="charcoal-night"] .tab-btn {
+      background: #282d37 !important;
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tab.on {
+      background: #22262e !important;
+      border-bottom-color: #22262e !important;
+      color: #60a5fa !important;
+    }
+
+    [data-theme="charcoal-night"] .brand {
+      background: #1c2026 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-grid-foot *,
+    [data-theme="charcoal-night"] .mb-sum-bar *,
+    [data-theme="charcoal-night"] .mb-tabs-bar * {
+    [data-theme="charcoal-night"] .mb-tabs-bar *,
+    [data-theme="charcoal-night"] .mb-bal-bar,
+    [data-theme="charcoal-night"] .mb-box-title {
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
     }
 
     [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
@@ -6605,7 +6894,7 @@
           $('#wa-status-txt').textContent = 'Not connected. Click "Connect / Show QR" to link your WhatsApp.';
           $('#wa-qr-wrap').classList.add('hidden');
         }
-      } catch {}
+      } catch { }
     }
     async function openWaModal(billId = null) {
       if (billId) pendingWaBillId = billId;
@@ -6696,6 +6985,7 @@
         th{border-top:1px dashed #444;border-bottom:1px dashed #444;padding:3px 2px;font-size:10px;text-align:left}
         td{padding:3px 2px;font-size:10.5px;vertical-align:top;border-bottom:1px dotted #ddd}
         .tot{background:#f1f5f9;padding:6px;border-radius:4px;margin-top:6px;border:1px solid #cbd5e1}
+      </style></head><body>
         /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
     [data-theme="charcoal-night"] {
       color-scheme: dark;
@@ -6757,6 +7047,63 @@
       background: rgba(239, 68, 68, 0.14);
       color: #fca5a5;
       border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .panel,
+    [data-theme="charcoal-night"] .kpi,
+    [data-theme="charcoal-night"] .right-panel,
+    [data-theme="charcoal-night"] .mb-bill-win,
+    [data-theme="charcoal-night"] .mb-info-boxes,
+    [data-theme="charcoal-night"] .mb-box,
+    [data-theme="charcoal-night"] .mb-grid-wrap,
+    [data-theme="charcoal-night"] .mb-info-box,
+    [data-theme="charcoal-night"] .mb-kpi-card,
+    [data-theme="charcoal-night"] .modal-backdrop > .panel {
+      background: #22262e !important;
+      color: #d8dee9 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] th,
+    [data-theme="charcoal-night"] thead,
+    [data-theme="charcoal-night"] .rp-head,
+    [data-theme="charcoal-night"] .mb-bill-tabbar,
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tabs-bar,
+    [data-theme="charcoal-night"] .mb-tab,
+    [data-theme="charcoal-night"] .mb-tab.on,
+    [data-theme="charcoal-night"] .mb-hdr-grid,
+    [data-theme="charcoal-night"] .mb-grid th,
+    [data-theme="charcoal-night"] .mb-grid-foot,
+    [data-theme="charcoal-night"] .mb-sum-bar,
+    [data-theme="charcoal-night"] .mb-action-bar,
+    [data-theme="charcoal-night"] .sc-card,
+    [data-theme="charcoal-night"] .tab-btn {
+      background: #282d37 !important;
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tab.on {
+      background: #22262e !important;
+      border-bottom-color: #22262e !important;
+      color: #60a5fa !important;
+    }
+
+    [data-theme="charcoal-night"] .brand {
+      background: #1c2026 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-grid-foot *,
+    [data-theme="charcoal-night"] .mb-sum-bar *,
+    [data-theme="charcoal-night"] .mb-tabs-bar * {
+    [data-theme="charcoal-night"] .mb-tabs-bar *,
+    [data-theme="charcoal-night"] .mb-bal-bar,
+    [data-theme="charcoal-night"] .mb-box-title {
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
     }
 
     [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
@@ -6853,6 +7200,7 @@
         .net-bar{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:4px;font-size:15px;font-weight:900;color:#1b7a3d}
         .net-val{font-size:18px;font-weight:900;color:#111}
         @media print{body{margin:0;max-width:100%}}
+      </style></head><body>
         /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
     [data-theme="charcoal-night"] {
       color-scheme: dark;
@@ -6914,6 +7262,63 @@
       background: rgba(239, 68, 68, 0.14);
       color: #fca5a5;
       border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .panel,
+    [data-theme="charcoal-night"] .kpi,
+    [data-theme="charcoal-night"] .right-panel,
+    [data-theme="charcoal-night"] .mb-bill-win,
+    [data-theme="charcoal-night"] .mb-info-boxes,
+    [data-theme="charcoal-night"] .mb-box,
+    [data-theme="charcoal-night"] .mb-grid-wrap,
+    [data-theme="charcoal-night"] .mb-info-box,
+    [data-theme="charcoal-night"] .mb-kpi-card,
+    [data-theme="charcoal-night"] .modal-backdrop > .panel {
+      background: #22262e !important;
+      color: #d8dee9 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] th,
+    [data-theme="charcoal-night"] thead,
+    [data-theme="charcoal-night"] .rp-head,
+    [data-theme="charcoal-night"] .mb-bill-tabbar,
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tabs-bar,
+    [data-theme="charcoal-night"] .mb-tab,
+    [data-theme="charcoal-night"] .mb-tab.on,
+    [data-theme="charcoal-night"] .mb-hdr-grid,
+    [data-theme="charcoal-night"] .mb-grid th,
+    [data-theme="charcoal-night"] .mb-grid-foot,
+    [data-theme="charcoal-night"] .mb-sum-bar,
+    [data-theme="charcoal-night"] .mb-action-bar,
+    [data-theme="charcoal-night"] .sc-card,
+    [data-theme="charcoal-night"] .tab-btn {
+      background: #282d37 !important;
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tab.on {
+      background: #22262e !important;
+      border-bottom-color: #22262e !important;
+      color: #60a5fa !important;
+    }
+
+    [data-theme="charcoal-night"] .brand {
+      background: #1c2026 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-grid-foot *,
+    [data-theme="charcoal-night"] .mb-sum-bar *,
+    [data-theme="charcoal-night"] .mb-tabs-bar * {
+    [data-theme="charcoal-night"] .mb-tabs-bar *,
+    [data-theme="charcoal-night"] .mb-bal-bar,
+    [data-theme="charcoal-night"] .mb-box-title {
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
     }
 
     [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
@@ -7052,10 +7457,10 @@
       const term = String(q || '').trim().toLowerCase();
       const list = term
         ? purSuppliers.filter(s =>
-            (s.name || '').toLowerCase().includes(term) ||
-            (s.phone || '').toLowerCase().includes(term) ||
-            (s.gstin || '').toLowerCase().includes(term)
-          ).slice(0, 25)
+          (s.name || '').toLowerCase().includes(term) ||
+          (s.phone || '').toLowerCase().includes(term) ||
+          (s.gstin || '').toLowerCase().includes(term)
+        ).slice(0, 25)
         : purSuppliers.slice(0, 25);
       if (!list.length) {
         ac.innerHTML = '<div style="padding:8px 10px;color:var(--muted);font-size:12px;">No matching supplier</div>';
@@ -7669,7 +8074,7 @@
           const items = await api('/api/items?q=' + encodeURIComponent(q));
           if (!box) return;
           if (!items.length) { box.innerHTML = '<div style="padding:8px;color:var(--muted);font-size:12px;">No matching medicines</div>'; box.classList.remove('hidden'); return; }
-          box.innerHTML = items.slice(0, 20).map(it => `<div class="sr-opt" data-id="${it.id}" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid var(--line);font-size:12.5px;"><b>${esc(it.name)}</b> <small style="color:var(--muted)">MRP ₹${Number(it.mrp||0).toFixed(2)} | Rate ₹${Number(it.purchase_rate||0).toFixed(2)} | GST ${Number(it.gst_percent||0)}%</small></div>`).join('');
+          box.innerHTML = items.slice(0, 20).map(it => `<div class="sr-opt" data-id="${it.id}" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid var(--line);font-size:12.5px;"><b>${esc(it.name)}</b> <small style="color:var(--muted)">MRP ₹${Number(it.mrp || 0).toFixed(2)} | Rate ₹${Number(it.purchase_rate || 0).toFixed(2)} | GST ${Number(it.gst_percent || 0)}%</small></div>`).join('');
           box.classList.remove('hidden');
           box.querySelectorAll('.sr-opt').forEach(el => {
             el.onclick = () => {
@@ -7911,6 +8316,7 @@
         th,td{border:1px solid #cbd5e1;padding:5px 6px;text-align:left}
         th{background:#f1f5f9;font-size:11px} .r{text-align:right}
         .tot{margin-top:10px;display:flex;justify-content:space-between;font-size:13px}
+      </style></head><body>
         /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
     [data-theme="charcoal-night"] {
       color-scheme: dark;
@@ -7972,6 +8378,63 @@
       background: rgba(239, 68, 68, 0.14);
       color: #fca5a5;
       border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .panel,
+    [data-theme="charcoal-night"] .kpi,
+    [data-theme="charcoal-night"] .right-panel,
+    [data-theme="charcoal-night"] .mb-bill-win,
+    [data-theme="charcoal-night"] .mb-info-boxes,
+    [data-theme="charcoal-night"] .mb-box,
+    [data-theme="charcoal-night"] .mb-grid-wrap,
+    [data-theme="charcoal-night"] .mb-info-box,
+    [data-theme="charcoal-night"] .mb-kpi-card,
+    [data-theme="charcoal-night"] .modal-backdrop > .panel {
+      background: #22262e !important;
+      color: #d8dee9 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] th,
+    [data-theme="charcoal-night"] thead,
+    [data-theme="charcoal-night"] .rp-head,
+    [data-theme="charcoal-night"] .mb-bill-tabbar,
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tabs-bar,
+    [data-theme="charcoal-night"] .mb-tab,
+    [data-theme="charcoal-night"] .mb-tab.on,
+    [data-theme="charcoal-night"] .mb-hdr-grid,
+    [data-theme="charcoal-night"] .mb-grid th,
+    [data-theme="charcoal-night"] .mb-grid-foot,
+    [data-theme="charcoal-night"] .mb-sum-bar,
+    [data-theme="charcoal-night"] .mb-action-bar,
+    [data-theme="charcoal-night"] .sc-card,
+    [data-theme="charcoal-night"] .tab-btn {
+      background: #282d37 !important;
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tab.on {
+      background: #22262e !important;
+      border-bottom-color: #22262e !important;
+      color: #60a5fa !important;
+    }
+
+    [data-theme="charcoal-night"] .brand {
+      background: #1c2026 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-grid-foot *,
+    [data-theme="charcoal-night"] .mb-sum-bar *,
+    [data-theme="charcoal-night"] .mb-tabs-bar * {
+    [data-theme="charcoal-night"] .mb-tabs-bar *,
+    [data-theme="charcoal-night"] .mb-bal-bar,
+    [data-theme="charcoal-night"] .mb-box-title {
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
     }
 
     [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
@@ -8008,6 +8471,7 @@
         table{width:100%;border-collapse:collapse;margin-top:8px}
         th,td{border:1px solid #cbd5e1;padding:6px;text-align:left}
         th{background:#f1f5f9} .r{text-align:right}
+      </style></head><body>
         /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
     [data-theme="charcoal-night"] {
       color-scheme: dark;
@@ -8069,6 +8533,63 @@
       background: rgba(239, 68, 68, 0.14);
       color: #fca5a5;
       border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .panel,
+    [data-theme="charcoal-night"] .kpi,
+    [data-theme="charcoal-night"] .right-panel,
+    [data-theme="charcoal-night"] .mb-bill-win,
+    [data-theme="charcoal-night"] .mb-info-boxes,
+    [data-theme="charcoal-night"] .mb-box,
+    [data-theme="charcoal-night"] .mb-grid-wrap,
+    [data-theme="charcoal-night"] .mb-info-box,
+    [data-theme="charcoal-night"] .mb-kpi-card,
+    [data-theme="charcoal-night"] .modal-backdrop > .panel {
+      background: #22262e !important;
+      color: #d8dee9 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] th,
+    [data-theme="charcoal-night"] thead,
+    [data-theme="charcoal-night"] .rp-head,
+    [data-theme="charcoal-night"] .mb-bill-tabbar,
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tabs-bar,
+    [data-theme="charcoal-night"] .mb-tab,
+    [data-theme="charcoal-night"] .mb-tab.on,
+    [data-theme="charcoal-night"] .mb-hdr-grid,
+    [data-theme="charcoal-night"] .mb-grid th,
+    [data-theme="charcoal-night"] .mb-grid-foot,
+    [data-theme="charcoal-night"] .mb-sum-bar,
+    [data-theme="charcoal-night"] .mb-action-bar,
+    [data-theme="charcoal-night"] .sc-card,
+    [data-theme="charcoal-night"] .tab-btn {
+      background: #282d37 !important;
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tab.on {
+      background: #22262e !important;
+      border-bottom-color: #22262e !important;
+      color: #60a5fa !important;
+    }
+
+    [data-theme="charcoal-night"] .brand {
+      background: #1c2026 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-grid-foot *,
+    [data-theme="charcoal-night"] .mb-sum-bar *,
+    [data-theme="charcoal-night"] .mb-tabs-bar * {
+    [data-theme="charcoal-night"] .mb-tabs-bar *,
+    [data-theme="charcoal-night"] .mb-bal-bar,
+    [data-theme="charcoal-night"] .mb-box-title {
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
     }
 
     [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
@@ -8516,7 +9037,7 @@
         if (!b) return;
         b.textContent = String(s.pending_count || 0);
         b.classList.toggle('hidden', !s.pending_count);
-      } catch {}
+      } catch { }
     }
 
     async function loadSyncView() {
