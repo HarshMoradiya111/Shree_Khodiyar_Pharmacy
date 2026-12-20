@@ -3982,10 +3982,23 @@ process.on('unhandledRejection', err => {
 });
 
 function cleanStaleWaLock() {
-    try {
-        const lockPath = path.join(waSessionDir, 'session', 'lockfile');
-        if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath);
-    } catch {}
+    if (process.platform === 'win32') {
+        try {
+            const { execFileSync } = require('child_process');
+            const escapedDir = waSessionDir.replace(/'/g, "''");
+            execFileSync('powershell.exe', [
+                '-NoProfile', '-Command',
+                `Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { ($_.Name -eq 'chrome.exe' -or $_.Name -eq 'msedge.exe') -and $_.CommandLine -like '*wa_session*' -and $_.CommandLine -like '*${escapedDir.slice(-24)}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`
+            ], { timeout: 6000, windowsHide: true });
+        } catch {}
+    }
+    const sessionSub = path.join(waSessionDir, 'session');
+    for (const f of ['lockfile', 'SingletonLock', 'SingletonCookie', 'SingletonSocket']) {
+        try {
+            const p = path.join(sessionSub, f);
+            if (fs.existsSync(p)) fs.unlinkSync(p);
+        } catch {}
+    }
 }
 
 function startWhatsAppClient() {
