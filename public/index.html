@@ -1210,6 +1210,85 @@
       display: none;
     }
 
+    /* Desktop-first fluid & multi-resolution responsiveness (1024px to 1920px+) */
+    .workspace,
+    .panel {
+      max-width: 100%;
+    }
+
+    .row {
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .row > label,
+    .row > div {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .modal-backdrop > .panel {
+      max-width: 96vw !important;
+      max-height: 92vh !important;
+    }
+
+    @media (min-width: 1600px) {
+      .workspace {
+        padding: 16px 22px;
+      }
+
+      .kpi-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 1480px) {
+      .sidebar {
+        width: 190px;
+        min-width: 190px;
+      }
+
+      .right-panel {
+        width: 168px;
+        min-width: 168px;
+      }
+
+      .topbar-right {
+        gap: 3px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .tb-btn {
+        padding: 4px 6px;
+        font-size: 10.5px;
+      }
+    }
+
+    @media (max-width: 1280px) {
+      .sidebar {
+        width: 174px;
+        min-width: 174px;
+      }
+
+      .right-panel {
+        width: 148px;
+        min-width: 148px;
+      }
+
+      .workspace {
+        padding: 10px 12px;
+      }
+
+      .mb-hdr-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
     @media (max-width: 1100px) {
       .topbar {
         min-width: 0;
@@ -2522,13 +2601,15 @@
               </div>
               <div class="mb-field"><span>Doctor Name</span><input id="sale-doc" list="doc-list"
                   placeholder="Dr. Name (Req. H/H1)"><datalist id="doc-list"></datalist></div>
-              <div class="mb-field" style="gap:6px;">
+              <div class="mb-field">
                 <span>Auto Reminder</span>
-                <label style="display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">
-                  <input type="checkbox" id="sale-auto-reminder" checked style="width:auto;"> Set
-                </label>
-                <input id="sale-reminder-days" type="number" min="1" max="365" value="30" title="Reminder Days" style="width:54px;text-align:center;">
-                <span style="font-size:11px;color:var(--muted);min-width:auto;">days</span>
+                <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;flex-wrap:nowrap;">
+                  <label style="display:inline-flex;flex-direction:row;align-items:center;gap:4px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;margin:0;">
+                    <input type="checkbox" id="sale-auto-reminder" checked style="flex:0 0 auto;width:auto;margin:0;"> Set
+                  </label>
+                  <input id="sale-reminder-days" type="number" min="1" max="365" value="30" title="Reminder Days" style="flex:0 0 auto;width:54px;text-align:center;padding:3px 4px;">
+                  <span style="width:auto;min-width:0;font-size:11.5px;color:var(--muted);">days</span>
+                </div>
               </div>
 
               <div class="mb-field" style="grid-column:1 / -1;position:relative;">
@@ -2614,8 +2695,12 @@
                 <button type="button" class="mb-btn" id="btn-sale-next" title="Load Next Saved Bill / New Bill">Next ▶</button>
                 <span id="sale-edit-badge" class="pill warn hidden"></span>
               </div>
-              <div style="font-size:16px;font-weight:700;">Invoice Value : <span id="sale-net"
-                  style="color:#1e293b;font-size:18px;">₹ 0.00</span></div>
+              <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;">
+                <div style="font-size:13.5px;font-weight:700;">Net Profit : <span id="sale-profit"
+                    style="color:#16a34a;font-size:15px;">₹ 0.00</span></div>
+                <div style="font-size:16px;font-weight:700;">Invoice Value : <span id="sale-net"
+                    style="color:#1e293b;font-size:18px;">₹ 0.00</span></div>
+              </div>
             </div>
             <div id="sale-msg" style="padding:0 12px 8px;"></div>
           </div>
@@ -5439,6 +5524,7 @@
               batches, batch_id: fefo.batch_id,
               qty_packs: 1, qty_loose: 0,
               rate: defaultRate,
+              purchase_rate: Number(fefo.purchase_rate || it.purchase_rate || 0),
               discount_percent: Number(it.discount_percent || 0),
               gst_percent: Number(it.gst_percent ?? 12),
             });
@@ -5492,15 +5578,21 @@
       const billType = $('#sale-type').value;
       const taxMode = $('#sale-tax-mode').value;
       const isInter = Boolean(billType === 'gst' && storeSettings.state_code && cust && cust.state_code && storeSettings.state_code !== cust.state_code);
-      let sub = 0, disc = 0, cgst = 0, sgst = 0, igst = 0, exactNet = 0;
+      let sub = 0, disc = 0, cgst = 0, sgst = 0, igst = 0, exactNet = 0, totalCost = 0;
       saleLines.forEach((l, i) => {
         const c = calcSaleLine(l, billType, taxMode);
         sub += c.gross; disc += c.dAmt; exactNet += c.total;
         if (isInter) igst += c.taxAmt; else { cgst += c.taxAmt / 2; sgst += c.taxAmt / 2; }
+        const units = Number(l.qty_packs || 0) * l.units_per_pack + Number(l.qty_loose || 0);
+        const packEq = units / l.units_per_pack;
+        const b = (l.batches || []).find(x => x.batch_id === Number(l.batch_id)) || (l.batches && l.batches[0]);
+        const costRate = Number((b && b.purchase_rate) || l.purchase_rate || 0);
+        totalCost += packEq * costRate;
         const amtCell = $(`#sale-tbody td[data-amt="${i}"] strong`);
         if (amtCell) amtCell.textContent = '₹' + c.total.toFixed(2);
       });
       const otherAmt = Number(($('#sale-other') && $('#sale-other').value) || 0);
+      const medProfit = exactNet - totalCost;
       exactNet += otherAmt;
       const net = Math.round(exactNet);
       $('#sale-sub').textContent = money(sub);
@@ -5510,6 +5602,10 @@
       $('#sale-igst').textContent = money(igst);
       $('#sale-round').textContent = money(net - exactNet);
       $('#sale-net').textContent = money(net);
+      if ($('#sale-profit')) {
+        $('#sale-profit').textContent = money(medProfit);
+        $('#sale-profit').style.color = medProfit >= 0 ? '#16a34a' : '#dc2626';
+      }
       if ($('#sale-pay-mode').value !== 'credit') $('#sale-paid').value = net;
       const due = Math.max(0, net - Number($('#sale-paid').value || 0));
       $('#sale-due').textContent = money(due);
