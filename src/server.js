@@ -736,6 +736,137 @@ app.patch('/api/purchases/:id/payment', (req, res) => {
     res.json({ ok: true, paid_amount: +paid.toFixed(2), payment_mode: mode });
 });
 
+function purgeExpiredDeletedPurchases() {
+    try {
+        db.prepare("DELETE FROM deleted_purchases_backup WHERE expires_at <= datetime('now')").run();
+    } catch {}
+}
+purgeExpiredDeletedPurchases();
+
+app.get('/api/purchases/deleted', (req, res) => {
+    purgeExpiredDeletedPurchases();
+    const rows = db.prepare(`
+        SELECT id, original_purchase_id, bill_no, supplier_id, supplier_name, supplier_bill_no, bill_date, net_amount, deleted_at, expires_at,
+               CAST(MAX(0, CEIL(julianday(expires_at) - julianday('now'))) AS INTEGER) AS days_left
+        FROM deleted_purchases_backup
+        ORDER BY id DESC
+    `).all();
+    res.json(rows);
+});
+
+app.post('/api/purchases/deleted/:backupId/restore', (req, res) => {
+    purgeExpiredDeletedPurchases();
+    const bak = db.prepare('SELECT * FROM deleted_purchases_backup WHERE id=?').get(req.params.backupId);
+    if (!bak) return res.status(404).json({ error: 'Deleted backup not found or expired' });
+    const data = JSON.parse(bak.payload_json || '{}');
+    const bill = data.bill || {};
+    const items = Array.isArray(data.items) ? data.items : [];
+    const sourceTable = data.source_table || null;
+
+    try {
+        const result = db.transaction(() => {
+            let supplierId = Number(bill.supplier_id || 0);
+            if (!supplierId || !db.prepare('SELECT id FROM parties WHERE id=?').get(supplierId)) {
+                const exSup = db.prepare("SELECT id FROM parties WHERE type='supplier' AND LOWER(TRIM(name))=LOWER(TRIM(?)) LIMIT 1").get(bak.supplier_name || 'Supplier');
+                supplierId = exSup ? exSup.id : Number(db.prepare("INSERT INTO parties (name, type, state_code) VALUES (?, 'supplier', '24')").run(bak.supplier_name || 'Supplier').lastInsertRowid);
+            }
+            let billNo = String(bill.bill_no || bak.bill_no || '').trim();
+            if (!billNo || db.prepare('SELECT id FROM purchases WHERE bill_no=?').get(billNo)) {
+                const nextId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM purchases').get().n;
+                billNo = `${billNo ? billNo + '-R' : 'PUR-'}${String(nextId).padStart(4, '0')}`;
+            }
+
+            const pRes = db.prepare(`INSERT INTO purchases (bill_no, supplier_id, supplier_bill_no, bill_date, bill_type, subtotal, discount_amount, cgst, sgst, igst, round_off, net_amount, payment_mode, paid_amount, notes)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+                billNo, supplierId, String(bill.supplier_bill_no || ''), bill.bill_date || bak.bill_date, bill.bill_type || 'gst',
+                Number(bill.subtotal || 0), Number(bill.discount_amount || 0), Number(bill.cgst || 0), Number(bill.sgst || 0), Number(bill.igst || 0),
+                Number(bill.round_off || 0), Number(bill.net_amount || 0), bill.payment_mode || 'credit', Number(bill.paid_amount || 0), String(bill.notes || '')
+            );
+            const purchaseId = Number(pRes.lastInsertRowid);
+
+            const findBatch = db.prepare('SELECT id FROM batches WHERE item_id=? AND batch_no=? AND expiry=?');
+            const insBatch = db.prepare('INSERT INTO batches (item_id, batch_no, expiry, mrp, purchase_rate) VALUES (?,?,?,?,?)');
+            const insItem = db.prepare(`INSERT INTO purchase_items (purchase_id, item_id, batch_id, batch_no, expiry, qty, free_qty, mrp, purchase_rate, discount_percent, gst_percent, taxable_amount, cgst, sgst, igst, total_amount)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+            const insMov = db.prepare('INSERT INTO stock_movements (batch_id, qty, reason, ref_type, ref_id) VALUES (?,?,?,?,?)');
+            const findItem = db.prepare('SELECT id, units_per_pack FROM items WHERE id=?');
+
+            for (const it of items) {
+                const itemRow = findItem.get(it.item_id);
+                if (!itemRow) continue;
+                let batch = findBatch.get(it.item_id, it.batch_no, it.expiry);
+                let batchId = batch ? batch.id : Number(insBatch.run(it.item_id, it.batch_no, it.expiry, Number(it.mrp || 0), Number(it.purchase_rate || 0)).lastInsertRowid);
+                insItem.run(
+                    purchaseId, it.item_id, batchId, it.batch_no, it.expiry,
+                    Number(it.qty || 0), Number(it.free_qty || 0), Number(it.mrp || 0), Number(it.purchase_rate || 0),
+                    Number(it.discount_percent || 0), Number(it.gst_percent || 0),
+                    Number(it.taxable_amount || 0), Number(it.cgst || 0), Number(it.sgst || 0), Number(it.igst || 0), Number(it.total_amount || 0)
+                );
+                const units = (Number(it.qty || 0) + Number(it.free_qty || 0)) * Math.max(1, itemRow.units_per_pack || 1);
+                insMov.run(batchId, units, 'purchase', 'purchase', purchaseId);
+            }
+            if (sourceTable && Array.isArray(sourceTable.columns)) {
+                billTable.saveSourceTable(db, purchaseId, sourceTable);
+            }
+            db.prepare('DELETE FROM deleted_purchases_backup WHERE id=?').run(bak.id);
+            return { id: purchaseId, bill_no: billNo };
+        })();
+        res.json({ ok: true, ...result });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+app.delete('/api/purchases/deleted/:backupId', (req, res) => {
+    db.prepare('DELETE FROM deleted_purchases_backup WHERE id=?').run(req.params.backupId);
+    res.json({ ok: true });
+});
+
+app.delete('/api/purchases/:id', (req, res) => {
+    purgeExpiredDeletedPurchases();
+    const purchaseId = Number(req.params.id);
+    const bill = db.prepare(`
+        SELECT p.*, pt.name AS supplier_name
+        FROM purchases p LEFT JOIN parties pt ON pt.id = p.supplier_id
+        WHERE p.id=?
+    `).get(purchaseId);
+    if (!bill) return res.status(404).json({ error: 'Purchase bill not found' });
+
+    try {
+        db.transaction(() => {
+            const items = db.prepare('SELECT * FROM purchase_items WHERE purchase_id=?').all(purchaseId);
+            const sourceTable = billTable.loadSourceTable(db, purchaseId);
+            db.prepare(`
+                INSERT INTO deleted_purchases_backup
+                  (original_purchase_id, bill_no, supplier_id, supplier_name, supplier_bill_no, bill_date, net_amount, payload_json)
+                VALUES (?,?,?,?,?,?,?,?)
+            `).run(
+                purchaseId, bill.bill_no, bill.supplier_id, bill.supplier_name || '', bill.supplier_bill_no || '',
+                bill.bill_date || '', Number(bill.net_amount || 0), JSON.stringify({ bill, items, source_table: sourceTable })
+            );
+
+            const hadOwnMovements = db.prepare("SELECT COUNT(*) AS n FROM stock_movements WHERE ref_type='purchase' AND ref_id=?").get(purchaseId).n > 0;
+            if (hadOwnMovements) {
+                db.prepare("DELETE FROM stock_movements WHERE ref_type='purchase' AND ref_id=?").run(purchaseId);
+            } else {
+                const insMov = db.prepare('INSERT INTO stock_movements (batch_id, qty, reason, ref_type, ref_id) VALUES (?,?,?,?,?)');
+                const itemUpp = db.prepare('SELECT units_per_pack FROM items WHERE id=?');
+                for (const oi of items) {
+                    const upp = Math.max(1, itemUpp.get(oi.item_id)?.units_per_pack || 1);
+                    const units = (Number(oi.qty || 0) + Number(oi.free_qty || 0)) * upp;
+                    if (units > 0 && oi.batch_id) insMov.run(oi.batch_id, -units, 'purchase_delete', 'purchase_delete', purchaseId);
+                }
+            }
+            try { db.prepare('DELETE FROM purchase_source_tables WHERE purchase_id=?').run(purchaseId); } catch {}
+            db.prepare('DELETE FROM purchase_items WHERE purchase_id=?').run(purchaseId);
+            db.prepare('DELETE FROM purchases WHERE id=?').run(purchaseId);
+        })();
+        res.json({ ok: true, bill_no: bill.bill_no });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 app.get('/api/purchases/:id', (req, res) => {
     const bill = db.prepare(`
     SELECT p.*, pt.name AS supplier_name, pt.gstin AS supplier_gstin, pt.dl_no AS supplier_dl_no

@@ -405,6 +405,19 @@ CREATE TABLE IF NOT EXISTS customer_reminders (
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS deleted_purchases_backup (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  original_purchase_id INTEGER,
+  bill_no TEXT NOT NULL DEFAULT '',
+  supplier_id INTEGER,
+  supplier_name TEXT NOT NULL DEFAULT '',
+  supplier_bill_no TEXT NOT NULL DEFAULT '',
+  bill_date TEXT NOT NULL DEFAULT '',
+  net_amount REAL NOT NULL DEFAULT 0,
+  payload_json TEXT NOT NULL,
+  deleted_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL DEFAULT (datetime('now', '+7 days'))
+);
 `);
 
 const syncDefaults = {

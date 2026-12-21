@@ -2152,6 +2152,7 @@
     [data-theme="charcoal-night"] #pur-ac tbody tr:hover:not(.sel),
     [data-theme="charcoal-night"] .ac-item:hover:not(.sel),
     [data-theme="charcoal-night"] .sr-opt:hover {
+      background: #2f3642;
       background: #2f3642 !important;
     }
 
@@ -4153,6 +4154,9 @@
               <button type="button" class="small" id="btn-pur-sup-due"
                 style="height:33px;padding:0 12px;font-weight:600;border-color:var(--err);color:var(--err);"
                 onclick="toggleSupplierDues()">Supplier-wise Due</button>
+              <button type="button" class="small" id="btn-pur-deleted-backup"
+                style="height:33px;padding:0 12px;font-weight:600;"
+                onclick="openDeletedPurchasesModal()">🗑 Deleted Backup (7d) <span id="pur-deleted-count" class="pill hidden">0</span></button>
             </div>
             <div
               style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px;">
@@ -4642,6 +4646,40 @@
           <button type="button" class="primary" id="btn-pur-ed-save" onclick="savePurEditModal()">✅ Update Purchase
             Bill</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Deleted Purchase Bills (7-Day Backup) Modal -->
+  <div class="modal-backdrop hidden" id="pur-deleted-modal">
+    <div class="panel" style="width:980px;max-width:96vw;max-height:90vh;display:flex;flex-direction:column;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">
+        <div>
+          <h3 style="margin:0;">Deleted Purchase Bills Backup (7 Days)</h3>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px;">Accidentally deleted purchase bills stay here for 7 days and are automatically removed after 7 days.</div>
+        </div>
+        <button type="button" class="small" onclick="$('#pur-deleted-modal').classList.add('hidden')">✕</button>
+      </div>
+      <div id="pur-deleted-msg" style="margin-bottom:6px;"></div>
+      <div style="flex:1;min-height:180px;overflow:auto;border:1px solid var(--line);border-radius:5px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Bill No</th>
+              <th>Supplier</th>
+              <th>Sup. Bill No</th>
+              <th>Bill Date</th>
+              <th>Net Amount</th>
+              <th>Deleted On</th>
+              <th>Auto-Delete In</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="pur-deleted-tbody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+        <button type="button" class="small" onclick="$('#pur-deleted-modal').classList.add('hidden')">Close</button>
       </div>
     </div>
   </div>
@@ -5262,7 +5300,155 @@
       w.document.write(`<!doctype html><html><head><title>Label</title><style>
     body{font:12px Arial,sans-serif;margin:10px} .lbl{border:1px dashed #333;padding:8px;width:220px;text-align:center}
     .code{font:18px/1.2 monospace;letter-spacing:2px;margin:6px 0;font-weight:700}
-</head><body><div class="lbl">
+    /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
+    [data-theme="charcoal-night"] {
+      color-scheme: dark;
+    }
+
+    [data-theme="charcoal-night"] button,
+    [data-theme="charcoal-night"] button.small,
+    [data-theme="charcoal-night"] .mb-btn {
+      background: #2c323d;
+      color: #e2e8f0;
+      border-color: #3e4656;
+    }
+
+    [data-theme="charcoal-night"] button:hover,
+    [data-theme="charcoal-night"] button.small:hover,
+    [data-theme="charcoal-night"] .mb-btn:hover {
+      background: #363e4c;
+      color: #ffffff;
+    }
+
+    [data-theme="charcoal-night"] button.primary,
+    [data-theme="charcoal-night"] button.primary:hover {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    [data-theme="charcoal-night"] button[style*="background:#dcfce7"] {
+      background: rgba(34, 197, 94, 0.2) !important;
+      color: #86efac !important;
+      border-color: rgba(34, 197, 94, 0.4) !important;
+    }
+
+    [data-theme="charcoal-night"] table,
+    [data-theme="charcoal-night"] td {
+      color: #d8dee9;
+      border-color: #323844;
+    }
+
+    [data-theme="charcoal-night"] .ac-item,
+    [data-theme="charcoal-night"] .sr-opt {
+      background: #22262e;
+      color: #d8dee9;
+      border-color: #323844;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel,
+    [data-theme="charcoal-night"] .ac-item.sel,
+    [data-theme="charcoal-night"] tbody tr.sel {
+      background: #2d4c7a !important;
+      color: #ffffff !important;
+      box-shadow: inset 3px 0 0 #60a5fa;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] .ac-item.sel small {
+      color: #e0f2fe !important;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] #po-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] #pur-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] .ac-item:hover:not(.sel),
+    [data-theme="charcoal-night"] .sr-opt:hover {
+      background: #2f3642;
+      background: #2f3642 !important;
+    }
+
+    [data-theme="charcoal-night"] .msg {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .msg.err {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .panel,
+    [data-theme="charcoal-night"] .kpi,
+    [data-theme="charcoal-night"] .right-panel,
+    [data-theme="charcoal-night"] .mb-bill-win,
+    [data-theme="charcoal-night"] .mb-info-boxes,
+    [data-theme="charcoal-night"] .mb-box,
+    [data-theme="charcoal-night"] .mb-grid-wrap,
+    [data-theme="charcoal-night"] .mb-info-box,
+    [data-theme="charcoal-night"] .mb-kpi-card,
+    [data-theme="charcoal-night"] .modal-backdrop > .panel {
+      background: #22262e !important;
+      color: #d8dee9 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] th,
+    [data-theme="charcoal-night"] thead,
+    [data-theme="charcoal-night"] .rp-head,
+    [data-theme="charcoal-night"] .mb-bill-tabbar,
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tabs-bar,
+    [data-theme="charcoal-night"] .mb-tab,
+    [data-theme="charcoal-night"] .mb-tab.on,
+    [data-theme="charcoal-night"] .mb-hdr-grid,
+    [data-theme="charcoal-night"] .mb-grid th,
+    [data-theme="charcoal-night"] .mb-grid-foot,
+    [data-theme="charcoal-night"] .mb-sum-bar,
+    [data-theme="charcoal-night"] .mb-action-bar,
+    [data-theme="charcoal-night"] .sc-card,
+    [data-theme="charcoal-night"] .tab-btn {
+      background: #282d37 !important;
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tab.on {
+      background: #22262e !important;
+      border-bottom-color: #22262e !important;
+      color: #60a5fa !important;
+    }
+
+    [data-theme="charcoal-night"] .brand {
+      background: #1c2026 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-grid-foot *,
+    [data-theme="charcoal-night"] .mb-sum-bar *,
+    [data-theme="charcoal-night"] .mb-tabs-bar * {
+    [data-theme="charcoal-night"] .mb-tabs-bar *,
+    [data-theme="charcoal-night"] .mb-bal-bar,
+    [data-theme="charcoal-night"] .mb-box-title {
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
+      background: #2b2920 !important;
+      color: #fde68a !important;
+    }
+  </style></head><body><div class="lbl">
     <div style="font-weight:700">${esc($('#hdr-company').textContent)}</div>
     <div>${esc(it.name)} (${esc(it.pack)})</div>
     <div class="code">*${esc(code)}*</div>
@@ -6885,7 +7071,155 @@
         td{padding:3px 2px;font-size:10.5px;vertical-align:top;border-bottom:1px dotted #ddd}
         .tot{background:#f1f5f9;padding:6px;border-radius:4px;margin-top:6px;border:1px solid #cbd5e1}
       </style></head><body>
-</head><body>
+        /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
+    [data-theme="charcoal-night"] {
+      color-scheme: dark;
+    }
+
+    [data-theme="charcoal-night"] button,
+    [data-theme="charcoal-night"] button.small,
+    [data-theme="charcoal-night"] .mb-btn {
+      background: #2c323d;
+      color: #e2e8f0;
+      border-color: #3e4656;
+    }
+
+    [data-theme="charcoal-night"] button:hover,
+    [data-theme="charcoal-night"] button.small:hover,
+    [data-theme="charcoal-night"] .mb-btn:hover {
+      background: #363e4c;
+      color: #ffffff;
+    }
+
+    [data-theme="charcoal-night"] button.primary,
+    [data-theme="charcoal-night"] button.primary:hover {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    [data-theme="charcoal-night"] button[style*="background:#dcfce7"] {
+      background: rgba(34, 197, 94, 0.2) !important;
+      color: #86efac !important;
+      border-color: rgba(34, 197, 94, 0.4) !important;
+    }
+
+    [data-theme="charcoal-night"] table,
+    [data-theme="charcoal-night"] td {
+      color: #d8dee9;
+      border-color: #323844;
+    }
+
+    [data-theme="charcoal-night"] .ac-item,
+    [data-theme="charcoal-night"] .sr-opt {
+      background: #22262e;
+      color: #d8dee9;
+      border-color: #323844;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel,
+    [data-theme="charcoal-night"] .ac-item.sel,
+    [data-theme="charcoal-night"] tbody tr.sel {
+      background: #2d4c7a !important;
+      color: #ffffff !important;
+      box-shadow: inset 3px 0 0 #60a5fa;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] .ac-item.sel small {
+      color: #e0f2fe !important;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] #po-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] #pur-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] .ac-item:hover:not(.sel),
+    [data-theme="charcoal-night"] .sr-opt:hover {
+      background: #2f3642;
+      background: #2f3642 !important;
+    }
+
+    [data-theme="charcoal-night"] .msg {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .msg.err {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .panel,
+    [data-theme="charcoal-night"] .kpi,
+    [data-theme="charcoal-night"] .right-panel,
+    [data-theme="charcoal-night"] .mb-bill-win,
+    [data-theme="charcoal-night"] .mb-info-boxes,
+    [data-theme="charcoal-night"] .mb-box,
+    [data-theme="charcoal-night"] .mb-grid-wrap,
+    [data-theme="charcoal-night"] .mb-info-box,
+    [data-theme="charcoal-night"] .mb-kpi-card,
+    [data-theme="charcoal-night"] .modal-backdrop > .panel {
+      background: #22262e !important;
+      color: #d8dee9 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] th,
+    [data-theme="charcoal-night"] thead,
+    [data-theme="charcoal-night"] .rp-head,
+    [data-theme="charcoal-night"] .mb-bill-tabbar,
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tabs-bar,
+    [data-theme="charcoal-night"] .mb-tab,
+    [data-theme="charcoal-night"] .mb-tab.on,
+    [data-theme="charcoal-night"] .mb-hdr-grid,
+    [data-theme="charcoal-night"] .mb-grid th,
+    [data-theme="charcoal-night"] .mb-grid-foot,
+    [data-theme="charcoal-night"] .mb-sum-bar,
+    [data-theme="charcoal-night"] .mb-action-bar,
+    [data-theme="charcoal-night"] .sc-card,
+    [data-theme="charcoal-night"] .tab-btn {
+      background: #282d37 !important;
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tab.on {
+      background: #22262e !important;
+      border-bottom-color: #22262e !important;
+      color: #60a5fa !important;
+    }
+
+    [data-theme="charcoal-night"] .brand {
+      background: #1c2026 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-grid-foot *,
+    [data-theme="charcoal-night"] .mb-sum-bar *,
+    [data-theme="charcoal-night"] .mb-tabs-bar * {
+    [data-theme="charcoal-night"] .mb-tabs-bar *,
+    [data-theme="charcoal-night"] .mb-bal-bar,
+    [data-theme="charcoal-night"] .mb-box-title {
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
+      background: #2b2920 !important;
+      color: #fde68a !important;
+    }
+  </style></head><body>
         <div style="display:flex;justify-content:center;margin-bottom:6px;">${logoBanner}</div>
         <div class="c">
           <h2>${esc(s.company_name || 'Shree Khodiyar Medical')}</h2>
@@ -6976,7 +7310,155 @@
         .net-val{font-size:18px;font-weight:900;color:#111}
         @media print{body{margin:0;max-width:100%}}
       </style></head><body>
-</head><body>
+        /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
+    [data-theme="charcoal-night"] {
+      color-scheme: dark;
+    }
+
+    [data-theme="charcoal-night"] button,
+    [data-theme="charcoal-night"] button.small,
+    [data-theme="charcoal-night"] .mb-btn {
+      background: #2c323d;
+      color: #e2e8f0;
+      border-color: #3e4656;
+    }
+
+    [data-theme="charcoal-night"] button:hover,
+    [data-theme="charcoal-night"] button.small:hover,
+    [data-theme="charcoal-night"] .mb-btn:hover {
+      background: #363e4c;
+      color: #ffffff;
+    }
+
+    [data-theme="charcoal-night"] button.primary,
+    [data-theme="charcoal-night"] button.primary:hover {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    [data-theme="charcoal-night"] button[style*="background:#dcfce7"] {
+      background: rgba(34, 197, 94, 0.2) !important;
+      color: #86efac !important;
+      border-color: rgba(34, 197, 94, 0.4) !important;
+    }
+
+    [data-theme="charcoal-night"] table,
+    [data-theme="charcoal-night"] td {
+      color: #d8dee9;
+      border-color: #323844;
+    }
+
+    [data-theme="charcoal-night"] .ac-item,
+    [data-theme="charcoal-night"] .sr-opt {
+      background: #22262e;
+      color: #d8dee9;
+      border-color: #323844;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel,
+    [data-theme="charcoal-night"] .ac-item.sel,
+    [data-theme="charcoal-night"] tbody tr.sel {
+      background: #2d4c7a !important;
+      color: #ffffff !important;
+      box-shadow: inset 3px 0 0 #60a5fa;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] .ac-item.sel small {
+      color: #e0f2fe !important;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] #po-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] #pur-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] .ac-item:hover:not(.sel),
+    [data-theme="charcoal-night"] .sr-opt:hover {
+      background: #2f3642;
+      background: #2f3642 !important;
+    }
+
+    [data-theme="charcoal-night"] .msg {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .msg.err {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .panel,
+    [data-theme="charcoal-night"] .kpi,
+    [data-theme="charcoal-night"] .right-panel,
+    [data-theme="charcoal-night"] .mb-bill-win,
+    [data-theme="charcoal-night"] .mb-info-boxes,
+    [data-theme="charcoal-night"] .mb-box,
+    [data-theme="charcoal-night"] .mb-grid-wrap,
+    [data-theme="charcoal-night"] .mb-info-box,
+    [data-theme="charcoal-night"] .mb-kpi-card,
+    [data-theme="charcoal-night"] .modal-backdrop > .panel {
+      background: #22262e !important;
+      color: #d8dee9 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] th,
+    [data-theme="charcoal-night"] thead,
+    [data-theme="charcoal-night"] .rp-head,
+    [data-theme="charcoal-night"] .mb-bill-tabbar,
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tabs-bar,
+    [data-theme="charcoal-night"] .mb-tab,
+    [data-theme="charcoal-night"] .mb-tab.on,
+    [data-theme="charcoal-night"] .mb-hdr-grid,
+    [data-theme="charcoal-night"] .mb-grid th,
+    [data-theme="charcoal-night"] .mb-grid-foot,
+    [data-theme="charcoal-night"] .mb-sum-bar,
+    [data-theme="charcoal-night"] .mb-action-bar,
+    [data-theme="charcoal-night"] .sc-card,
+    [data-theme="charcoal-night"] .tab-btn {
+      background: #282d37 !important;
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tab.on {
+      background: #22262e !important;
+      border-bottom-color: #22262e !important;
+      color: #60a5fa !important;
+    }
+
+    [data-theme="charcoal-night"] .brand {
+      background: #1c2026 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-grid-foot *,
+    [data-theme="charcoal-night"] .mb-sum-bar *,
+    [data-theme="charcoal-night"] .mb-tabs-bar * {
+    [data-theme="charcoal-night"] .mb-tabs-bar *,
+    [data-theme="charcoal-night"] .mb-bal-bar,
+    [data-theme="charcoal-night"] .mb-box-title {
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
+      background: #2b2920 !important;
+      color: #fde68a !important;
+    }
+  </style></head><body>
       <div class="sheet">
         <div class="hdr-row">
           <div class="hdr-brand">
@@ -7968,7 +8450,155 @@
         th{background:#f1f5f9;font-size:11px} .r{text-align:right}
         .tot{margin-top:10px;display:flex;justify-content:space-between;font-size:13px}
       </style></head><body>
-</head><body>
+        /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
+    [data-theme="charcoal-night"] {
+      color-scheme: dark;
+    }
+
+    [data-theme="charcoal-night"] button,
+    [data-theme="charcoal-night"] button.small,
+    [data-theme="charcoal-night"] .mb-btn {
+      background: #2c323d;
+      color: #e2e8f0;
+      border-color: #3e4656;
+    }
+
+    [data-theme="charcoal-night"] button:hover,
+    [data-theme="charcoal-night"] button.small:hover,
+    [data-theme="charcoal-night"] .mb-btn:hover {
+      background: #363e4c;
+      color: #ffffff;
+    }
+
+    [data-theme="charcoal-night"] button.primary,
+    [data-theme="charcoal-night"] button.primary:hover {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    [data-theme="charcoal-night"] button[style*="background:#dcfce7"] {
+      background: rgba(34, 197, 94, 0.2) !important;
+      color: #86efac !important;
+      border-color: rgba(34, 197, 94, 0.4) !important;
+    }
+
+    [data-theme="charcoal-night"] table,
+    [data-theme="charcoal-night"] td {
+      color: #d8dee9;
+      border-color: #323844;
+    }
+
+    [data-theme="charcoal-night"] .ac-item,
+    [data-theme="charcoal-night"] .sr-opt {
+      background: #22262e;
+      color: #d8dee9;
+      border-color: #323844;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel,
+    [data-theme="charcoal-night"] .ac-item.sel,
+    [data-theme="charcoal-night"] tbody tr.sel {
+      background: #2d4c7a !important;
+      color: #ffffff !important;
+      box-shadow: inset 3px 0 0 #60a5fa;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] .ac-item.sel small {
+      color: #e0f2fe !important;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] #po-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] #pur-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] .ac-item:hover:not(.sel),
+    [data-theme="charcoal-night"] .sr-opt:hover {
+      background: #2f3642;
+      background: #2f3642 !important;
+    }
+
+    [data-theme="charcoal-night"] .msg {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .msg.err {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .panel,
+    [data-theme="charcoal-night"] .kpi,
+    [data-theme="charcoal-night"] .right-panel,
+    [data-theme="charcoal-night"] .mb-bill-win,
+    [data-theme="charcoal-night"] .mb-info-boxes,
+    [data-theme="charcoal-night"] .mb-box,
+    [data-theme="charcoal-night"] .mb-grid-wrap,
+    [data-theme="charcoal-night"] .mb-info-box,
+    [data-theme="charcoal-night"] .mb-kpi-card,
+    [data-theme="charcoal-night"] .modal-backdrop > .panel {
+      background: #22262e !important;
+      color: #d8dee9 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] th,
+    [data-theme="charcoal-night"] thead,
+    [data-theme="charcoal-night"] .rp-head,
+    [data-theme="charcoal-night"] .mb-bill-tabbar,
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tabs-bar,
+    [data-theme="charcoal-night"] .mb-tab,
+    [data-theme="charcoal-night"] .mb-tab.on,
+    [data-theme="charcoal-night"] .mb-hdr-grid,
+    [data-theme="charcoal-night"] .mb-grid th,
+    [data-theme="charcoal-night"] .mb-grid-foot,
+    [data-theme="charcoal-night"] .mb-sum-bar,
+    [data-theme="charcoal-night"] .mb-action-bar,
+    [data-theme="charcoal-night"] .sc-card,
+    [data-theme="charcoal-night"] .tab-btn {
+      background: #282d37 !important;
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tab.on {
+      background: #22262e !important;
+      border-bottom-color: #22262e !important;
+      color: #60a5fa !important;
+    }
+
+    [data-theme="charcoal-night"] .brand {
+      background: #1c2026 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-grid-foot *,
+    [data-theme="charcoal-night"] .mb-sum-bar *,
+    [data-theme="charcoal-night"] .mb-tabs-bar * {
+    [data-theme="charcoal-night"] .mb-tabs-bar *,
+    [data-theme="charcoal-night"] .mb-bal-bar,
+    [data-theme="charcoal-night"] .mb-box-title {
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
+      background: #2b2920 !important;
+      color: #fde68a !important;
+    }
+  </style></head><body>
         <div class="hdr">
           <div><h2 style="margin:0">${esc(s.company_name || 'Shree Khodiyar Medical')}</h2><div>${esc(s.address || '')}${s.phone ? ' · Ph: ' + esc(s.phone) : ''}</div><div>GSTIN: ${esc(s.gstin || '-')} · DL: ${esc(s.dl_no || '-')}</div></div>
           <div style="text-align:right"><h3 style="margin:0">PURCHASE BILL (${bill.bill_type === 'non_gst' ? 'CHALLAN' : 'GST'})</h3><div>No: <b>${esc(bill.bill_no)}</b></div><div>Date: <b>${esc(bill.bill_date)}</b></div></div>
@@ -7999,7 +8629,155 @@
         th,td{border:1px solid #cbd5e1;padding:6px;text-align:left}
         th{background:#f1f5f9} .r{text-align:right}
       </style></head><body>
-</head><body>
+        /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
+    [data-theme="charcoal-night"] {
+      color-scheme: dark;
+    }
+
+    [data-theme="charcoal-night"] button,
+    [data-theme="charcoal-night"] button.small,
+    [data-theme="charcoal-night"] .mb-btn {
+      background: #2c323d;
+      color: #e2e8f0;
+      border-color: #3e4656;
+    }
+
+    [data-theme="charcoal-night"] button:hover,
+    [data-theme="charcoal-night"] button.small:hover,
+    [data-theme="charcoal-night"] .mb-btn:hover {
+      background: #363e4c;
+      color: #ffffff;
+    }
+
+    [data-theme="charcoal-night"] button.primary,
+    [data-theme="charcoal-night"] button.primary:hover {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    [data-theme="charcoal-night"] button[style*="background:#dcfce7"] {
+      background: rgba(34, 197, 94, 0.2) !important;
+      color: #86efac !important;
+      border-color: rgba(34, 197, 94, 0.4) !important;
+    }
+
+    [data-theme="charcoal-night"] table,
+    [data-theme="charcoal-night"] td {
+      color: #d8dee9;
+      border-color: #323844;
+    }
+
+    [data-theme="charcoal-night"] .ac-item,
+    [data-theme="charcoal-night"] .sr-opt {
+      background: #22262e;
+      color: #d8dee9;
+      border-color: #323844;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel,
+    [data-theme="charcoal-night"] .ac-item.sel,
+    [data-theme="charcoal-night"] tbody tr.sel {
+      background: #2d4c7a !important;
+      color: #ffffff !important;
+      box-shadow: inset 3px 0 0 #60a5fa;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel td,
+    [data-theme="charcoal-night"] #sale-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] #po-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] #pur-ac tbody tr.sel small,
+    [data-theme="charcoal-night"] .ac-item.sel small {
+      color: #e0f2fe !important;
+    }
+
+    [data-theme="charcoal-night"] #sale-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] #po-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] #pur-ac tbody tr:hover:not(.sel),
+    [data-theme="charcoal-night"] .ac-item:hover:not(.sel),
+    [data-theme="charcoal-night"] .sr-opt:hover {
+      background: #2f3642;
+      background: #2f3642 !important;
+    }
+
+    [data-theme="charcoal-night"] .msg {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .msg.err {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    [data-theme="charcoal-night"] .panel,
+    [data-theme="charcoal-night"] .kpi,
+    [data-theme="charcoal-night"] .right-panel,
+    [data-theme="charcoal-night"] .mb-bill-win,
+    [data-theme="charcoal-night"] .mb-info-boxes,
+    [data-theme="charcoal-night"] .mb-box,
+    [data-theme="charcoal-night"] .mb-grid-wrap,
+    [data-theme="charcoal-night"] .mb-info-box,
+    [data-theme="charcoal-night"] .mb-kpi-card,
+    [data-theme="charcoal-night"] .modal-backdrop > .panel {
+      background: #22262e !important;
+      color: #d8dee9 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] th,
+    [data-theme="charcoal-night"] thead,
+    [data-theme="charcoal-night"] .rp-head,
+    [data-theme="charcoal-night"] .mb-bill-tabbar,
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tabs-bar,
+    [data-theme="charcoal-night"] .mb-tab,
+    [data-theme="charcoal-night"] .mb-tab.on,
+    [data-theme="charcoal-night"] .mb-hdr-grid,
+    [data-theme="charcoal-night"] .mb-grid th,
+    [data-theme="charcoal-night"] .mb-grid-foot,
+    [data-theme="charcoal-night"] .mb-sum-bar,
+    [data-theme="charcoal-night"] .mb-action-bar,
+    [data-theme="charcoal-night"] .sc-card,
+    [data-theme="charcoal-night"] .tab-btn {
+      background: #282d37 !important;
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-bill-tab,
+    [data-theme="charcoal-night"] .mb-tab.on {
+      background: #22262e !important;
+      border-bottom-color: #22262e !important;
+      color: #60a5fa !important;
+    }
+
+    [data-theme="charcoal-night"] .brand {
+      background: #1c2026 !important;
+      border-color: #323844 !important;
+    }
+
+    [data-theme="charcoal-night"] .mb-grid-foot *,
+    [data-theme="charcoal-night"] .mb-sum-bar *,
+    [data-theme="charcoal-night"] .mb-tabs-bar * {
+    [data-theme="charcoal-night"] .mb-tabs-bar *,
+    [data-theme="charcoal-night"] .mb-bal-bar,
+    [data-theme="charcoal-night"] .mb-box-title {
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
+
+    [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
+      background: #2b2920 !important;
+      color: #fde68a !important;
+    }
+  </style></head><body>
         <div class="hdr">
           <div><h2 style="margin:0">${esc(s.company_name || 'Shree Khodiyar Medical')}</h2><div>${esc(s.address || '')}${s.phone ? ' · Ph: ' + esc(s.phone) : ''}</div></div>
           <div style="text-align:right"><h3 style="margin:0">PURCHASE ORDER</h3><div>PO No: <b>${esc(po.po_no)}</b></div><div>Date: <b>${esc(po.po_date)}</b>${po.expected_date ? ' · Exp: <b>' + esc(po.expected_date) + '</b>' : ''}</div></div>
@@ -8039,9 +8817,10 @@
         return `<tr>
     <td><b>${esc(p.bill_no)}</b></td><td>${esc(p.bill_date)}</td><td>${esc(p.supplier_name)}</td><td>${esc(p.supplier_bill_no)}</td>
     <td>${p.item_count}</td><td><span class="pill">${p.payment_mode}</span></td><td><strong>${money(net)}</strong></td><td>${stPill}</td>
-    <td><button class="small" onclick="viewPurchaseDetail(${p.id})">View</button> <button class="small" onclick="openPurEditModal(${p.id})">Edit</button> <button class="small" onclick="printPurchaseBill(${p.id})">Print</button> <button class="small" onclick="openPayModal('purchases',${p.id},'${esc(p.bill_no)}',${net},${pd},'${p.payment_mode}')">Pay/Edit</button></td></tr>`;
+    <td><button class="small" onclick="viewPurchaseDetail(${p.id})">View</button> <button class="small" onclick="openPurEditModal(${p.id})">Edit</button> <button class="small" onclick="printPurchaseBill(${p.id})">Print</button> <button class="small" onclick="openPayModal('purchases',${p.id},'${esc(p.bill_no)}',${net},${pd},'${p.payment_mode}')">Pay/Edit</button> <button class="small" style="color:var(--err);border-color:#fca5a5;" onclick="deletePurchaseBill(${p.id},'${esc(p.bill_no)}','${esc(p.supplier_name)}',${net})">Delete</button></td></tr>`;
       }).join('')
         : '<tr><td colspan="9" style="color:var(--muted)">No purchase bills match your filter.</td></tr>';
+      refreshDeletedPurCount();
       if ($('#pur-list-sum')) $('#pur-list-sum').innerHTML = `Showing <b>${list.length}</b> of <b>${purTotal.toLocaleString('en-IN')}</b> bills &nbsp;|&nbsp; Page Total: <b>${money(tot)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> &nbsp;|&nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;
       const totalPages = Math.max(1, Math.ceil(purTotal / limit));
       const from = purTotal ? offset + 1 : 0;
@@ -8333,6 +9112,73 @@
     if ($('#pur-list-period')) $('#pur-list-period').onchange = () => { purPage = 0; loadPurchaseList(); };
     if ($('#pur-list-status')) $('#pur-list-status').onchange = () => { purPage = 0; loadPurchaseList(); };
     let plTimer; if ($('#pur-list-q')) $('#pur-list-q').oninput = () => { clearTimeout(plTimer); plTimer = setTimeout(() => { purPage = 0; loadPurchaseList(); }, 150); };
+    async function refreshDeletedPurCount() {
+      try {
+        const list = await api('/api/purchases/deleted');
+        const badge = $('#pur-deleted-count');
+        if (badge) {
+          badge.textContent = String(list.length || 0);
+          badge.classList.toggle('hidden', !(list.length > 0));
+        }
+      } catch {}
+    }
+
+    async function deletePurchaseBill(id, billNo, supName, net) {
+      if (!confirm(`Confirmation 1 of 2:\nAre you sure you want to delete Purchase Bill ${billNo} (${supName}, ${money(net)})?\n\nIt will be moved to Deleted Backup for 7 days.`)) return;
+      if (!confirm(`Confirmation 2 of 2 (Final):\nDeleting ${billNo} will remove it from Purchase Bill List and reverse its added stock.\n\nClick OK to move it to 7-day backup.`)) return;
+      try {
+        await api('/api/purchases/' + id, { method: 'DELETE' });
+        if ($('#pur-list-msg')) $('#pur-list-msg').innerHTML = `<div class="msg">Deleted <b>${esc(billNo)}</b> (saved in 7-day Deleted Backup).</div>`;
+        await loadPurchaseList();
+      } catch (err) {
+        alert('Delete failed: ' + err.message);
+      }
+    }
+
+    async function openDeletedPurchasesModal() {
+      if ($('#pur-deleted-msg')) $('#pur-deleted-msg').innerHTML = '';
+      $('#pur-deleted-modal').classList.remove('hidden');
+      const tb = $('#pur-deleted-tbody');
+      if (tb) tb.innerHTML = '<tr><td colspan="8" style="color:var(--muted)">Loading...</td></tr>';
+      try {
+        const list = await api('/api/purchases/deleted');
+        const badge = $('#pur-deleted-count');
+        if (badge) { badge.textContent = String(list.length); badge.classList.toggle('hidden', !(list.length > 0)); }
+        tb.innerHTML = list.length ? list.map(b => `<tr>
+          <td><b>${esc(b.bill_no)}</b></td>
+          <td>${esc(b.supplier_name)}</td>
+          <td>${esc(b.supplier_bill_no || '-')}</td>
+          <td>${esc(b.bill_date || '-')}</td>
+          <td><strong>${money(b.net_amount)}</strong></td>
+          <td><small>${esc(b.deleted_at || '')}</small></td>
+          <td><span class="pill warn">${b.days_left} day(s) left</span></td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="small primary" onclick="restoreDeletedPurchase(${b.id})">♻ Restore</button>
+            <button type="button" class="small" style="color:var(--err);" onclick="purgeDeletedPurchase(${b.id})">Delete Forever</button>
+          </td>
+        </tr>`).join('') : '<tr><td colspan="8" style="color:var(--muted)">No deleted purchase bills in 7-day backup.</td></tr>';
+      } catch (err) {
+        if ($('#pur-deleted-msg')) $('#pur-deleted-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      }
+    }
+
+    async function restoreDeletedPurchase(backupId) {
+      try {
+        const res = await api(`/api/purchases/deleted/${backupId}/restore`, { method: 'POST' });
+        if ($('#pur-deleted-msg')) $('#pur-deleted-msg').innerHTML = `<div class="msg">Restored Purchase Bill <b>${esc(res.bill_no)}</b>!</div>`;
+        await openDeletedPurchasesModal();
+        await loadPurchaseList();
+      } catch (err) {
+        if ($('#pur-deleted-msg')) $('#pur-deleted-msg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`;
+      }
+    }
+
+    async function purgeDeletedPurchase(backupId) {
+      if (!confirm('Permanently delete this backup? This cannot be undone.')) return;
+      await api(`/api/purchases/deleted/${backupId}`, { method: 'DELETE' });
+      await openDeletedPurchasesModal();
+    }
+
     async function viewPurchaseDetail(id) {
       curPurDetailIdx = purListRows.findIndex(r => r.id === Number(id));
       const b = await api('/api/purchases/' + id);
