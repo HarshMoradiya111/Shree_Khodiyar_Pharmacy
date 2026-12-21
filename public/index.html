@@ -3024,6 +3024,7 @@
                 <button type="button" class="primary" id="btn-sync-now">🔄 Sync Now (Pull + Push)</button>
                 <button type="button" id="btn-sync-pull">⬇️ Pull Only</button>
                 <button type="button" id="btn-sync-push">⬆️ Push Only</button>
+                <button type="button" id="btn-sync-push-pur-pay" title="Push all supplier paid/due statuses from this PC to GitHub">💳 Push Supplier Payments</button>
               </div>
             </div>
             <div id="sync-msg" style="margin-top:8px;"></div>
@@ -4407,6 +4408,9 @@
               <button type="button" class="small" id="btn-pur-deleted-backup"
                 style="height:33px;padding:0 12px;font-weight:600;" onclick="openDeletedPurchasesModal()">🗑 Deleted
                 Backup (7d) <span id="pur-deleted-count" class="pill hidden">0</span></button>
+              <button type="button" class="small" id="btn-pur-recent-paid"
+                style="height:33px;padding:0 12px;font-weight:600;border-color:var(--ok);color:var(--ok);"
+                onclick="openRecentSupplierPaidModal()">💳 Recently Paid Suppliers</button>
             </div>
             <div
               style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px;">
@@ -4437,6 +4441,7 @@
                 <label style="flex-direction:row;align-items:center;gap:5px;margin:0;cursor:pointer;">
                   <input type="checkbox" id="pur-sup-due-only" checked style="min-width:auto;"> Only Pending Due
                 </label>
+                <button type="button" class="small" style="border-color:var(--accent);color:var(--accent);font-weight:600;" onclick="pushPurchasePaymentsToCloud(this)" title="Push all supplier paid/due statuses from this PC to GitHub sync">☁ Sync Paid Status</button>
                 <button type="button" class="small" onclick="loadSupplierDues()">Refresh</button>
                 <button type="button" class="small" onclick="toggleSupplierDues(false)">Close</button>
               </div>
@@ -4931,6 +4936,59 @@
       </div>
       <div style="display:flex;justify-content:flex-end;margin-top:10px;">
         <button type="button" class="small" onclick="$('#pur-deleted-modal').classList.add('hidden')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recently Paid Suppliers (Date & Time Wise) Modal -->
+  <div class="modal-backdrop hidden" id="pur-recent-paid-modal">
+    <div class="panel" style="width:min(1020px,96vw);max-height:88vh;display:flex;flex-direction:column;">
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h3 style="margin:0;">💳 Recently Paid Suppliers (Date &amp; Time Wise)</h3>
+          <div style="font-size:12px;color:var(--muted);">Shows supplier payments from Mark All Paid, Mark Selected
+            Paid, Pay/Edit &amp; Undo sorted newest first.</div>
+        </div>
+        <button type="button" class="small" onclick="$('#pur-recent-paid-modal').classList.add('hidden')">✕</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px;">
+        <div class="field" style="flex:1;min-width:190px;margin:0;">
+          <label style="font-size:11px;">Search Supplier / Bill No</label>
+          <input id="pur-rp-q" placeholder="Supplier name or bill no..." style="height:32px;">
+        </div>
+        <div class="field" style="width:140px;margin:0;">
+          <label style="font-size:11px;">From Date</label>
+          <input id="pur-rp-from" type="date" style="height:32px;">
+        </div>
+        <div class="field" style="width:140px;margin:0;">
+          <label style="font-size:11px;">To Date</label>
+          <input id="pur-rp-to" type="date" style="height:32px;">
+        </div>
+        <button type="button" class="small" style="height:32px;"
+          onclick="$('#pur-rp-q').value='';$('#pur-rp-from').value='';$('#pur-rp-to').value='';loadRecentSupplierPaidModal();">Clear</button>
+        <button type="button" class="primary small" style="height:32px;"
+          onclick="loadRecentSupplierPaidModal()">Refresh</button>
+      </div>
+      <div id="pur-rp-sum" style="font-size:12.5px;color:var(--muted);margin-bottom:8px;"></div>
+      <div style="overflow:auto;flex:1;border:1px solid var(--border);border-radius:8px;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th>Date &amp; Time</th>
+              <th>Supplier</th>
+              <th>Bills</th>
+              <th>Bill No(s)</th>
+              <th>Mode</th>
+              <th>Amount</th>
+              <th>Type</th>
+            </tr>
+          </thead>
+          <tbody id="pur-rp-tbody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+        <button type="button" class="small" onclick="$('#pur-recent-paid-modal').classList.add('hidden')">Close</button>
       </div>
     </div>
   </div>
@@ -9647,6 +9705,20 @@
       if ($('#btn-pur-next')) $('#btn-pur-next').disabled = offset + list.length >= purTotal;
       loadSupplierDues(true);
     }
+    async function pushPurchasePaymentsToCloud(btn) {
+      if (!confirm('Push all supplier bill paid/due statuses from THIS PC to GitHub Sync?\n\nRun this on the PC with the correct supplier dues (e.g. Desktop), then click Sync / Pull on your other PC (Laptop).')) return;
+      const orig = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Pushing...'; }
+      try {
+        const res = await api('/api/sync/push-purchase-payments', { method: 'POST' });
+        alert(res.message || 'Pushed supplier payment statuses to GitHub.');
+      } catch (e) {
+        alert('Push failed: ' + e.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = orig; }
+      }
+    }
+
     async function loadSupplierDues(badgeOnly = false) {
       const period = $('#pur-list-period') ? $('#pur-list-period').value : 'all';
       const panelOpen = $('#pur-sup-due-panel') && !$('#pur-sup-due-panel').classList.contains('hidden');
@@ -9927,6 +9999,77 @@
     if ($('#pur-list-period')) $('#pur-list-period').onchange = () => { purPage = 0; loadPurchaseList(); };
     if ($('#pur-list-status')) $('#pur-list-status').onchange = () => { purPage = 0; loadPurchaseList(); };
     let plTimer; if ($('#pur-list-q')) $('#pur-list-q').oninput = () => { clearTimeout(plTimer); plTimer = setTimeout(() => { purPage = 0; loadPurchaseList(); }, 150); };
+    let purRpTimer;
+    function formatPaidDateTime(dtStr) {
+      const s = String(dtStr || '').trim();
+      if (!s) return '-';
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+      if (!m) return s;
+      const [, y, mo, d, hh, mm, ss] = m;
+      const h24 = Number(hh);
+      const ampm = h24 >= 12 ? 'PM' : 'AM';
+      const h12 = (h24 % 12) || 12;
+      return `${d}/${mo}/${y} ${String(h12).padStart(2, '0')}:${mm}${ss ? ':' + ss : ''} ${ampm}`;
+    }
+
+    async function openRecentSupplierPaidModal() {
+      $('#pur-recent-paid-modal').classList.remove('hidden');
+      if ($('#pur-rp-q') && !$('#pur-rp-q').dataset.bound) {
+        $('#pur-rp-q').dataset.bound = '1';
+        $('#pur-rp-q').oninput = () => { clearTimeout(purRpTimer); purRpTimer = setTimeout(loadRecentSupplierPaidModal, 180); };
+        $('#pur-rp-from').onchange = loadRecentSupplierPaidModal;
+        $('#pur-rp-to').onchange = loadRecentSupplierPaidModal;
+      }
+      await loadRecentSupplierPaidModal();
+    }
+
+    async function loadRecentSupplierPaidModal() {
+      const tbody = $('#pur-rp-tbody');
+      const sumEl = $('#pur-rp-sum');
+      if (!tbody) return;
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px;">Loading...</td></tr>';
+      try {
+        const params = new URLSearchParams();
+        const q = ($('#pur-rp-q') && $('#pur-rp-q').value || '').trim();
+        const from = ($('#pur-rp-from') && $('#pur-rp-from').value || '').trim();
+        const to = ($('#pur-rp-to') && $('#pur-rp-to').value || '').trim();
+        if (q) params.set('q', q);
+        if (from) params.set('from', from);
+        if (to) params.set('to', to);
+        const rows = await api('/api/purchases/recent-supplier-payments?' + params.toString());
+        if (!rows.length) {
+          if (sumEl) sumEl.innerHTML = 'Showing <b>0</b> payment entries';
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">No supplier payments recorded yet.</td></tr>';
+          return;
+        }
+        const totalAmt = rows.reduce((a, r) => a + Number(r.amount_paid || 0), 0);
+        if (sumEl) sumEl.innerHTML = `Showing <b>${rows.length}</b> payment entr${rows.length === 1 ? 'y' : 'ies'} &nbsp;|&nbsp; Net Paid Total: <b style="color:var(--ok);">${money(totalAmt)}</b>`;
+        const typeLabels = {
+          'pay-all': '<span class="pill ok">Mark All Paid</span>',
+          'pay-selected': '<span class="pill ok">Selected Paid</span>',
+          'single-pay': '<span class="pill">Pay / Edit</span>',
+          'undo-pay-all': '<span class="pill warn">Undo Paid</span>',
+        };
+        tbody.innerHTML = rows.map(r => {
+          const amt = Number(r.amount_paid || 0);
+          const amtStyle = amt < 0 ? 'color:var(--err);font-weight:700;' : 'color:var(--ok);font-weight:700;';
+          const typeBadge = typeLabels[r.action_type] || `<span class="pill">${esc(r.action_type || 'pay')}</span>`;
+          return `<tr>
+            <td style="white-space:nowrap;font-size:12px;"><b>${esc(formatPaidDateTime(r.paid_at))}</b></td>
+            <td><b>${esc(r.supplier_name || '-')}</b></td>
+            <td><span class="pill">${Number(r.bill_count || 0)}</span></td>
+            <td style="font-size:11.5px;max-width:260px;word-break:break-word;">${esc(r.bill_nos || '-')}</td>
+            <td><span class="pill">${esc(r.payment_mode || '-')}</span></td>
+            <td style="${amtStyle}">${money(amt)}</td>
+            <td>${typeBadge}</td>
+          </tr>`;
+        }).join('');
+      } catch (e) {
+        if (sumEl) sumEl.textContent = '';
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--err);padding:16px;">${esc(e.message)}</td></tr>`;
+      }
+    }
+
     async function refreshDeletedPurCount() {
       try {
         const list = await api('/api/purchases/deleted');
@@ -10173,6 +10316,7 @@
     $('#btn-sync-now').onclick = () => runSyncAction('/api/sync/now', 'Syncing with GitHub');
     $('#btn-sync-pull').onclick = () => runSyncAction('/api/sync/pull', 'Pulling changes');
     $('#btn-sync-push').onclick = () => runSyncAction('/api/sync/push', 'Pushing local changes');
+    if ($('#btn-sync-push-pur-pay')) $('#btn-sync-push-pur-pay').onclick = () => runSyncAction('/api/sync/push-purchase-payments', 'Pushing supplier payment statuses');
 
     $('#sync-history-body').addEventListener('click', async e => {
       const btn = e.target.closest('[data-del-sync]');

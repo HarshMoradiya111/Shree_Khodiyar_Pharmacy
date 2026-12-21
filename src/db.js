@@ -418,6 +418,17 @@ CREATE TABLE IF NOT EXISTS deleted_purchases_backup (
   deleted_at TEXT NOT NULL DEFAULT (datetime('now')),
   expires_at TEXT NOT NULL DEFAULT (datetime('now', '+7 days'))
 );
+CREATE TABLE IF NOT EXISTS supplier_payment_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  supplier_id INTEGER,
+  supplier_name TEXT NOT NULL DEFAULT '',
+  bill_count INTEGER NOT NULL DEFAULT 1,
+  bill_nos TEXT NOT NULL DEFAULT '',
+  amount_paid REAL NOT NULL DEFAULT 0,
+  payment_mode TEXT NOT NULL DEFAULT 'cash',
+  action_type TEXT NOT NULL DEFAULT 'paid',
+  paid_at TEXT NOT NULL DEFAULT (datetime('now', '+5 hours', '+30 minutes'))
+);
 `);
 
 const syncDefaults = {

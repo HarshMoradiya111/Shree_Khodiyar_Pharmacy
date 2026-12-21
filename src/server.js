@@ -674,9 +674,48 @@ app.get('/api/purchases/supplier-dues', (req, res) => {
 });
 
 function enqueuePurchasePaymentSync(purchaseId) {
-    const row = db.prepare('SELECT id, bill_no, paid_amount, payment_mode FROM purchases WHERE id=?').get(purchaseId);
-    if (row) db.enqueueSync('purchase', row.id, 'payment', { bill_no: row.bill_no, paid_amount: row.paid_amount, payment_mode: row.payment_mode });
+    const row = db.prepare('SELECT id, bill_no, supplier_bill_no, bill_date, net_amount, paid_amount, payment_mode FROM purchases WHERE id=?').get(purchaseId);
+    if (row) {
+        db.enqueueSync('purchase', row.id, 'payment', {
+            bill_no: row.bill_no,
+            supplier_bill_no: row.supplier_bill_no || '',
+            bill_date: row.bill_date || '',
+            net_amount: Number(row.net_amount || 0),
+            paid_amount: row.paid_amount,
+            payment_mode: row.payment_mode,
+        });
+    }
 }
+
+function logSupplierPayment({ supplier_id, supplier_name, bill_count = 1, bill_nos = '', amount_paid = 0, payment_mode = 'cash', action_type = 'paid' }) {
+    try {
+        db.prepare(`
+            INSERT INTO supplier_payment_log (supplier_id, supplier_name, bill_count, bill_nos, amount_paid, payment_mode, action_type)
+            VALUES (?,?,?,?,?,?,?)
+        `).run(
+            supplier_id || null,
+            String(supplier_name || '').trim() || 'Supplier',
+            Number(bill_count || 1),
+            String(bill_nos || '').slice(0, 500),
+            +Number(amount_paid || 0).toFixed(2),
+            String(payment_mode || 'cash'),
+            String(action_type || 'paid')
+        );
+    } catch {}
+}
+
+app.get('/api/purchases/recent-supplier-payments', (req, res) => {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '').trim()) ? String(req.query.from).trim() : '';
+    const to = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to || '').trim()) ? String(req.query.to).trim() : '';
+    let where = 'WHERE 1=1';
+    const params = [];
+    if (from) { where += ' AND date(paid_at) >= ?'; params.push(from); }
+    if (to) { where += ' AND date(paid_at) <= ?'; params.push(to); }
+    if (q) { where += ' AND (LOWER(supplier_name) LIKE ? OR LOWER(bill_nos) LIKE ?)'; params.push(`%${q}%`, `%${q}%`); }
+    const rows = db.prepare(`SELECT * FROM supplier_payment_log ${where} ORDER BY paid_at DESC, id DESC LIMIT 300`).all(...params);
+    res.json(rows);
+});
 
 app.post('/api/purchases/supplier/:supplierId/pay-all', (req, res) => {
     const supplierId = Number(req.params.supplierId);
@@ -694,7 +733,7 @@ app.post('/api/purchases/supplier/:supplierId/pay-all', (req, res) => {
 
     const result = db.transaction(() => {
         const affected = db.prepare(`
-            SELECT id, paid_amount, payment_mode, (net_amount - paid_amount) AS due
+            SELECT id, bill_no, paid_amount, payment_mode, (net_amount - paid_amount) AS due
             FROM purchases
             WHERE supplier_id = ? ${dateClause} ${idClause} AND (net_amount - paid_amount) > 0.01
         `).all(...queryParams);
@@ -704,6 +743,17 @@ app.post('/api/purchases/supplier/:supplierId/pay-all', (req, res) => {
             SET paid_amount = net_amount, payment_mode = ?
             WHERE supplier_id = ? ${dateClause} ${idClause} AND (net_amount - paid_amount) > 0.01
         `).run(...updParams);
+        if (r.changes > 0) {
+            logSupplierPayment({
+                supplier_id: supplierId,
+                supplier_name: supplier.name,
+                bill_count: r.changes,
+                bill_nos: affected.map(x => x.bill_no).slice(0, 12).join(', ') + (affected.length > 12 ? ` (+${affected.length - 12} more)` : ''),
+                amount_paid: totalDue,
+                payment_mode: mode,
+                action_type: 'paid',
+            });
+        }
         return {
             ok: true,
             supplier_name: supplier.name,
@@ -731,16 +781,40 @@ app.post('/api/purchases/supplier/:supplierId/undo-pay-all', (req, res) => {
         return count;
     })();
     for (const it of items) enqueuePurchasePaymentSync(Number(it.id));
+    if (restored > 0) {
+        const supName = db.prepare('SELECT name FROM parties WHERE id=?').get(supplierId)?.name || 'Supplier';
+        logSupplierPayment({
+            supplier_id: supplierId,
+            supplier_name: supName,
+            bill_count: restored,
+            bill_nos: `${restored} bill(s) restored to due`,
+            amount_paid: 0,
+            payment_mode: 'credit',
+            action_type: 'undo',
+        });
+    }
     res.json({ ok: true, restored_bills: restored });
 });
 
 app.patch('/api/purchases/:id/payment', (req, res) => {
-    const bill = db.prepare('SELECT id, bill_no, net_amount FROM purchases WHERE id=?').get(req.params.id);
+    const bill = db.prepare('SELECT p.id, p.bill_no, p.supplier_id, p.net_amount, p.paid_amount, pt.name AS supplier_name FROM purchases p LEFT JOIN parties pt ON pt.id=p.supplier_id WHERE p.id=?').get(req.params.id);
     if (!bill) return res.status(404).json({ error: 'Purchase bill not found' });
     const mode = ['credit', 'cash', 'bank', 'upi'].includes(req.body.payment_mode) ? req.body.payment_mode : 'cash';
     const paid = Math.max(0, Number(req.body.paid_amount ?? bill.net_amount));
+    const delta = +(paid - Number(bill.paid_amount || 0)).toFixed(2);
     db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=?').run(+paid.toFixed(2), mode, bill.id);
     enqueuePurchasePaymentSync(bill.id);
+    if (delta > 0.01) {
+        logSupplierPayment({
+            supplier_id: bill.supplier_id,
+            supplier_name: bill.supplier_name || 'Supplier',
+            bill_count: 1,
+            bill_nos: bill.bill_no,
+            amount_paid: delta,
+            payment_mode: mode,
+            action_type: 'paid',
+        });
+    }
     res.json({ ok: true, paid_amount: +paid.toFixed(2), payment_mode: mode });
 });
 
@@ -3744,10 +3818,25 @@ function applySyncChange(ch) {
 
     if (ch.entity_type === 'purchase' && ch.action === 'payment') {
         const pid = db.findLocalBySyncUuid('purchase', ch.sync_uuid)
-            || (p.bill_no ? db.prepare('SELECT id FROM purchases WHERE bill_no=? LIMIT 1').get(String(p.bill_no))?.id : null);
+            || (p.bill_no ? db.prepare('SELECT id FROM purchases WHERE bill_no=? LIMIT 1').get(String(p.bill_no))?.id : null)
+            || (p.supplier_bill_no && p.bill_date ? db.prepare('SELECT id FROM purchases WHERE supplier_bill_no=? AND bill_date=? AND ABS(net_amount - ?) < 0.05 LIMIT 1').get(String(p.supplier_bill_no), String(p.bill_date), Number(p.net_amount || 0))?.id : null);
         if (pid) {
             db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=?')
                 .run(Number(p.paid_amount || 0), String(p.payment_mode || 'cash'), pid);
+        }
+        return;
+    }
+
+    if (ch.entity_type === 'purchase' && ch.action === 'payment_snapshot') {
+        const items = Array.isArray(p.items) ? p.items : [];
+        const findByBillNo = db.prepare('SELECT id FROM purchases WHERE bill_no=? LIMIT 1');
+        const findByFallback = db.prepare('SELECT id FROM purchases WHERE supplier_bill_no=? AND bill_date=? AND ABS(net_amount - ?) < 0.05 LIMIT 1');
+        const updPay = db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=?');
+        for (const it of items) {
+            const pid = (it.u ? db.findLocalBySyncUuid('purchase', it.u) : null)
+                || (it.b ? findByBillNo.get(String(it.b))?.id : null)
+                || (it.sb && it.d ? findByFallback.get(String(it.sb), String(it.d), Number(it.n || 0))?.id : null);
+            if (pid) updPay.run(Number(it.p || 0), String(it.m || 'cash'), pid);
         }
         return;
     }
@@ -4008,6 +4097,51 @@ app.post('/api/sync/push', async (req, res) => {
 app.post('/api/sync/pull', async (req, res) => {
     try { res.json(await pullSyncFromGithub()); }
     catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/sync/push-purchase-payments', async (req, res) => {
+    try {
+        const cfg = getSyncConfig();
+        if (!cfg.repo || !cfg.token) throw new Error('Configure GitHub Repo and Token in Sync settings first');
+        const rows = db.prepare(`
+            SELECT p.bill_no AS b, p.supplier_bill_no AS sb, p.bill_date AS d,
+                   ROUND(p.net_amount, 2) AS n, ROUND(p.paid_amount, 2) AS p, p.payment_mode AS m,
+                   m.sync_uuid AS u
+            FROM purchases p
+            LEFT JOIN sync_map m ON m.entity_type='purchase' AND m.local_id=p.id
+            ORDER BY p.id ASC
+        `).all();
+        const items = rows.map(r => ({
+            b: r.b || '',
+            sb: r.sb || '',
+            d: r.d || '',
+            n: Number(r.n || 0),
+            p: Number(r.p || 0),
+            m: r.m || 'credit',
+            ...(r.u ? { u: r.u } : {}),
+        }));
+        const batchId = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+        const changes = [{
+            sync_uuid: `pur-pay-snap-${batchId}`,
+            entity_type: 'purchase',
+            action: 'payment_snapshot',
+            payload: { items },
+            created_at: new Date().toISOString(),
+        }];
+        const doc = { batch_id: batchId, device_id: cfg.device_id, created_at: new Date().toISOString(), changes };
+        const remotePath = `sync/${cfg.device_id}/${batchId}.json`;
+        await githubRequest(cfg, 'PUT', remotePath, {
+            message: `Sync purchase payment snapshot from ${cfg.device_id} (${items.length} bills)`,
+            content: Buffer.from(JSON.stringify(doc), 'utf8').toString('base64'),
+            branch: cfg.branch,
+        });
+        const summary = `payment snapshot (${items.length} bills)`;
+        db.prepare('INSERT INTO sync_history (batch_id, direction, device_id, remote_path, summary, record_count, status) VALUES (?,?,?,?,?,?,?)')
+            .run(batchId, 'push', cfg.device_id, remotePath, summary, items.length, 'ok');
+        res.json({ ok: true, pushed: items.length, batch_id: batchId, summary, message: `Pushed ${items.length} purchase payment statuses to GitHub. Now click Pull on your other PC!` });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
 });
 
 app.post('/api/sync/now', async (req, res) => {
