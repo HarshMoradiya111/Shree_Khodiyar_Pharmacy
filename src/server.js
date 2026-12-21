@@ -1891,6 +1891,17 @@ function resolveNewItemsForPurchase(rawItems) {
   });
 }
 
+function nextUniqueBillNo(table, prefix) {
+    let n = db.prepare(`SELECT COALESCE(MAX(id), 0) + 1 AS n FROM ${table}`).get().n;
+    const chk = db.prepare(`SELECT 1 FROM ${table} WHERE bill_no=? LIMIT 1`);
+    let billNo = `${prefix}${String(n).padStart(4, '0')}`;
+    while (chk.get(billNo)) {
+        n++;
+        billNo = `${prefix}${String(n).padStart(4, '0')}`;
+    }
+    return billNo;
+}
+
 app.post('/api/purchases/confirm-image', (req, res) => {
   const b = req.body || {};
   const rawItems = Array.isArray(b.items) ? b.items : [];
@@ -1919,9 +1930,8 @@ app.post('/api/purchases/confirm-image', (req, res) => {
     const { supplier, settings, billType, normalizedLines, subtotal, discountAmount, cgstSum, sgstSum, igstSum, netAmount, roundOff, paymentMode, paidAmount } = norm;
 
     const result = db.transaction(() => {
-      const nextId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM purchases').get().n;
       const prefix = billType === 'non_gst' ? 'CHL-PUR-' : (settings.purchase_prefix || 'PUR-');
-      const billNo = `${prefix}${String(nextId).padStart(4, '0')}`;
+      const billNo = nextUniqueBillNo('purchases', prefix);
 
       const pRes = db.prepare(`INSERT INTO purchases (bill_no, supplier_id, supplier_bill_no, bill_date, bill_type, subtotal, discount_amount, cgst, sgst, igst, round_off, net_amount, payment_mode, paid_amount, notes)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
@@ -2093,9 +2103,8 @@ app.post('/api/purchases', (req, res) => {
 
     try {
         const result = db.transaction(() => {
-            const nextId = (db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM purchases').get().n);
             const prefix = billType === 'non_gst' ? 'CHL-PUR-' : (settings.purchase_prefix || 'PUR-');
-            const billNo = (b.bill_no && String(b.bill_no).trim()) || `${prefix}${String(nextId).padStart(4, '0')}`;
+            const billNo = (b.bill_no && String(b.bill_no).trim()) || nextUniqueBillNo('purchases', prefix);
 
             const pRes = db.prepare(`INSERT INTO purchases (bill_no, supplier_id, supplier_bill_no, bill_date, bill_type, subtotal, discount_amount, cgst, sgst, igst, round_off, net_amount, payment_mode, paid_amount, notes)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
@@ -2615,9 +2624,8 @@ app.post('/api/sales', (req, res) => {
     try {
         const result = db.transaction(() => {
             validateAndDeductSaleStock(p.normalizedLines);
-            const nextId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM sales').get().n;
             const prefix = p.billType === 'non_gst' ? 'CHL-' : (p.settings.invoice_prefix || 'INV-');
-            const billNo = `${prefix}${String(nextId).padStart(4, '0')}`;
+            const billNo = nextUniqueBillNo('sales', prefix);
 
             const sRes = db.prepare(`INSERT INTO sales (bill_no, customer_id, customer_name, customer_phone, doctor_id, doctor_name, bill_date, bill_type, tax_mode, subtotal, discount_amount, cgst, sgst, igst, round_off, other_amount, net_amount, payment_mode, paid_amount, notes)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
