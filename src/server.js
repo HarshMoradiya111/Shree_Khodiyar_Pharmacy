@@ -4484,6 +4484,25 @@ function runCmdAsync(cmd, args, cwd) {
     });
 }
 
+app.get('/api/system/check-update', async (req, res) => {
+    const appRoot = path.join(__dirname, '..');
+    const hasGit = fs.existsSync(path.join(appRoot, '.git'));
+    if (!hasGit) return res.json({ available: false, behind: 0, latest_message: '' });
+    try {
+        await runCmdAsync('git', ['fetch', 'origin', APP_GITHUB_BRANCH], appRoot);
+        const { stdout: cntStr } = await runCmdAsync('git', ['rev-list', '--count', `HEAD..origin/${APP_GITHUB_BRANCH}`], appRoot);
+        const behind = parseInt(cntStr || '0', 10) || 0;
+        let latest_message = '';
+        if (behind > 0) {
+            const { stdout: msgStr } = await runCmdAsync('git', ['log', '-1', '--pretty=%s', `origin/${APP_GITHUB_BRANCH}`], appRoot);
+            latest_message = msgStr || '';
+        }
+        res.json({ available: behind > 0, behind, latest_message });
+    } catch {
+        res.json({ available: false, behind: 0, latest_message: '' });
+    }
+});
+
 app.post('/api/system/update-app', async (req, res) => {
     const appRoot = path.join(__dirname, '..');
     const hasGit = fs.existsSync(path.join(appRoot, '.git'));

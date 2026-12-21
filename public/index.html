@@ -2286,6 +2286,7 @@
         <button class="icon-btn" id="btn-app-update" onclick="updateAppFromGithub()"
           title="Pull Latest Code Changes from GitHub">
           <span class="ico">⬇</span><span>Update</span>
+          <span class="badge-count hidden" id="upd-hdr-badge">!</span>
         </button>
         <button class="icon-btn" onclick="openWaModal()" title="Link Store WhatsApp (QR Scan)">
           <span class="ico">💬</span><span>WA Link</span>
@@ -4155,8 +4156,8 @@
                 style="height:33px;padding:0 12px;font-weight:600;border-color:var(--err);color:var(--err);"
                 onclick="toggleSupplierDues()">Supplier-wise Due</button>
               <button type="button" class="small" id="btn-pur-deleted-backup"
-                style="height:33px;padding:0 12px;font-weight:600;"
-                onclick="openDeletedPurchasesModal()">🗑 Deleted Backup (7d) <span id="pur-deleted-count" class="pill hidden">0</span></button>
+                style="height:33px;padding:0 12px;font-weight:600;" onclick="openDeletedPurchasesModal()">🗑 Deleted
+                Backup (7d) <span id="pur-deleted-count" class="pill hidden">0</span></button>
             </div>
             <div
               style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px;">
@@ -4656,7 +4657,8 @@
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">
         <div>
           <h3 style="margin:0;">Deleted Purchase Bills Backup (7 Days)</h3>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px;">Accidentally deleted purchase bills stay here for 7 days and are automatically removed after 7 days.</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px;">Accidentally deleted purchase bills stay here
+            for 7 days and are automatically removed after 7 days.</div>
         </div>
         <button type="button" class="small" onclick="$('#pur-deleted-modal').classList.add('hidden')">✕</button>
       </div>
@@ -4681,6 +4683,26 @@
       <div style="display:flex;justify-content:flex-end;margin-top:10px;">
         <button type="button" class="small" onclick="$('#pur-deleted-modal').classList.add('hidden')">Close</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Animated Software Update Popup Modal -->
+  <div class="modal-backdrop hidden" id="app-update-modal">
+    <div class="panel upd-card">
+      <div class="upd-icon-ring" id="upd-icon-ring"><span id="upd-icon-glyph">⬇</span></div>
+      <h3 id="upd-modal-title" style="margin:0 0 6px;font-size:18px;">Software Update</h3>
+      <div id="upd-modal-sub" style="font-size:13px;color:var(--muted);line-height:1.45;">Checking for updates...</div>
+      <div id="upd-progress-wrap" class="hidden">
+        <div class="upd-bar-track"><div class="upd-bar-fill" id="upd-bar-fill"></div></div>
+        <div class="upd-steps">
+          <span id="upd-st-1">1. Connect</span>
+          <span id="upd-st-2">2. Download</span>
+          <span id="upd-st-3">3. Apply</span>
+          <span id="upd-st-4">4. Done</span>
+        </div>
+      </div>
+      <pre id="upd-modal-log" class="hidden" style="text-align:left;max-height:110px;overflow:auto;font-size:11px;padding:8px;border-radius:6px;background:#0f172a;color:#e2e8f0;margin:8px 0 0;white-space:pre-wrap;"></pre>
+      <div id="upd-modal-actions" style="display:flex;justify-content:center;gap:10px;margin-top:16px;"></div>
     </div>
   </div>
 
@@ -4857,26 +4879,132 @@
       $('#theme-select').value = t || 'blue';
     }
 
+    function setUpdModalState({ mode = 'progress', title = '', sub = '', pct = 0, step = 1, log = '', actionsHtml = '' }) {
+      const modal = $('#app-update-modal');
+      const ring = $('#upd-icon-ring');
+      const glyph = $('#upd-icon-glyph');
+      const pWrap = $('#upd-progress-wrap');
+      const bar = $('#upd-bar-fill');
+      const logEl = $('#upd-modal-log');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      ring.className = 'upd-icon-ring' + (mode === 'progress' ? ' anim' : (mode === 'done' ? ' done' : (mode === 'err' ? ' err' : '')));
+      glyph.textContent = mode === 'progress' ? '↻' : (mode === 'done' ? '✓' : (mode === 'err' ? '✕' : '⬇'));
+      $('#upd-modal-title').textContent = title;
+      $('#upd-modal-sub').innerHTML = sub;
+      pWrap.classList.toggle('hidden', mode === 'prompt');
+      if (bar) bar.style.width = `${pct}%`;
+      for (let i = 1; i <= 4; i++) {
+        const el = $(`#upd-st-${i}`);
+        if (!el) continue;
+        el.className = i < step || (mode === 'done' && i <= 4) ? 'done' : (i === step ? 'active' : '');
+      }
+      if (log) {
+        logEl.textContent = log;
+        logEl.classList.remove('hidden');
+      } else {
+        logEl.classList.add('hidden');
+      }
+      $('#upd-modal-actions').innerHTML = actionsHtml;
+    }
+
     async function updateAppFromGithub() {
       const btn = $('#btn-app-update');
-      if (btn) { btn.disabled = true; btn.querySelector('span:last-child').textContent = 'Updating...'; }
+      if (btn) { btn.disabled = true; btn.querySelector('span:nth-child(2)').textContent = 'Updating...'; }
+      let timer1, timer2;
       try {
+        setUpdModalState({
+          mode: 'progress',
+          title: 'Updating Software...',
+          sub: 'Connecting to GitHub and pulling the latest changes.',
+          pct: 20,
+          step: 1,
+        });
+        timer1 = setTimeout(() => setUpdModalState({
+          mode: 'progress',
+          title: 'Downloading Updates...',
+          sub: 'Fetching latest code and UI improvements...',
+          pct: 55,
+          step: 2,
+        }), 450);
+        timer2 = setTimeout(() => setUpdModalState({
+          mode: 'progress',
+          title: 'Applying Update...',
+          sub: 'Installing changes safely...',
+          pct: 82,
+          step: 3,
+        }), 1100);
+
         const res = await api('/api/system/update-app', { method: 'POST' });
+        clearTimeout(timer1); clearTimeout(timer2);
+        if ($('#upd-hdr-badge')) $('#upd-hdr-badge').classList.add('hidden');
+
         if (!res.updated) {
-          alert('Already up to date!\n\n' + (res.output || ''));
-        } else if (res.restartNeeded) {
-          alert('Code updated from GitHub!\nServer is restarting — page will reload in 3 seconds.');
-          setTimeout(() => location.reload(), 3000);
+          setUpdModalState({
+            mode: 'done',
+            title: 'Already Up to Date',
+            sub: 'Your software is already running the latest version.',
+            pct: 100,
+            step: 4,
+            log: res.output || '',
+            actionsHtml: `<button type="button" class="primary" onclick="$('#app-update-modal').classList.add('hidden')">OK</button>`,
+          });
         } else {
-          alert('Code updated from GitHub!\n\n' + (res.output || '') + '\n\nReloading page...');
-          location.reload();
+          let sec = res.restartNeeded ? 3 : 2;
+          const subMsg = res.restartNeeded
+            ? `Code updated from GitHub! Server is restarting — reloading in <b id="upd-cd">${sec}</b>s...`
+            : `Code updated from GitHub! Reloading page in <b id="upd-cd">${sec}</b>s...`;
+          setUpdModalState({
+            mode: 'done',
+            title: 'Update Complete!',
+            sub: subMsg,
+            pct: 100,
+            step: 4,
+            log: res.output || '',
+            actionsHtml: `<button type="button" class="primary" onclick="location.reload()">Reload Now</button>`,
+          });
+          const iv = setInterval(() => {
+            sec--;
+            const cd = $('#upd-cd');
+            if (cd) cd.textContent = String(Math.max(0, sec));
+            if (sec <= 0) { clearInterval(iv); location.reload(); }
+          }, 1000);
         }
       } catch (err) {
-        alert('Update failed: ' + (err.message || err));
+        clearTimeout(timer1); clearTimeout(timer2);
+        setUpdModalState({
+          mode: 'err',
+          title: 'Update Failed',
+          sub: esc(err.message || String(err)),
+          pct: 100,
+          step: 1,
+          actionsHtml: `<button type="button" class="small" onclick="$('#app-update-modal').classList.add('hidden')">Close</button> <button type="button" class="primary" onclick="updateAppFromGithub()">Retry</button>`,
+        });
       } finally {
-        if (btn) { btn.disabled = false; btn.querySelector('span:last-child').textContent = 'Update'; }
+        if (btn) { btn.disabled = false; btn.querySelector('span:nth-child(2)').textContent = 'Update'; }
       }
     }
+
+    async function checkForAppUpdateOnStartup() {
+      try {
+        const res = await api('/api/system/check-update');
+        const badge = $('#upd-hdr-badge');
+        if (badge) {
+          badge.textContent = res.behind > 0 ? String(res.behind) : '!';
+          badge.classList.toggle('hidden', !res.available);
+        }
+        if (res.available && !sessionStorage.getItem('skm_upd_prompted')) {
+          sessionStorage.setItem('skm_upd_prompted', '1');
+          setUpdModalState({
+            mode: 'prompt',
+            title: 'Software Update Available',
+            sub: `<b>${res.behind}</b> new update(s) available on GitHub${res.latest_message ? `<br><small style="color:var(--accent)">"${esc(res.latest_message)}"</small>` : ''}`,
+            actionsHtml: `<button type="button" class="small" onclick="$('#app-update-modal').classList.add('hidden')">Later</button> <button type="button" class="primary" onclick="updateAppFromGithub()">⬇ Update Now</button>`,
+          });
+        }
+      } catch {}
+    }
+    setTimeout(() => { if ($('#login-overlay')?.classList.contains('hidden')) checkForAppUpdateOnStartup(); }, 2500);
 
     async function triggerFullBackup() {
       const st = $('#backup-status');
@@ -5447,6 +5575,87 @@
     [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
       background: #2b2920 !important;
       color: #fde68a !important;
+    }
+
+    @keyframes updPopIn {
+      0% { opacity: 0; transform: scale(0.88) translateY(12px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes updSpin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes updPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 125, 221, 0.35); }
+      50% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(59, 125, 221, 0); }
+    }
+    .upd-card {
+      width: 440px;
+      max-width: 94vw;
+      text-align: center;
+      padding: 24px 22px !important;
+      border-radius: 12px !important;
+      animation: updPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .upd-icon-ring {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 14px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      transition: background 0.3s, color 0.3s;
+    }
+    .upd-icon-ring.anim {
+      animation: updPulse 1.5s infinite;
+    }
+    .upd-icon-ring.anim span {
+      display: inline-block;
+      animation: updSpin 1.1s linear infinite;
+    }
+    .upd-icon-ring.done {
+      background: #dcfce7;
+      color: #16a34a;
+      animation: none;
+    }
+    .upd-icon-ring.err {
+      background: #fee2e2;
+      color: #dc2626;
+      animation: none;
+    }
+    .upd-bar-track {
+      width: 100%;
+      height: 9px;
+      background: var(--line);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 14px 0 10px;
+    }
+    .upd-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), #22c55e);
+      border-radius: 999px;
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .upd-steps {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .upd-steps span.active {
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .upd-steps span.done {
+      color: var(--ok);
+      font-weight: 700;
     }
   </style></head><body><div class="lbl">
     <div style="font-weight:700">${esc($('#hdr-company').textContent)}</div>
@@ -7219,6 +7428,87 @@
       background: #2b2920 !important;
       color: #fde68a !important;
     }
+
+    @keyframes updPopIn {
+      0% { opacity: 0; transform: scale(0.88) translateY(12px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes updSpin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes updPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 125, 221, 0.35); }
+      50% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(59, 125, 221, 0); }
+    }
+    .upd-card {
+      width: 440px;
+      max-width: 94vw;
+      text-align: center;
+      padding: 24px 22px !important;
+      border-radius: 12px !important;
+      animation: updPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .upd-icon-ring {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 14px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      transition: background 0.3s, color 0.3s;
+    }
+    .upd-icon-ring.anim {
+      animation: updPulse 1.5s infinite;
+    }
+    .upd-icon-ring.anim span {
+      display: inline-block;
+      animation: updSpin 1.1s linear infinite;
+    }
+    .upd-icon-ring.done {
+      background: #dcfce7;
+      color: #16a34a;
+      animation: none;
+    }
+    .upd-icon-ring.err {
+      background: #fee2e2;
+      color: #dc2626;
+      animation: none;
+    }
+    .upd-bar-track {
+      width: 100%;
+      height: 9px;
+      background: var(--line);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 14px 0 10px;
+    }
+    .upd-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), #22c55e);
+      border-radius: 999px;
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .upd-steps {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .upd-steps span.active {
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .upd-steps span.done {
+      color: var(--ok);
+      font-weight: 700;
+    }
   </style></head><body>
         <div style="display:flex;justify-content:center;margin-bottom:6px;">${logoBanner}</div>
         <div class="c">
@@ -7457,6 +7747,87 @@
     [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
       background: #2b2920 !important;
       color: #fde68a !important;
+    }
+
+    @keyframes updPopIn {
+      0% { opacity: 0; transform: scale(0.88) translateY(12px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes updSpin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes updPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 125, 221, 0.35); }
+      50% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(59, 125, 221, 0); }
+    }
+    .upd-card {
+      width: 440px;
+      max-width: 94vw;
+      text-align: center;
+      padding: 24px 22px !important;
+      border-radius: 12px !important;
+      animation: updPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .upd-icon-ring {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 14px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      transition: background 0.3s, color 0.3s;
+    }
+    .upd-icon-ring.anim {
+      animation: updPulse 1.5s infinite;
+    }
+    .upd-icon-ring.anim span {
+      display: inline-block;
+      animation: updSpin 1.1s linear infinite;
+    }
+    .upd-icon-ring.done {
+      background: #dcfce7;
+      color: #16a34a;
+      animation: none;
+    }
+    .upd-icon-ring.err {
+      background: #fee2e2;
+      color: #dc2626;
+      animation: none;
+    }
+    .upd-bar-track {
+      width: 100%;
+      height: 9px;
+      background: var(--line);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 14px 0 10px;
+    }
+    .upd-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), #22c55e);
+      border-radius: 999px;
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .upd-steps {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .upd-steps span.active {
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .upd-steps span.done {
+      color: var(--ok);
+      font-weight: 700;
     }
   </style></head><body>
       <div class="sheet">
@@ -8598,6 +8969,87 @@
       background: #2b2920 !important;
       color: #fde68a !important;
     }
+
+    @keyframes updPopIn {
+      0% { opacity: 0; transform: scale(0.88) translateY(12px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes updSpin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes updPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 125, 221, 0.35); }
+      50% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(59, 125, 221, 0); }
+    }
+    .upd-card {
+      width: 440px;
+      max-width: 94vw;
+      text-align: center;
+      padding: 24px 22px !important;
+      border-radius: 12px !important;
+      animation: updPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .upd-icon-ring {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 14px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      transition: background 0.3s, color 0.3s;
+    }
+    .upd-icon-ring.anim {
+      animation: updPulse 1.5s infinite;
+    }
+    .upd-icon-ring.anim span {
+      display: inline-block;
+      animation: updSpin 1.1s linear infinite;
+    }
+    .upd-icon-ring.done {
+      background: #dcfce7;
+      color: #16a34a;
+      animation: none;
+    }
+    .upd-icon-ring.err {
+      background: #fee2e2;
+      color: #dc2626;
+      animation: none;
+    }
+    .upd-bar-track {
+      width: 100%;
+      height: 9px;
+      background: var(--line);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 14px 0 10px;
+    }
+    .upd-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), #22c55e);
+      border-radius: 999px;
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .upd-steps {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .upd-steps span.active {
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .upd-steps span.done {
+      color: var(--ok);
+      font-weight: 700;
+    }
   </style></head><body>
         <div class="hdr">
           <div><h2 style="margin:0">${esc(s.company_name || 'Shree Khodiyar Medical')}</h2><div>${esc(s.address || '')}${s.phone ? ' · Ph: ' + esc(s.phone) : ''}</div><div>GSTIN: ${esc(s.gstin || '-')} · DL: ${esc(s.dl_no || '-')}</div></div>
@@ -8777,6 +9229,87 @@
       background: #2b2920 !important;
       color: #fde68a !important;
     }
+
+    @keyframes updPopIn {
+      0% { opacity: 0; transform: scale(0.88) translateY(12px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes updSpin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes updPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 125, 221, 0.35); }
+      50% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(59, 125, 221, 0); }
+    }
+    .upd-card {
+      width: 440px;
+      max-width: 94vw;
+      text-align: center;
+      padding: 24px 22px !important;
+      border-radius: 12px !important;
+      animation: updPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .upd-icon-ring {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 14px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      transition: background 0.3s, color 0.3s;
+    }
+    .upd-icon-ring.anim {
+      animation: updPulse 1.5s infinite;
+    }
+    .upd-icon-ring.anim span {
+      display: inline-block;
+      animation: updSpin 1.1s linear infinite;
+    }
+    .upd-icon-ring.done {
+      background: #dcfce7;
+      color: #16a34a;
+      animation: none;
+    }
+    .upd-icon-ring.err {
+      background: #fee2e2;
+      color: #dc2626;
+      animation: none;
+    }
+    .upd-bar-track {
+      width: 100%;
+      height: 9px;
+      background: var(--line);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 14px 0 10px;
+    }
+    .upd-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), #22c55e);
+      border-radius: 999px;
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .upd-steps {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .upd-steps span.active {
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .upd-steps span.done {
+      color: var(--ok);
+      font-weight: 700;
+    }
   </style></head><body>
         <div class="hdr">
           <div><h2 style="margin:0">${esc(s.company_name || 'Shree Khodiyar Medical')}</h2><div>${esc(s.address || '')}${s.phone ? ' · Ph: ' + esc(s.phone) : ''}</div></div>
@@ -8817,16 +9350,17 @@
         return `<tr>
     <td><b>${esc(p.bill_no)}</b></td><td>${esc(p.bill_date)}</td><td>${esc(p.supplier_name)}</td><td>${esc(p.supplier_bill_no)}</td>
     <td>${p.item_count}</td><td><span class="pill">${p.payment_mode}</span></td><td><strong>${money(net)}</strong></td><td>${stPill}</td>
-    <td><button class="small" onclick="viewPurchaseDetail(${p.id})">View</button> <button class="small" onclick="openPurEditModal(${p.id})">Edit</button> <button class="small" onclick="printPurchaseBill(${p.id})">Print</button> <button class="small" onclick="openPayModal('purchases',${p.id},'${esc(p.bill_no)}',${net},${pd},'${p.payment_mode}')">Pay/Edit</button> <button class="small" style="color:var(--err);border-color:#fca5a5;" onclick="deletePurchaseBill(${p.id},'${esc(p.bill_no)}','${esc(p.supplier_name)}',${net})">Delete</button></td></tr>`;
+    <td><button class="small" onclick="viewPurchaseDetail(${p.id})">View</button> <button class="small" onclick="openPurEditModal(${p.id})">Edit</button> <button class="small" onclick="printPurchaseBill(${p.id})">Print</button> <button class="small" onclick="openPayModal('purchases',${p.id},'${esc(p.bill_no)}',${net},${pd},'${p.payment_mode}')">Pay/Edit</button></td></tr>`;
+        <td><button class="small" onclick="viewPurchaseDetail(${p.id})">View</button> <button class="small" onclick="openPurEditModal(${p.id})">Edit</button> <button class="small" onclick="printPurchaseBill(${p.id})">Print</button> <button class="small" onclick="openPayModal('purchases',${p.id},'${esc(p.bill_no)}',${net},${pd},'${p.payment_mode}')">Pay/Edit</button> <button class="small" style="color:var(--err);border-color:#fca5a5;" onclick="deletePurchaseBill(${p.id},'${esc(p.bill_no)}','${esc(p.supplier_name)}',${net})">Delete</button></td></tr > `;
       }).join('')
         : '<tr><td colspan="9" style="color:var(--muted)">No purchase bills match your filter.</td></tr>';
       refreshDeletedPurCount();
-      if ($('#pur-list-sum')) $('#pur-list-sum').innerHTML = `Showing <b>${list.length}</b> of <b>${purTotal.toLocaleString('en-IN')}</b> bills &nbsp;|&nbsp; Page Total: <b>${money(tot)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> &nbsp;|&nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;
+      if ($('#pur-list-sum')) $('#pur-list-sum').innerHTML = `Showing < b > ${ list.length }</b > of < b > ${ purTotal.toLocaleString('en-IN') }</b > bills & nbsp;|& nbsp; Page Total: <b>${money(tot)}</b> & nbsp;|& nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> & nbsp;|& nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;
       const totalPages = Math.max(1, Math.ceil(purTotal / limit));
       const from = purTotal ? offset + 1 : 0;
       const to = Math.min(offset + list.length, purTotal);
       if ($('#pur-pager-info')) {
-        $('#pur-pager-info').textContent = `Showing ${from.toLocaleString('en-IN')}–${to.toLocaleString('en-IN')} of ${purTotal.toLocaleString('en-IN')} bills · Page ${purPage + 1} of ${totalPages.toLocaleString('en-IN')}`;
+        $('#pur-pager-info').textContent = `Showing ${ from.toLocaleString('en-IN') }–${ to.toLocaleString('en-IN') } of ${ purTotal.toLocaleString('en-IN') } bills · Page ${ purPage + 1 } of ${ totalPages.toLocaleString('en-IN') } `;
       }
       if ($('#btn-pur-prev')) $('#btn-pur-prev').disabled = purPage <= 0;
       if ($('#btn-pur-next')) $('#btn-pur-next').disabled = offset + list.length >= purTotal;
@@ -8838,7 +9372,7 @@
       if (badgeOnly && !panelOpen) {
         const res = await api('/api/purchases/supplier-dues?' + new URLSearchParams({ period, onlyDue: '1' }).toString());
         if ($('#btn-pur-sup-due')) {
-          $('#btn-pur-sup-due').innerHTML = `Supplier-wise Due <span class="pill err" style="margin-left:4px;">${money(res.grand_due || 0)}</span>`;
+          $('#btn-pur-sup-due').innerHTML = `Supplier - wise Due < span class="pill err" style = "margin-left:4px;" > ${ money(res.grand_due || 0) }</span > `;
         }
         return;
       }
@@ -8846,18 +9380,18 @@
       const onlyDue = $('#pur-sup-due-only') ? ($('#pur-sup-due-only').checked ? '1' : '0') : '1';
       const res = await api('/api/purchases/supplier-dues?' + new URLSearchParams({ q, period, onlyDue }).toString());
       if ($('#btn-pur-sup-due') && onlyDue === '1' && !q) {
-        $('#btn-pur-sup-due').innerHTML = `Supplier-wise Due <span class="pill err" style="margin-left:4px;">${money(res.grand_due || 0)}</span>`;
+        $('#btn-pur-sup-due').innerHTML = `Supplier - wise Due < span class="pill err" style = "margin-left:4px;" > ${ money(res.grand_due || 0) }</span > `;
       }
       if ($('#pur-sup-due-summary')) {
-        $('#pur-sup-due-summary').innerHTML = `Suppliers: <b>${res.supplier_count}</b> &nbsp;|&nbsp; Pending Bills: <b>${Number(res.due_bill_count || 0).toLocaleString('en-IN')}</b> &nbsp;|&nbsp; Total Purchase: <b>${money(res.grand_net || 0)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(res.grand_paid || 0)}</b> &nbsp;|&nbsp; Total Pending Due: <b style="color:var(--err)">${money(res.grand_due || 0)}</b>`;
+        $('#pur-sup-due-summary').innerHTML = `Suppliers: <b>${res.supplier_count}</b> & nbsp;|& nbsp; Pending Bills: <b>${Number(res.due_bill_count || 0).toLocaleString('en-IN')}</b> & nbsp;|& nbsp; Total Purchase: <b>${money(res.grand_net || 0)}</b> & nbsp;|& nbsp; Paid: <b style="color:var(--ok)">${money(res.grand_paid || 0)}</b> & nbsp;|& nbsp; Total Pending Due: <b style="color:var(--err)">${money(res.grand_due || 0)}</b>`;
       }
       const rows = res.suppliers || [];
       if ($('#pur-sup-due-tbody')) {
         $('#pur-sup-due-tbody').innerHTML = rows.length ? rows.map((s, idx) => {
           const due = Number(s.total_due || 0);
           const safeName = esc(s.supplier_name).replace(/'/g, "\\'");
-          const metaParts = [s.phone ? `📞 ${esc(s.phone)}` : '', s.last_bill_date ? `Last: ${esc(s.last_bill_date)}` : ''].filter(Boolean);
-          return `<tr>
+          const metaParts = [s.phone ? `📞 ${ esc(s.phone) } ` : '', s.last_bill_date ? `Last: ${ esc(s.last_bill_date) } ` : ''].filter(Boolean);
+          return `< tr >
             <td>${idx + 1}</td>
             <td><b>${esc(s.supplier_name)}</b>${metaParts.length ? `<br><small style="color:var(--muted)">${metaParts.join(' · ')}</small>` : ''}</td>
             <td><span class="pill ${s.due_bills > 0 ? 'warn' : ''}">${s.due_bills}</span> <small style="color:var(--muted)">/ ${s.total_bills}</small></td>
@@ -8871,7 +9405,7 @@
                 ${due > 0.01 ? `<button type="button" class="small" style="background:#dcfce7;color:#166534;border-color:#86efac;font-weight:600;" onclick="markSupplierAllPaid(${s.supplier_id}, '${safeName}', ${s.due_bills}, ${due})">Mark All Paid</button>` : ''}
               </div>
             </td>
-          </tr>`;
+          </tr > `;
         }).join('') : '<tr><td colspan="7" style="color:var(--muted)">No suppliers match your filter.</td></tr>';
       }
     }
@@ -8887,7 +9421,7 @@
       purSupplierFilterName = supplierName || '';
       if (onlyDueBills && $('#pur-list-status')) $('#pur-list-status').value = 'due';
       if ($('#pur-sup-filter-chip') && $('#pur-sup-filter-name')) {
-        $('#pur-sup-filter-name').textContent = `Supplier: ${purSupplierFilterName}`;
+        $('#pur-sup-filter-name').textContent = `Supplier: ${ purSupplierFilterName } `;
         $('#pur-sup-filter-chip').classList.remove('hidden');
       }
       purPage = 0;
@@ -8909,7 +9443,7 @@
       if ($('#sup-bills-pay-mode') && $('#pur-sup-pay-mode')) {
         $('#sup-bills-pay-mode').value = $('#pur-sup-pay-mode').value || 'cash';
       }
-      if ($('#sup-bills-title')) $('#sup-bills-title').textContent = `Select Bills — ${supplierName}`;
+      if ($('#sup-bills-title')) $('#sup-bills-title').textContent = `Select Bills — ${ supplierName } `;
       $('#sup-bills-modal').classList.remove('hidden');
       await loadSupBillsModal();
     }
@@ -8942,8 +9476,8 @@
         if (due > 0.01) totalDue += due;
         const checked = supBillsSelectedIds.has(p.id);
         const canSelect = due > 0.01;
-        const stPill = due > 0.01 ? `<span class="pill err">Due ${money(due)}</span>` : `<span class="pill ok">Paid</span>`;
-        return `<tr style="${canSelect ? 'cursor:pointer;' : 'opacity:.65;'}" onclick="if(event.target.type!=='checkbox' && ${canSelect}){toggleSupBillCheck(${p.id}, !supBillsSelectedIds.has(${p.id}))}">
+        const stPill = due > 0.01 ? `< span class="pill err" > Due ${ money(due) }</span > ` : ` < span class="pill ok" > Paid</span > `;
+        return `< tr style = "${canSelect ? 'cursor:pointer;' : 'opacity:.65;'}" onclick = "if(event.target.type!=='checkbox' && ${canSelect}){toggleSupBillCheck(${p.id}, !supBillsSelectedIds.has(${p.id}))}" >
           <td><input type="checkbox" ${checked ? 'checked' : ''} ${canSelect ? '' : 'disabled'} onchange="toggleSupBillCheck(${p.id}, this.checked)" style="min-width:auto;"></td>
           <td><b>${esc(p.bill_no)}</b></td>
           <td>${esc(p.bill_date)}</td>
@@ -8954,10 +9488,10 @@
           <td style="color:var(--ok)">${money(pd)}</td>
           <td><b style="color:${due > 0.01 ? 'var(--err)' : 'var(--ok)'}">${money(due)}</b></td>
           <td>${stPill}</td>
-        </tr>`;
+        </tr > `;
       }).join('') : '<tr><td colspan="10" style="color:var(--muted)">No bills match your filter.</td></tr>';
       if ($('#sup-bills-sub')) {
-        $('#sup-bills-sub').textContent = `Showing ${supBillsModalRows.length} bill(s) · Total Due in list: ${money(totalDue)}`;
+        $('#sup-bills-sub').textContent = `Showing ${ supBillsModalRows.length } bill(s) · Total Due in list: ${ money(totalDue) } `;
       }
       updateSupBillsSelectionSummary();
     }
@@ -8991,7 +9525,7 @@
         $('#sup-bills-chk-all').checked = selectableCount > 0 && selCount === selectableCount;
       }
       if ($('#sup-bills-sel-sum')) {
-        $('#sup-bills-sel-sum').innerHTML = `Selected: <b>${selCount}</b> bill(s) &nbsp;|&nbsp; Selected Due: <b style="color:var(--err)">${money(selDue)}</b>`;
+        $('#sup-bills-sel-sum').innerHTML = `Selected: <b>${selCount}</b> bill(s) & nbsp;|& nbsp; Selected Due: <b style="color:var(--err)">${money(selDue)}</b>`;
       }
       if ($('#btn-sup-bills-pay-selected')) {
         $('#btn-sup-bills-pay-selected').disabled = selCount === 0;
@@ -9005,10 +9539,10 @@
       for (const p of supBillsModalRows) {
         if (supBillsSelectedIds.has(p.id)) selDue += Math.max(0, Number(p.net_amount || 0) - Number(p.paid_amount || 0));
       }
-      if (!confirm(`Mark ${billIds.length} selected bill(s) for ${supBillsModalSupplier.name} (${money(selDue)}) as FULL PAID via ${mode.toUpperCase()}?`)) return;
-      const res = await api(`/api/purchases/supplier/${supBillsModalSupplier.id}/pay-all`, {
+      if (!confirm(`Mark ${ billIds.length } selected bill(s) for ${ supBillsModalSupplier.name }(${ money(selDue) }) as FULL PAID via ${ mode.toUpperCase() }?`)) return;
+      const res = await api(`/ api / purchases / supplier / ${ supBillsModalSupplier.id }/pay-all`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ payment_mode: mode, bill_ids: billIds }),
       });
       lastSupplierPayUndo = {
@@ -9120,7 +9654,7 @@
           badge.textContent = String(list.length || 0);
           badge.classList.toggle('hidden', !(list.length > 0));
         }
-      } catch {}
+      } catch { }
     }
 
     async function deletePurchaseBill(id, billNo, supName, net) {
