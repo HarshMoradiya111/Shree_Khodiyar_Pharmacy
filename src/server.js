@@ -3947,7 +3947,10 @@ function applySyncChange(ch) {
             insLine.run(saleId, itemId, batchId, batchNo, expiry, Number(l.qty_packs || 0), Number(l.units_sold || 0), Number(l.mrp || 0), Number(l.sale_rate || 0), Number(l.discount_percent || 0), Number(l.gst_percent || 0), Number(l.taxable_amount || 0), Number(l.cgst || 0), Number(l.sgst || 0), Number(l.igst || 0), Number(l.total_amount || 0));
             insMov.run(batchId, -Math.abs(Number(l.units_sold || 0)), saleId);
         }
+        return;
     }
+
+    throw new Error(`Unsupported sync action: ${ch.entity_type}:${ch.action} (update app first)`);
 }
 
 async function pushSyncToGithub() {
