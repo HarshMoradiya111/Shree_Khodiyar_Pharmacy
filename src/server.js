@@ -673,6 +673,11 @@ app.get('/api/purchases/supplier-dues', (req, res) => {
     });
 });
 
+function enqueuePurchasePaymentSync(purchaseId) {
+    const row = db.prepare('SELECT id, bill_no, paid_amount, payment_mode FROM purchases WHERE id=?').get(purchaseId);
+    if (row) db.enqueueSync('purchase', row.id, 'payment', { bill_no: row.bill_no, paid_amount: row.paid_amount, payment_mode: row.payment_mode });
+}
+
 app.post('/api/purchases/supplier/:supplierId/pay-all', (req, res) => {
     const supplierId = Number(req.params.supplierId);
     const supplier = db.prepare("SELECT id, name FROM parties WHERE id=? AND type='supplier'").get(supplierId);
@@ -708,6 +713,7 @@ app.post('/api/purchases/supplier/:supplierId/pay-all', (req, res) => {
             undo_items: affected.map(x => ({ id: x.id, paid_amount: x.paid_amount, payment_mode: x.payment_mode })),
         };
     })();
+    for (const x of (result.undo_items || [])) enqueuePurchasePaymentSync(x.id);
     res.json(result);
 });
 
@@ -724,15 +730,17 @@ app.post('/api/purchases/supplier/:supplierId/undo-pay-all', (req, res) => {
         }
         return count;
     })();
+    for (const it of items) enqueuePurchasePaymentSync(Number(it.id));
     res.json({ ok: true, restored_bills: restored });
 });
 
 app.patch('/api/purchases/:id/payment', (req, res) => {
-    const bill = db.prepare('SELECT id, net_amount FROM purchases WHERE id=?').get(req.params.id);
+    const bill = db.prepare('SELECT id, bill_no, net_amount FROM purchases WHERE id=?').get(req.params.id);
     if (!bill) return res.status(404).json({ error: 'Purchase bill not found' });
     const mode = ['credit', 'cash', 'bank', 'upi'].includes(req.body.payment_mode) ? req.body.payment_mode : 'cash';
     const paid = Math.max(0, Number(req.body.paid_amount ?? bill.net_amount));
     db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=?').run(+paid.toFixed(2), mode, bill.id);
+    enqueuePurchasePaymentSync(bill.id);
     res.json({ ok: true, paid_amount: +paid.toFixed(2), payment_mode: mode });
 });
 
@@ -2404,11 +2412,12 @@ app.get('/api/sales', (req, res) => {
 });
 
 app.patch('/api/sales/:id/payment', (req, res) => {
-    const bill = db.prepare('SELECT id, net_amount FROM sales WHERE id=?').get(req.params.id);
+    const bill = db.prepare('SELECT id, bill_no, net_amount FROM sales WHERE id=?').get(req.params.id);
     if (!bill) return res.status(404).json({ error: 'Sale bill not found' });
     const mode = ['cash', 'upi', 'card', 'credit'].includes(req.body.payment_mode) ? req.body.payment_mode : 'cash';
     const paid = Math.max(0, Number(req.body.paid_amount ?? bill.net_amount));
     db.prepare('UPDATE sales SET paid_amount=?, payment_mode=? WHERE id=?').run(+paid.toFixed(2), mode, bill.id);
+    db.enqueueSync('sale', bill.id, 'payment', { bill_no: bill.bill_no, paid_amount: +paid.toFixed(2), payment_mode: mode });
     res.json({ ok: true, paid_amount: +paid.toFixed(2), payment_mode: mode });
 });
 
@@ -3733,6 +3742,16 @@ function applySyncChange(ch) {
         return;
     }
 
+    if (ch.entity_type === 'purchase' && ch.action === 'payment') {
+        const pid = db.findLocalBySyncUuid('purchase', ch.sync_uuid)
+            || (p.bill_no ? db.prepare('SELECT id FROM purchases WHERE bill_no=? LIMIT 1').get(String(p.bill_no))?.id : null);
+        if (pid) {
+            db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=?')
+                .run(Number(p.paid_amount || 0), String(p.payment_mode || 'cash'), pid);
+        }
+        return;
+    }
+
     if (ch.entity_type === 'purchase' && (ch.action === 'create' || ch.action === 'update')) {
         let purchaseId = db.findLocalBySyncUuid('purchase', ch.sync_uuid);
         if (ch.action === 'create' && purchaseId) return;
@@ -3786,7 +3805,15 @@ function applySyncChange(ch) {
     }
 
     if (ch.entity_type === 'sale') {
-        let saleId = db.findLocalBySyncUuid('sale', ch.sync_uuid);
+        let saleId = db.findLocalBySyncUuid('sale', ch.sync_uuid)
+            || (ch.action === 'payment' && p.bill_no ? db.prepare('SELECT id FROM sales WHERE bill_no=? LIMIT 1').get(String(p.bill_no))?.id : null);
+        if (ch.action === 'payment') {
+            if (saleId) {
+                db.prepare('UPDATE sales SET paid_amount=?, payment_mode=? WHERE id=?')
+                    .run(Number(p.paid_amount || 0), String(p.payment_mode || 'cash'), saleId);
+            }
+            return;
+        }
         if (ch.action === 'delete') {
             if (saleId) {
                 db.prepare("DELETE FROM stock_movements WHERE ref_type='sale' AND ref_id=?").run(saleId);
