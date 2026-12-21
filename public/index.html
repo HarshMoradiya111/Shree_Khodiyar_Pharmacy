@@ -9636,7 +9636,7 @@
       }).join('')
         : '<tr><td colspan="9" style="color:var(--muted)">No purchase bills match your filter.</td></tr>';
       refreshDeletedPurCount();
-      if ($('#pur-list-sum')) $('#pur-list-sum').innerHTML = `Showing < b > ${list.length}</b > of < b > ${purTotal.toLocaleString('en-IN')}</b > bills & nbsp;|& nbsp; Page Total: <b>${money(tot)}</b> & nbsp;|& nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> & nbsp;|& nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;
+      if ($('#pur-list-sum')) $('#pur-list-sum').innerHTML = `Showing <b>${list.length}</b> of <b>${purTotal.toLocaleString('en-IN')}</b> bills &nbsp;|&nbsp; Page Total: <b>${money(tot)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> &nbsp;|&nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;
       const totalPages = Math.max(1, Math.ceil(purTotal / limit));
       const from = purTotal ? offset + 1 : 0;
       const to = Math.min(offset + list.length, purTotal);
@@ -9653,7 +9653,7 @@
       if (badgeOnly && !panelOpen) {
         const res = await api('/api/purchases/supplier-dues?' + new URLSearchParams({ period, onlyDue: '1' }).toString());
         if ($('#btn-pur-sup-due')) {
-          $('#btn-pur-sup-due').innerHTML = `Supplier - wise Due < span class="pill err" style = "margin-left:4px;" > ${money(res.grand_due || 0)}</span > `;
+          $('#btn-pur-sup-due').innerHTML = `Supplier-wise Due <span class="pill err" style="margin-left:4px;">${money(res.grand_due || 0)}</span>`;
         }
         return;
       }
@@ -9661,10 +9661,10 @@
       const onlyDue = $('#pur-sup-due-only') ? ($('#pur-sup-due-only').checked ? '1' : '0') : '1';
       const res = await api('/api/purchases/supplier-dues?' + new URLSearchParams({ q, period, onlyDue }).toString());
       if ($('#btn-pur-sup-due') && onlyDue === '1' && !q) {
-        $('#btn-pur-sup-due').innerHTML = `Supplier - wise Due < span class="pill err" style = "margin-left:4px;" > ${money(res.grand_due || 0)}</span > `;
+        $('#btn-pur-sup-due').innerHTML = `Supplier-wise Due <span class="pill err" style="margin-left:4px;">${money(res.grand_due || 0)}</span>`;
       }
       if ($('#pur-sup-due-summary')) {
-        $('#pur-sup-due-summary').innerHTML = `Suppliers: <b>${res.supplier_count}</b> & nbsp;|& nbsp; Pending Bills: <b>${Number(res.due_bill_count || 0).toLocaleString('en-IN')}</b> & nbsp;|& nbsp; Total Purchase: <b>${money(res.grand_net || 0)}</b> & nbsp;|& nbsp; Paid: <b style="color:var(--ok)">${money(res.grand_paid || 0)}</b> & nbsp;|& nbsp; Total Pending Due: <b style="color:var(--err)">${money(res.grand_due || 0)}</b>`;
+        $('#pur-sup-due-summary').innerHTML = `Suppliers: <b>${res.supplier_count}</b> &nbsp;|&nbsp; Pending Bills: <b>${Number(res.due_bill_count || 0).toLocaleString('en-IN')}</b> &nbsp;|&nbsp; Total Purchase: <b>${money(res.grand_net || 0)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(res.grand_paid || 0)}</b> &nbsp;|&nbsp; Total Pending Due: <b style="color:var(--err)">${money(res.grand_due || 0)}</b>`;
       }
       const rows = res.suppliers || [];
       if ($('#pur-sup-due-tbody')) {
@@ -9672,7 +9672,7 @@
           const due = Number(s.total_due || 0);
           const safeName = esc(s.supplier_name).replace(/'/g, "\\'");
           const metaParts = [s.phone ? `📞 ${esc(s.phone)} ` : '', s.last_bill_date ? `Last: ${esc(s.last_bill_date)} ` : ''].filter(Boolean);
-          return `< tr >
+          return `<tr>
             <td>${idx + 1}</td>
             <td><b>${esc(s.supplier_name)}</b>${metaParts.length ? `<br><small style="color:var(--muted)">${metaParts.join(' · ')}</small>` : ''}</td>
             <td><span class="pill ${s.due_bills > 0 ? 'warn' : ''}">${s.due_bills}</span> <small style="color:var(--muted)">/ ${s.total_bills}</small></td>
@@ -9686,7 +9686,7 @@
                 ${due > 0.01 ? `<button type="button" class="small" style="background:#dcfce7;color:#166534;border-color:#86efac;font-weight:600;" onclick="markSupplierAllPaid(${s.supplier_id}, '${safeName}', ${s.due_bills}, ${due})">Mark All Paid</button>` : ''}
               </div>
             </td>
-          </tr > `;
+          </tr>`;
         }).join('') : '<tr><td colspan="7" style="color:var(--muted)">No suppliers match your filter.</td></tr>';
       }
     }
@@ -9757,8 +9757,8 @@
         if (due > 0.01) totalDue += due;
         const checked = supBillsSelectedIds.has(p.id);
         const canSelect = due > 0.01;
-        const stPill = due > 0.01 ? `< span class="pill err" > Due ${money(due)}</span > ` : ` < span class="pill ok" > Paid</span > `;
-        return `< tr style = "${canSelect ? 'cursor:pointer;' : 'opacity:.65;'}" onclick = "if(event.target.type!=='checkbox' && ${canSelect}){toggleSupBillCheck(${p.id}, !supBillsSelectedIds.has(${p.id}))}" >
+        const stPill = due > 0.01 ? `<span class="pill err">Due ${money(due)}</span>` : `<span class="pill ok">Paid</span>`;
+        return `<tr style="${canSelect ? 'cursor:pointer;' : 'opacity:.65;'}" onclick="if(event.target.type!=='checkbox' && ${canSelect}){toggleSupBillCheck(${p.id}, !supBillsSelectedIds.has(${p.id}))}">
           <td><input type="checkbox" ${checked ? 'checked' : ''} ${canSelect ? '' : 'disabled'} onchange="toggleSupBillCheck(${p.id}, this.checked)" style="min-width:auto;"></td>
           <td><b>${esc(p.bill_no)}</b></td>
           <td>${esc(p.bill_date)}</td>
@@ -9769,7 +9769,7 @@
           <td style="color:var(--ok)">${money(pd)}</td>
           <td><b style="color:${due > 0.01 ? 'var(--err)' : 'var(--ok)'}">${money(due)}</b></td>
           <td>${stPill}</td>
-        </tr > `;
+        </tr>`;
       }).join('') : '<tr><td colspan="10" style="color:var(--muted)">No bills match your filter.</td></tr>';
       if ($('#sup-bills-sub')) {
         $('#sup-bills-sub').textContent = `Showing ${supBillsModalRows.length} bill(s) · Total Due in list: ${money(totalDue)} `;
@@ -9806,7 +9806,7 @@
         $('#sup-bills-chk-all').checked = selectableCount > 0 && selCount === selectableCount;
       }
       if ($('#sup-bills-sel-sum')) {
-        $('#sup-bills-sel-sum').innerHTML = `Selected: <b>${selCount}</b> bill(s) & nbsp;|& nbsp; Selected Due: <b style="color:var(--err)">${money(selDue)}</b>`;
+        $('#sup-bills-sel-sum').innerHTML = `Selected: <b>${selCount}</b> bill(s) &nbsp;|&nbsp; Selected Due: <b style="color:var(--err)">${money(selDue)}</b>`;
       }
       if ($('#btn-sup-bills-pay-selected')) {
         $('#btn-sup-bills-pay-selected').disabled = selCount === 0;
