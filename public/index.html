@@ -2217,95 +2217,223 @@
 
     [data-theme="charcoal-night"] .mb-grid-foot *,
     [data-theme="charcoal-night"] .mb-sum-bar *,
-    [data-theme="charcoal-night"] .mb-tabs-bar * {
+    [data-theme="charcoal-night"] .mb-tabs-bar *,
+    [data-theme="charcoal-night"] .mb-bal-bar,
+    [data-theme="charcoal-night"] .mb-box-title {
+      color: #d8dee9 !important;
+      border-color: #343b48 !important;
+    }
 
-      [data-theme="charcoal-night"] .mb-tabs-bar *,
-      [data-theme="charcoal-night"] .mb-bal-bar,
-      [data-theme="charcoal-night"] .mb-box-title {
-        color: #d8dee9 !important;
-        border-color: #343b48 !important;
+    [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
+      background: #2b2920 !important;
+      color: #fde68a !important;
+    }
+
+      /* 3D Startup Splash Window */
+      #startup-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 25% 20%, #1e3a8a 0%, #0f172a 55%, #064e3b 100%);
+        perspective: 1200px;
+        transition: opacity 0.55s ease, transform 0.55s ease;
       }
 
-      [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
-        background: #2b2920 !important;
-        color: #fde68a !important;
+      #startup-splash.fade-out {
+        opacity: 0;
+        transform: scale(1.04);
+        pointer-events: none;
       }
 
-    /* 3D Startup Splash Window */
-    #startup-splash {
-      position: fixed;
-      inset: 0;
-      z-index: 99999;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: radial-gradient(circle at 25% 20%, #1e3a8a 0%, #0f172a 55%, #064e3b 100%);
-      perspective: 1200px;
-      transition: opacity 0.55s ease, transform 0.55s ease;
-    }
-    #startup-splash.fade-out {
-      opacity: 0;
-      transform: scale(1.04);
-      pointer-events: none;
-    }
-    @keyframes splashTilt3d {
-      0% { transform: rotateX(4deg) rotateY(-5deg) translateY(0px); }
-      50% { transform: rotateX(-3deg) rotateY(5deg) translateY(-8px); }
-      100% { transform: rotateX(4deg) rotateY(-5deg) translateY(0px); }
-    }
-    @keyframes splashBarGrow {
-      0% { width: 0%; }
-      100% { width: 100%; }
-    }
-    .splash-3d-card {
-      width: 520px;
-      max-width: 92vw;
-      padding: 32px 28px 26px;
-      border-radius: 18px;
-      background: linear-gradient(145deg, rgba(255,255,255,0.14), rgba(255,255,255,0.05));
-      backdrop-filter: blur(18px);
-      border: 1px solid rgba(255,255,255,0.22);
-      box-shadow: 0 28px 65px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.28);
-      color: #f8fafc;
-      text-align: center;
-      transform-style: preserve-3d;
-      animation: splashTilt3d 5s ease-in-out infinite;
-    }
-    .splash-3d-art {
-      transform: translateZ(28px);
-      margin: 0 auto 14px;
-      width: 112px;
-      height: 112px;
-      filter: drop-shadow(0 14px 22px rgba(16, 185, 129, 0.35));
-    }
-    .splash-title {
-      transform: translateZ(20px);
-      font-size: 24px;
-      font-weight: 800;
-      letter-spacing: 0.6px;
-      margin: 0 0 6px;
-      text-shadow: 0 4px 14px rgba(0,0,0,0.35);
-    }
-    .splash-sub {
-      transform: translateZ(14px);
-      font-size: 13px;
-      color: #cbd5e1;
-      margin-bottom: 18px;
-    }
-    .splash-track {
-      height: 7px;
-      background: rgba(255,255,255,0.14);
-      border-radius: 999px;
-      overflow: hidden;
-      margin-bottom: 10px;
-    }
-    .splash-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, #38bdf8, #34d399, #a7f3d0);
-      border-radius: 999px;
-      animation: splashBarGrow 4.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
+      @keyframes splashTilt3d {
+        0% {
+          transform: rotateX(4deg) rotateY(-5deg) translateY(0px);
+        }
+
+        50% {
+          transform: rotateX(-3deg) rotateY(5deg) translateY(-8px);
+        }
+
+        100% {
+          transform: rotateX(4deg) rotateY(-5deg) translateY(0px);
+        }
+      }
+
+      @keyframes splashBarGrow {
+        0% {
+          width: 0%;
+        }
+
+        100% {
+          width: 100%;
+        }
+      }
+
+      .splash-3d-card {
+        width: 520px;
+        max-width: 92vw;
+        padding: 32px 28px 26px;
+        border-radius: 18px;
+        background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+        backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        box-shadow: 0 28px 65px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        color: #f8fafc;
+        text-align: center;
+        transform-style: preserve-3d;
+        animation: splashTilt3d 5s ease-in-out infinite;
+      }
+
+      .splash-3d-art {
+        transform: translateZ(28px);
+        margin: 0 auto 14px;
+        width: 112px;
+        height: 112px;
+        filter: drop-shadow(0 14px 22px rgba(16, 185, 129, 0.35));
+      }
+
+      .splash-title {
+        transform: translateZ(20px);
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: 0.6px;
+        margin: 0 0 6px;
+        text-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      }
+
+      .splash-sub {
+        transform: translateZ(14px);
+        font-size: 13px;
+        color: #cbd5e1;
+        margin-bottom: 18px;
+      }
+
+      .splash-track {
+        height: 7px;
+        background: rgba(255, 255, 255, 0.14);
+        border-radius: 999px;
+        overflow: hidden;
+        margin-bottom: 10px;
+      }
+
+      .splash-fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, #38bdf8, #34d399, #a7f3d0);
+        border-radius: 999px;
+        animation: splashBarGrow 4.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+
+      /* 3D Startup Splash Window */
+      #startup-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: #0b132b;
+        background-image: radial-gradient(circle at 22% 20%, rgba(37, 99, 235, 0.35) 0%, transparent 50%),
+          radial-gradient(circle at 80% 80%, rgba(16, 185, 129, 0.3) 0%, transparent 50%),
+          linear-gradient(135deg, #0b132b 0%, #111c44 52%, #064e3b 100%);
+        perspective: 1100px;
+        opacity: 1;
+        transition: opacity 0.6s ease;
+      }
+
+      #startup-splash.fade-out {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      @keyframes splashEnter3d {
+        0% {
+          opacity: 0;
+          transform: rotateX(18deg) rotateY(-12deg) scale(0.86) translateY(24px);
+        }
+
+        100% {
+          opacity: 1;
+          transform: rotateX(0deg) rotateY(0deg) scale(1) translateY(0px);
+        }
+      }
+
+      @keyframes splashFloat3d {
+
+        0%,
+        100% {
+          transform: rotateX(3deg) rotateY(-4deg) translateY(0px);
+        }
+
+        50% {
+          transform: rotateX(-3deg) rotateY(4deg) translateY(-8px);
+        }
+      }
+
+      @keyframes splashBarGrow {
+        0% {
+          width: 0%;
+        }
+
+        100% {
+          width: 100%;
+        }
+      }
+
+      .splash-3d-card {
+        width: 520px;
+        max-width: 92vw;
+        padding: 34px 28px 26px;
+        border-radius: 18px;
+        background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        box-shadow: 0 30px 70px rgba(0, 0, 0, 0.65), 0 0 40px rgba(16, 185, 129, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+        color: #f8fafc;
+        text-align: center;
+        animation: splashEnter3d 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards,
+          splashFloat3d 4.2s ease-in-out 0.55s infinite;
+      }
+
+      .splash-3d-art {
+        margin: 0 auto 14px;
+        width: 112px;
+        height: 112px;
+        filter: drop-shadow(0 12px 22px rgba(16, 185, 129, 0.4));
+      }
+
+      .splash-title {
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: 0.6px;
+        margin: 0 0 6px;
+        color: #ffffff;
+        text-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+      }
+
+      .splash-sub {
+        font-size: 13px;
+        color: #cbd5e1;
+        margin-bottom: 18px;
+      }
+
+      .splash-track {
+        height: 8px;
+        background: rgba(255, 255, 255, 0.12);
+        border-radius: 999px;
+        overflow: hidden;
+        margin-bottom: 10px;
+      }
+
+      .splash-fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, #38bdf8, #34d399, #a7f3d0);
+        border-radius: 999px;
+        animation: splashBarGrow 4.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
   </style>
 </head>
 
@@ -2316,29 +2444,34 @@
         <svg viewBox="0 0 120 120" width="112" height="112" fill="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id="spGrad1" x1="12" y1="10" x2="108" y2="110" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#34d399"/>
-              <stop offset="100%" stop-color="#2563eb"/>
+              <stop offset="0%" stop-color="#34d399" />
+              <stop offset="100%" stop-color="#2563eb" />
             </linearGradient>
             <linearGradient id="spCross" x1="36" y1="26" x2="84" y2="86" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#ffffff"/>
-              <stop offset="100%" stop-color="#d1fae5"/>
+              <stop offset="0%" stop-color="#ffffff" />
+              <stop offset="100%" stop-color="#d1fae5" />
             </linearGradient>
           </defs>
-          <rect x="14" y="14" width="92" height="92" rx="24" fill="url(#spGrad1)" stroke="rgba(255,255,255,0.45)" stroke-width="2.5"/>
-          <rect x="49" y="28" width="22" height="54" rx="6" fill="url(#spCross)"/>
-          <rect x="33" y="44" width="54" height="22" rx="6" fill="url(#spCross)"/>
+          <rect x="14" y="14" width="92" height="92" rx="24" fill="url(#spGrad1)" stroke="rgba(255,255,255,0.45)"
+            stroke-width="2.5" />
+          <rect x="49" y="28" width="22" height="54" rx="6" fill="url(#spCross)" />
+          <rect x="33" y="44" width="54" height="22" rx="6" fill="url(#spCross)" />
           <g transform="translate(72,72) rotate(-30)">
-            <rect x="0" y="0" width="32" height="14" rx="7" fill="#fef08a" stroke="#fff" stroke-width="1.5"/>
-            <rect x="16" y="0" width="16" height="14" rx="7" fill="#38bdf8"/>
+            <rect x="0" y="0" width="32" height="14" rx="7" fill="#fef08a" stroke="#fff" stroke-width="1.5" />
+            <rect x="16" y="0" width="16" height="14" rx="7" fill="#38bdf8" />
           </g>
         </svg>
       </div>
       <h1 class="splash-title" id="splash-store-name">SHREE KHODIYAR MEDICAL</h1>
       <div class="splash-sub">Pharmacy Billing, Stock &amp; Accounting Software</div>
-      <div class="splash-track"><div class="splash-fill"></div></div>
+      <div class="splash-track">
+        <div class="splash-fill"></div>
+      </div>
       <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#cbd5e1;">
         <span id="splash-status">Initializing pharmacy workspace...</span>
-        <button type="button" onclick="hideStartupSplash()" style="background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.25);border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;">Skip →</button>
+        <button type="button" onclick="hideStartupSplash()"
+          style="background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.25);border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;">Skip
+          →</button>
       </div>
     </div>
   </div>
@@ -4809,7 +4942,9 @@
       <h3 id="upd-modal-title" style="margin:0 0 6px;font-size:18px;">Software Update</h3>
       <div id="upd-modal-sub" style="font-size:13px;color:var(--muted);line-height:1.45;">Checking for updates...</div>
       <div id="upd-progress-wrap" class="hidden">
-        <div class="upd-bar-track"><div class="upd-bar-fill" id="upd-bar-fill"></div></div>
+        <div class="upd-bar-track">
+          <div class="upd-bar-fill" id="upd-bar-fill"></div>
+        </div>
         <div class="upd-steps">
           <span id="upd-st-1">1. Connect</span>
           <span id="upd-st-2">2. Download</span>
@@ -4817,7 +4952,8 @@
           <span id="upd-st-4">4. Done</span>
         </div>
       </div>
-      <pre id="upd-modal-log" class="hidden" style="text-align:left;max-height:110px;overflow:auto;font-size:11px;padding:8px;border-radius:6px;background:#0f172a;color:#e2e8f0;margin:8px 0 0;white-space:pre-wrap;"></pre>
+      <pre id="upd-modal-log" class="hidden"
+        style="text-align:left;max-height:110px;overflow:auto;font-size:11px;padding:8px;border-radius:6px;background:#0f172a;color:#e2e8f0;margin:8px 0 0;white-space:pre-wrap;"></pre>
       <div id="upd-modal-actions" style="display:flex;justify-content:center;gap:10px;margin-top:16px;"></div>
     </div>
   </div>
@@ -5118,7 +5254,7 @@
             actionsHtml: `<button type="button" class="small" onclick="$('#app-update-modal').classList.add('hidden')">Later</button> <button type="button" class="primary" onclick="updateAppFromGithub()">⬇ Update Now</button>`,
           });
         }
-      } catch {}
+      } catch { }
     }
     setTimeout(() => { if ($('#login-overlay')?.classList.contains('hidden')) checkForAppUpdateOnStartup(); }, 2500);
 
@@ -5143,6 +5279,7 @@
       ];
       msgs.forEach(m => setTimeout(() => { if ($('#splash-status')) $('#splash-status').textContent = m.txt; }, m.t));
       setTimeout(hideStartupSplash, 5000);
+      setTimeout(hideStartupSplash, 4600);
     })();
 
     async function triggerFullBackup() {
@@ -9496,12 +9633,12 @@
       }).join('')
         : '<tr><td colspan="9" style="color:var(--muted)">No purchase bills match your filter.</td></tr>';
       refreshDeletedPurCount();
-      if ($('#pur-list-sum')) $('#pur-list-sum').innerHTML = `Showing < b > ${ list.length }</b > of < b > ${ purTotal.toLocaleString('en-IN') }</b > bills & nbsp;|& nbsp; Page Total: <b>${money(tot)}</b> & nbsp;|& nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> & nbsp;|& nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;
+      if ($('#pur-list-sum')) $('#pur-list-sum').innerHTML = `Showing < b > ${list.length}</b > of < b > ${purTotal.toLocaleString('en-IN')}</b > bills & nbsp;|& nbsp; Page Total: <b>${money(tot)}</b> & nbsp;|& nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> & nbsp;|& nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;
       const totalPages = Math.max(1, Math.ceil(purTotal / limit));
       const from = purTotal ? offset + 1 : 0;
       const to = Math.min(offset + list.length, purTotal);
       if ($('#pur-pager-info')) {
-        $('#pur-pager-info').textContent = `Showing ${ from.toLocaleString('en-IN') }–${ to.toLocaleString('en-IN') } of ${ purTotal.toLocaleString('en-IN') } bills · Page ${ purPage + 1 } of ${ totalPages.toLocaleString('en-IN') } `;
+        $('#pur-pager-info').textContent = `Showing ${from.toLocaleString('en-IN')}–${to.toLocaleString('en-IN')} of ${purTotal.toLocaleString('en-IN')} bills · Page ${purPage + 1} of ${totalPages.toLocaleString('en-IN')} `;
       }
       if ($('#btn-pur-prev')) $('#btn-pur-prev').disabled = purPage <= 0;
       if ($('#btn-pur-next')) $('#btn-pur-next').disabled = offset + list.length >= purTotal;
@@ -9513,7 +9650,7 @@
       if (badgeOnly && !panelOpen) {
         const res = await api('/api/purchases/supplier-dues?' + new URLSearchParams({ period, onlyDue: '1' }).toString());
         if ($('#btn-pur-sup-due')) {
-          $('#btn-pur-sup-due').innerHTML = `Supplier - wise Due < span class="pill err" style = "margin-left:4px;" > ${ money(res.grand_due || 0) }</span > `;
+          $('#btn-pur-sup-due').innerHTML = `Supplier - wise Due < span class="pill err" style = "margin-left:4px;" > ${money(res.grand_due || 0)}</span > `;
         }
         return;
       }
@@ -9521,7 +9658,7 @@
       const onlyDue = $('#pur-sup-due-only') ? ($('#pur-sup-due-only').checked ? '1' : '0') : '1';
       const res = await api('/api/purchases/supplier-dues?' + new URLSearchParams({ q, period, onlyDue }).toString());
       if ($('#btn-pur-sup-due') && onlyDue === '1' && !q) {
-        $('#btn-pur-sup-due').innerHTML = `Supplier - wise Due < span class="pill err" style = "margin-left:4px;" > ${ money(res.grand_due || 0) }</span > `;
+        $('#btn-pur-sup-due').innerHTML = `Supplier - wise Due < span class="pill err" style = "margin-left:4px;" > ${money(res.grand_due || 0)}</span > `;
       }
       if ($('#pur-sup-due-summary')) {
         $('#pur-sup-due-summary').innerHTML = `Suppliers: <b>${res.supplier_count}</b> & nbsp;|& nbsp; Pending Bills: <b>${Number(res.due_bill_count || 0).toLocaleString('en-IN')}</b> & nbsp;|& nbsp; Total Purchase: <b>${money(res.grand_net || 0)}</b> & nbsp;|& nbsp; Paid: <b style="color:var(--ok)">${money(res.grand_paid || 0)}</b> & nbsp;|& nbsp; Total Pending Due: <b style="color:var(--err)">${money(res.grand_due || 0)}</b>`;
@@ -9531,7 +9668,7 @@
         $('#pur-sup-due-tbody').innerHTML = rows.length ? rows.map((s, idx) => {
           const due = Number(s.total_due || 0);
           const safeName = esc(s.supplier_name).replace(/'/g, "\\'");
-          const metaParts = [s.phone ? `📞 ${ esc(s.phone) } ` : '', s.last_bill_date ? `Last: ${ esc(s.last_bill_date) } ` : ''].filter(Boolean);
+          const metaParts = [s.phone ? `📞 ${esc(s.phone)} ` : '', s.last_bill_date ? `Last: ${esc(s.last_bill_date)} ` : ''].filter(Boolean);
           return `< tr >
             <td>${idx + 1}</td>
             <td><b>${esc(s.supplier_name)}</b>${metaParts.length ? `<br><small style="color:var(--muted)">${metaParts.join(' · ')}</small>` : ''}</td>
@@ -9562,7 +9699,7 @@
       purSupplierFilterName = supplierName || '';
       if (onlyDueBills && $('#pur-list-status')) $('#pur-list-status').value = 'due';
       if ($('#pur-sup-filter-chip') && $('#pur-sup-filter-name')) {
-        $('#pur-sup-filter-name').textContent = `Supplier: ${ purSupplierFilterName } `;
+        $('#pur-sup-filter-name').textContent = `Supplier: ${purSupplierFilterName} `;
         $('#pur-sup-filter-chip').classList.remove('hidden');
       }
       purPage = 0;
@@ -9584,7 +9721,7 @@
       if ($('#sup-bills-pay-mode') && $('#pur-sup-pay-mode')) {
         $('#sup-bills-pay-mode').value = $('#pur-sup-pay-mode').value || 'cash';
       }
-      if ($('#sup-bills-title')) $('#sup-bills-title').textContent = `Select Bills — ${ supplierName } `;
+      if ($('#sup-bills-title')) $('#sup-bills-title').textContent = `Select Bills — ${supplierName} `;
       $('#sup-bills-modal').classList.remove('hidden');
       await loadSupBillsModal();
     }
@@ -9617,7 +9754,7 @@
         if (due > 0.01) totalDue += due;
         const checked = supBillsSelectedIds.has(p.id);
         const canSelect = due > 0.01;
-        const stPill = due > 0.01 ? `< span class="pill err" > Due ${ money(due) }</span > ` : ` < span class="pill ok" > Paid</span > `;
+        const stPill = due > 0.01 ? `< span class="pill err" > Due ${money(due)}</span > ` : ` < span class="pill ok" > Paid</span > `;
         return `< tr style = "${canSelect ? 'cursor:pointer;' : 'opacity:.65;'}" onclick = "if(event.target.type!=='checkbox' && ${canSelect}){toggleSupBillCheck(${p.id}, !supBillsSelectedIds.has(${p.id}))}" >
           <td><input type="checkbox" ${checked ? 'checked' : ''} ${canSelect ? '' : 'disabled'} onchange="toggleSupBillCheck(${p.id}, this.checked)" style="min-width:auto;"></td>
           <td><b>${esc(p.bill_no)}</b></td>
@@ -9632,7 +9769,7 @@
         </tr > `;
       }).join('') : '<tr><td colspan="10" style="color:var(--muted)">No bills match your filter.</td></tr>';
       if ($('#sup-bills-sub')) {
-        $('#sup-bills-sub').textContent = `Showing ${ supBillsModalRows.length } bill(s) · Total Due in list: ${ money(totalDue) } `;
+        $('#sup-bills-sub').textContent = `Showing ${supBillsModalRows.length} bill(s) · Total Due in list: ${money(totalDue)} `;
       }
       updateSupBillsSelectionSummary();
     }
@@ -9680,10 +9817,10 @@
       for (const p of supBillsModalRows) {
         if (supBillsSelectedIds.has(p.id)) selDue += Math.max(0, Number(p.net_amount || 0) - Number(p.paid_amount || 0));
       }
-      if (!confirm(`Mark ${ billIds.length } selected bill(s) for ${ supBillsModalSupplier.name }(${ money(selDue) }) as FULL PAID via ${ mode.toUpperCase() }?`)) return;
-      const res = await api(`/ api / purchases / supplier / ${ supBillsModalSupplier.id }/pay-all`, {
+      if (!confirm(`Mark ${billIds.length} selected bill(s) for ${supBillsModalSupplier.name}(${money(selDue)}) as FULL PAID via ${mode.toUpperCase()}?`)) return;
+      const res = await api(`/ api / purchases / supplier / ${supBillsModalSupplier.id}/pay-all`, {
         method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ payment_mode: mode, bill_ids: billIds }),
       });
       lastSupplierPayUndo = {
