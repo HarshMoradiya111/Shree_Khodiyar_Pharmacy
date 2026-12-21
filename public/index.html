@@ -2229,211 +2229,211 @@
       color: #fde68a !important;
     }
 
-      /* 3D Startup Splash Window */
-      #startup-splash {
-        position: fixed;
-        inset: 0;
-        z-index: 99999;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: radial-gradient(circle at 25% 20%, #1e3a8a 0%, #0f172a 55%, #064e3b 100%);
-        perspective: 1200px;
-        transition: opacity 0.55s ease, transform 0.55s ease;
+    /* 3D Startup Splash Window */
+    #startup-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 25% 20%, #1e3a8a 0%, #0f172a 55%, #064e3b 100%);
+      perspective: 1200px;
+      transition: opacity 0.55s ease, transform 0.55s ease;
+    }
+
+    #startup-splash.fade-out {
+      opacity: 0;
+      transform: scale(1.04);
+      pointer-events: none;
+    }
+
+    @keyframes splashTilt3d {
+      0% {
+        transform: rotateX(4deg) rotateY(-5deg) translateY(0px);
       }
 
-      #startup-splash.fade-out {
-        opacity: 0;
-        transform: scale(1.04);
-        pointer-events: none;
+      50% {
+        transform: rotateX(-3deg) rotateY(5deg) translateY(-8px);
       }
 
-      @keyframes splashTilt3d {
-        0% {
-          transform: rotateX(4deg) rotateY(-5deg) translateY(0px);
-        }
-
-        50% {
-          transform: rotateX(-3deg) rotateY(5deg) translateY(-8px);
-        }
-
-        100% {
-          transform: rotateX(4deg) rotateY(-5deg) translateY(0px);
-        }
+      100% {
+        transform: rotateX(4deg) rotateY(-5deg) translateY(0px);
       }
+    }
 
-      @keyframes splashBarGrow {
-        0% {
-          width: 0%;
-        }
-
-        100% {
-          width: 100%;
-        }
-      }
-
-      .splash-3d-card {
-        width: 520px;
-        max-width: 92vw;
-        padding: 32px 28px 26px;
-        border-radius: 18px;
-        background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
-        backdrop-filter: blur(18px);
-        border: 1px solid rgba(255, 255, 255, 0.22);
-        box-shadow: 0 28px 65px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-        color: #f8fafc;
-        text-align: center;
-        transform-style: preserve-3d;
-        animation: splashTilt3d 5s ease-in-out infinite;
-      }
-
-      .splash-3d-art {
-        transform: translateZ(28px);
-        margin: 0 auto 14px;
-        width: 112px;
-        height: 112px;
-        filter: drop-shadow(0 14px 22px rgba(16, 185, 129, 0.35));
-      }
-
-      .splash-title {
-        transform: translateZ(20px);
-        font-size: 24px;
-        font-weight: 800;
-        letter-spacing: 0.6px;
-        margin: 0 0 6px;
-        text-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-      }
-
-      .splash-sub {
-        transform: translateZ(14px);
-        font-size: 13px;
-        color: #cbd5e1;
-        margin-bottom: 18px;
-      }
-
-      .splash-track {
-        height: 7px;
-        background: rgba(255, 255, 255, 0.14);
-        border-radius: 999px;
-        overflow: hidden;
-        margin-bottom: 10px;
-      }
-
-      .splash-fill {
-        height: 100%;
+    @keyframes splashBarGrow {
+      0% {
         width: 0%;
-        background: linear-gradient(90deg, #38bdf8, #34d399, #a7f3d0);
-        border-radius: 999px;
-        animation: splashBarGrow 4.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
       }
 
-      /* 3D Startup Splash Window */
-      #startup-splash {
-        position: fixed;
-        inset: 0;
-        z-index: 99999;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background-color: #0b132b;
-        background-image: radial-gradient(circle at 22% 20%, rgba(37, 99, 235, 0.35) 0%, transparent 50%),
-          radial-gradient(circle at 80% 80%, rgba(16, 185, 129, 0.3) 0%, transparent 50%),
-          linear-gradient(135deg, #0b132b 0%, #111c44 52%, #064e3b 100%);
-        perspective: 1100px;
+      100% {
+        width: 100%;
+      }
+    }
+
+    .splash-3d-card {
+      width: 520px;
+      max-width: 92vw;
+      padding: 32px 28px 26px;
+      border-radius: 18px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 28px 65px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      color: #f8fafc;
+      text-align: center;
+      transform-style: preserve-3d;
+      animation: splashTilt3d 5s ease-in-out infinite;
+    }
+
+    .splash-3d-art {
+      transform: translateZ(28px);
+      margin: 0 auto 14px;
+      width: 112px;
+      height: 112px;
+      filter: drop-shadow(0 14px 22px rgba(16, 185, 129, 0.35));
+    }
+
+    .splash-title {
+      transform: translateZ(20px);
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      margin: 0 0 6px;
+      text-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    .splash-sub {
+      transform: translateZ(14px);
+      font-size: 13px;
+      color: #cbd5e1;
+      margin-bottom: 18px;
+    }
+
+    .splash-track {
+      height: 7px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+
+    .splash-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #a7f3d0);
+      border-radius: 999px;
+      animation: splashBarGrow 4.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 3D Startup Splash Window */
+    #startup-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #0b132b;
+      background-image: radial-gradient(circle at 22% 20%, rgba(37, 99, 235, 0.35) 0%, transparent 50%),
+        radial-gradient(circle at 80% 80%, rgba(16, 185, 129, 0.3) 0%, transparent 50%),
+        linear-gradient(135deg, #0b132b 0%, #111c44 52%, #064e3b 100%);
+      perspective: 1100px;
+      opacity: 1;
+      transition: opacity 0.6s ease;
+    }
+
+    #startup-splash.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    @keyframes splashEnter3d {
+      0% {
+        opacity: 0;
+        transform: rotateX(18deg) rotateY(-12deg) scale(0.86) translateY(24px);
+      }
+
+      100% {
         opacity: 1;
-        transition: opacity 0.6s ease;
+        transform: rotateX(0deg) rotateY(0deg) scale(1) translateY(0px);
+      }
+    }
+
+    @keyframes splashFloat3d {
+
+      0%,
+      100% {
+        transform: rotateX(3deg) rotateY(-4deg) translateY(0px);
       }
 
-      #startup-splash.fade-out {
-        opacity: 0;
-        pointer-events: none;
+      50% {
+        transform: rotateX(-3deg) rotateY(4deg) translateY(-8px);
       }
+    }
 
-      @keyframes splashEnter3d {
-        0% {
-          opacity: 0;
-          transform: rotateX(18deg) rotateY(-12deg) scale(0.86) translateY(24px);
-        }
-
-        100% {
-          opacity: 1;
-          transform: rotateX(0deg) rotateY(0deg) scale(1) translateY(0px);
-        }
-      }
-
-      @keyframes splashFloat3d {
-
-        0%,
-        100% {
-          transform: rotateX(3deg) rotateY(-4deg) translateY(0px);
-        }
-
-        50% {
-          transform: rotateX(-3deg) rotateY(4deg) translateY(-8px);
-        }
-      }
-
-      @keyframes splashBarGrow {
-        0% {
-          width: 0%;
-        }
-
-        100% {
-          width: 100%;
-        }
-      }
-
-      .splash-3d-card {
-        width: 520px;
-        max-width: 92vw;
-        padding: 34px 28px 26px;
-        border-radius: 18px;
-        background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
-        border: 1px solid rgba(148, 163, 184, 0.28);
-        box-shadow: 0 30px 70px rgba(0, 0, 0, 0.65), 0 0 40px rgba(16, 185, 129, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.15);
-        color: #f8fafc;
-        text-align: center;
-        animation: splashEnter3d 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards,
-          splashFloat3d 4.2s ease-in-out 0.55s infinite;
-      }
-
-      .splash-3d-art {
-        margin: 0 auto 14px;
-        width: 112px;
-        height: 112px;
-        filter: drop-shadow(0 12px 22px rgba(16, 185, 129, 0.4));
-      }
-
-      .splash-title {
-        font-size: 24px;
-        font-weight: 800;
-        letter-spacing: 0.6px;
-        margin: 0 0 6px;
-        color: #ffffff;
-        text-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
-      }
-
-      .splash-sub {
-        font-size: 13px;
-        color: #cbd5e1;
-        margin-bottom: 18px;
-      }
-
-      .splash-track {
-        height: 8px;
-        background: rgba(255, 255, 255, 0.12);
-        border-radius: 999px;
-        overflow: hidden;
-        margin-bottom: 10px;
-      }
-
-      .splash-fill {
-        height: 100%;
+    @keyframes splashBarGrow {
+      0% {
         width: 0%;
-        background: linear-gradient(90deg, #38bdf8, #34d399, #a7f3d0);
-        border-radius: 999px;
-        animation: splashBarGrow 4.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
       }
+
+      100% {
+        width: 100%;
+      }
+    }
+
+    .splash-3d-card {
+      width: 520px;
+      max-width: 92vw;
+      padding: 34px 28px 26px;
+      border-radius: 18px;
+      background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.65), 0 0 40px rgba(16, 185, 129, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+      color: #f8fafc;
+      text-align: center;
+      animation: splashEnter3d 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards,
+        splashFloat3d 4.2s ease-in-out 0.55s infinite;
+    }
+
+    .splash-3d-art {
+      margin: 0 auto 14px;
+      width: 112px;
+      height: 112px;
+      filter: drop-shadow(0 12px 22px rgba(16, 185, 129, 0.4));
+    }
+
+    .splash-title {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      margin: 0 0 6px;
+      color: #ffffff;
+      text-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+    }
+
+    .splash-sub {
+      font-size: 13px;
+      color: #cbd5e1;
+      margin-bottom: 18px;
+    }
+
+    .splash-track {
+      height: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+
+    .splash-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #a7f3d0);
+      border-radius: 999px;
+      animation: splashBarGrow 4.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
   </style>
 </head>
 
@@ -5239,14 +5239,16 @@
 
     async function checkForAppUpdateOnStartup() {
       try {
+        if (!$('#app-update-modal')?.classList.contains('hidden')) return;
         const res = await api('/api/system/check-update');
         const badge = $('#upd-hdr-badge');
         if (badge) {
           badge.textContent = res.behind > 0 ? String(res.behind) : '!';
           badge.classList.toggle('hidden', !res.available);
         }
-        if (res.available && !sessionStorage.getItem('skm_upd_prompted')) {
-          sessionStorage.setItem('skm_upd_prompted', '1');
+        const shaKey = res.latest_sha || String(res.behind || '');
+        if (res.available && sessionStorage.getItem('skm_upd_prompted') !== shaKey) {
+          sessionStorage.setItem('skm_upd_prompted', shaKey);
           setUpdModalState({
             mode: 'prompt',
             title: 'Software Update Available',
@@ -5257,6 +5259,7 @@
       } catch { }
     }
     setTimeout(() => { if ($('#login-overlay')?.classList.contains('hidden')) checkForAppUpdateOnStartup(); }, 2500);
+    setInterval(() => { if ($('#login-overlay')?.classList.contains('hidden')) checkForAppUpdateOnStartup(); }, 60000);
 
     function hideStartupSplash() {
       const sp = $('#startup-splash');

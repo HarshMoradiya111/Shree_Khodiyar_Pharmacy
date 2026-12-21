@@ -5,6 +5,81 @@ $bundledNode = Join-Path $runtimeDir 'node.exe'
 $nodeVersion = '24.19.0'
 $nodeUrl = "https://nodejs.org/dist/v$nodeVersion/win-x64/node.exe"
 
+# Native borderless Windows splash shown while checking updates & starting server
+$splashForm = $null
+$splashStatus = $null
+$splashBar = $null
+try {
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -AssemblyName System.Drawing
+    [System.Windows.Forms.Application]::EnableVisualStyles()
+
+    $splashForm = New-Object System.Windows.Forms.Form
+    $splashForm.FormBorderStyle = 'None'
+    $splashForm.StartPosition = 'CenterScreen'
+    $splashForm.Size = New-Object System.Drawing.Size(460, 230)
+    $splashForm.BackColor = [System.Drawing.Color]::FromArgb(15, 23, 42)
+    $splashForm.TopMost = $true
+    $splashForm.ShowInTaskbar = $false
+
+    $iconLbl = New-Object System.Windows.Forms.Label
+    $iconLbl.Text = '+'
+    $iconLbl.Font = New-Object System.Drawing.Font('Segoe UI', 28, [System.Drawing.FontStyle]::Bold)
+    $iconLbl.ForeColor = [System.Drawing.Color]::FromArgb(52, 211, 153)
+    $iconLbl.BackColor = [System.Drawing.Color]::FromArgb(30, 41, 59)
+    $iconLbl.TextAlign = 'MiddleCenter'
+    $iconLbl.Size = New-Object System.Drawing.Size(64, 64)
+    $iconLbl.Location = New-Object System.Drawing.Point(198, 22)
+    $splashForm.Controls.Add($iconLbl)
+
+    $titleLbl = New-Object System.Windows.Forms.Label
+    $titleLbl.Text = 'SHREE KHODIYAR MEDICAL'
+    $titleLbl.Font = New-Object System.Drawing.Font('Segoe UI', 15, [System.Drawing.FontStyle]::Bold)
+    $titleLbl.ForeColor = [System.Drawing.Color]::White
+    $titleLbl.TextAlign = 'MiddleCenter'
+    $titleLbl.Size = New-Object System.Drawing.Size(420, 32)
+    $titleLbl.Location = New-Object System.Drawing.Point(20, 96)
+    $splashForm.Controls.Add($titleLbl)
+
+    $subLbl = New-Object System.Windows.Forms.Label
+    $subLbl.Text = 'Pharmacy Billing, Stock & Accounting Software'
+    $subLbl.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
+    $subLbl.ForeColor = [System.Drawing.Color]::FromArgb(148, 163, 184)
+    $subLbl.TextAlign = 'MiddleCenter'
+    $subLbl.Size = New-Object System.Drawing.Size(420, 22)
+    $subLbl.Location = New-Object System.Drawing.Point(20, 128)
+    $splashForm.Controls.Add($subLbl)
+
+    $splashBar = New-Object System.Windows.Forms.ProgressBar
+    $splashBar.Style = 'Continuous'
+    $splashBar.Minimum = 0
+    $splashBar.Maximum = 100
+    $splashBar.Value = 15
+    $splashBar.Size = New-Object System.Drawing.Size(380, 10)
+    $splashBar.Location = New-Object System.Drawing.Point(40, 165)
+    $splashForm.Controls.Add($splashBar)
+
+    $splashStatus = New-Object System.Windows.Forms.Label
+    $splashStatus.Text = 'Checking environment...'
+    $splashStatus.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $splashStatus.ForeColor = [System.Drawing.Color]::FromArgb(203, 213, 225)
+    $splashStatus.TextAlign = 'MiddleCenter'
+    $splashStatus.Size = New-Object System.Drawing.Size(420, 22)
+    $splashStatus.Location = New-Object System.Drawing.Point(20, 186)
+    $splashForm.Controls.Add($splashStatus)
+
+    $splashForm.Show()
+    [System.Windows.Forms.Application]::DoEvents()
+} catch {}
+
+function Set-Splash($pct, $msg) {
+    try {
+        if ($splashBar) { $splashBar.Value = [Math]::Min(100, [Math]::Max(0, $pct)) }
+        if ($splashStatus) { $splashStatus.Text = $msg }
+        if ($splashForm) { [System.Windows.Forms.Application]::DoEvents() }
+    } catch {}
+}
+
 function Test-NodeRuntime($path) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         return $false
@@ -73,7 +148,7 @@ if (Test-Path -LiteralPath (Join-Path $root '.git')) {
     $gitCmd = Get-Command git.exe -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($gitCmd) {
         try {
-            Write-Host 'Checking GitHub for code updates...'
+            Set-Splash 35 'Checking GitHub for updates...'
             $pullOut = & $gitCmd.Source -C $root pull --ff-only origin main 2>&1
             if ($LASTEXITCODE -eq 0 -and $pullOut -and ($pullOut -notmatch 'Already up to date')) {
                 Write-Host ($pullOut | Out-String).Trim()
@@ -81,6 +156,7 @@ if (Test-Path -LiteralPath (Join-Path $root '.git')) {
         } catch {}
     }
 }
+Set-Splash 55 'Starting pharmacy server...'
 New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
 $stdoutLog = Join-Path $runtimeDir 'server.log'
 $stderrLog = Join-Path $runtimeDir 'server.err.log'
@@ -175,17 +251,20 @@ if ($desktopDir -and (Test-Path -LiteralPath $desktopDir)) {
 if (Test-Path -LiteralPath $icoPath) {
     try {
         $ws = New-Object -ComObject WScript.Shell
+        $vbsPath = Join-Path $root 'Launch_Pharmacy.vbs'
         foreach ($scPath in $shortcutTargets) {
             $sc = $ws.CreateShortcut($scPath)
-            $sc.TargetPath = Join-Path $root 'Start_Pharmacy.bat'
+            $sc.TargetPath = 'wscript.exe'
+            $sc.Arguments = "//nologo `"$vbsPath`""
             $sc.WorkingDirectory = $root
             $sc.IconLocation = "$icoPath,0"
-            $sc.WindowStyle = 7
+            $sc.WindowStyle = 1
             $sc.Description = 'Launch Shree Khodiyar Medical Pharma'
             $sc.Save()
         }
     } catch {}
 }
+Set-Splash 95 'Opening Shree Khodiyar Medical...'
 if (Test-Path -LiteralPath $chrome) {
     Start-Process -FilePath $chrome -ArgumentList "--app=$url"
 } elseif (Test-Path -LiteralPath $edge) {
@@ -193,3 +272,10 @@ if (Test-Path -LiteralPath $chrome) {
 } else {
     Start-Process $url
 }
+try {
+    if ($splashForm) {
+        Start-Sleep -Milliseconds 400
+        $splashForm.Close()
+        $splashForm.Dispose()
+    }
+} catch {}
