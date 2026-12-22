@@ -3865,7 +3865,7 @@ async function githubRequest(cfg, method, repoPath, bodyObj = null) {
             'X-GitHub-Api-Version': '2022-11-28',
             ...(bodyObj ? { 'Content-Type': 'application/json' } : {}),
         },
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(60000),
         ...(bodyObj ? { body: JSON.stringify(bodyObj) } : {}),
     };
     const r = await fetch(url, opts);
@@ -3967,9 +3967,10 @@ function applySyncChange(ch) {
     }
 
     if (ch.entity_type === 'purchase' && ch.action === 'payment') {
+        const netAmt = Number(p.net_amount || 0);
         const pid = db.findLocalBySyncUuid('purchase', ch.sync_uuid)
-            || (p.bill_no ? db.prepare('SELECT id FROM purchases WHERE bill_no=? LIMIT 1').get(String(p.bill_no))?.id : null)
-            || (p.supplier_bill_no && p.bill_date ? db.prepare('SELECT id FROM purchases WHERE supplier_bill_no=? AND bill_date=? AND ABS(net_amount - ?) < 0.05 LIMIT 1').get(String(p.supplier_bill_no), String(p.bill_date), Number(p.net_amount || 0))?.id : null);
+            || (p.bill_no ? db.prepare('SELECT id FROM purchases WHERE bill_no=? AND (? <= 0 OR ABS(net_amount - ?) < 1) LIMIT 1').get(String(p.bill_no), netAmt, netAmt)?.id : null)
+            || (p.supplier_bill_no && p.bill_date ? db.prepare('SELECT id FROM purchases WHERE supplier_bill_no=? AND bill_date=? AND ABS(net_amount - ?) < 1 LIMIT 1').get(String(p.supplier_bill_no), String(p.bill_date), netAmt)?.id : null);
         if (pid) {
             const prev = db.prepare('SELECT p.id, p.bill_no, p.supplier_id, p.paid_amount, pt.name AS supplier_name FROM purchases p LEFT JOIN parties pt ON pt.id=p.supplier_id WHERE p.id=?').get(pid);
             const newPaid = Number(p.paid_amount || 0);
@@ -3995,12 +3996,12 @@ function applySyncChange(ch) {
 
     if (ch.entity_type === 'purchase' && ch.action === 'payment_snapshot') {
         const items = Array.isArray(p.items) ? p.items : [];
-        const findByBillNo = db.prepare('SELECT id FROM purchases WHERE bill_no=? LIMIT 1');
-        const findByFallback = db.prepare('SELECT id FROM purchases WHERE supplier_bill_no=? AND bill_date=? AND ABS(net_amount - ?) < 0.05 LIMIT 1');
+        const findByBillNoNet = db.prepare('SELECT id FROM purchases WHERE bill_no=? AND ABS(net_amount - ?) < 1 LIMIT 1');
+        const findByFallback = db.prepare('SELECT id FROM purchases WHERE supplier_bill_no=? AND bill_date=? AND ABS(net_amount - ?) < 1 LIMIT 1');
         const updPay = db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=?');
         for (const it of items) {
             const pid = (it.u ? db.findLocalBySyncUuid('purchase', it.u) : null)
-                || (it.b ? findByBillNo.get(String(it.b))?.id : null)
+                || (it.b ? findByBillNoNet.get(String(it.b), Number(it.n || 0))?.id : null)
                 || (it.sb && it.d ? findByFallback.get(String(it.sb), String(it.d), Number(it.n || 0))?.id : null);
             if (pid) updPay.run(Number(it.p || 0), String(it.m || 'cash'), pid);
         }
@@ -4011,6 +4012,14 @@ function applySyncChange(ch) {
         let purchaseId = db.findLocalBySyncUuid('purchase', ch.sync_uuid);
         if (ch.action === 'create' && purchaseId) return;
         const supId = resolveOrCreatePartyForSync(p.supplier, 'supplier');
+        if (ch.action === 'create' && !purchaseId && supId && p.supplier_bill_no && p.bill_date) {
+            const existing = db.prepare('SELECT id FROM purchases WHERE supplier_id=? AND supplier_bill_no=? AND bill_date=? AND ABS(net_amount - ?) < 1 LIMIT 1')
+                .get(supId, String(p.supplier_bill_no), String(p.bill_date), Number(p.net_amount || 0));
+            if (existing) {
+                if (ch.sync_uuid) db.setSyncUuid('purchase', existing.id, ch.sync_uuid);
+                return;
+            }
+        }
         if (purchaseId && ch.action === 'update') {
             db.prepare("DELETE FROM stock_movements WHERE ref_type='purchase' AND ref_id=?").run(purchaseId);
             db.prepare('DELETE FROM purchase_items WHERE purchase_id=?').run(purchaseId);
@@ -4297,14 +4306,31 @@ app.post('/api/sync/push-purchase-payments', async (req, res) => {
             m: r.m || 'credit',
             ...(r.u ? { u: r.u } : {}),
         }));
+        const recentRows = db.prepare("SELECT id FROM purchases WHERE bill_date >= '2026-12-15' ORDER BY id ASC").all();
+        const recentChanges = [];
+        for (const r of recentRows) {
+            const payload = buildPurchaseSyncPayload(r.id);
+            if (!payload) continue;
+            const uuid = db.getOrCreateSyncUuid('purchase', r.id);
+            recentChanges.push({
+                sync_uuid: uuid,
+                entity_type: 'purchase',
+                action: 'create',
+                payload,
+                created_at: new Date().toISOString(),
+            });
+        }
         const batchId = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
-        const changes = [{
-            sync_uuid: `pur-pay-snap-${batchId}`,
-            entity_type: 'purchase',
-            action: 'payment_snapshot',
-            payload: { items },
-            created_at: new Date().toISOString(),
-        }];
+        const changes = [
+            ...recentChanges,
+            {
+                sync_uuid: `pur-pay-snap-${batchId}`,
+                entity_type: 'purchase',
+                action: 'payment_snapshot',
+                payload: { items },
+                created_at: new Date().toISOString(),
+            },
+        ];
         const doc = { batch_id: batchId, device_id: cfg.device_id, created_at: new Date().toISOString(), changes };
         const remotePath = `sync/${cfg.device_id}/${batchId}.json`;
         await githubRequest(cfg, 'PUT', remotePath, {
@@ -4823,7 +4849,7 @@ const APP_GITHUB_BRANCH = 'main';
 
 function runCmdAsync(cmd, args, cwd) {
     return new Promise((resolve, reject) => {
-        execFile(cmd, args, { cwd, timeout: 60000, windowsHide: true }, (err, stdout, stderr) => {
+        execFile(cmd, args, { cwd, timeout: 120000, windowsHide: true }, (err, stdout, stderr) => {
             if (err) return reject(new Error((stderr || stdout || err.message || '').trim()));
             resolve({ stdout: String(stdout || '').trim(), stderr: String(stderr || '').trim() });
         });
