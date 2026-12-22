@@ -5323,6 +5323,39 @@
     setTimeout(() => { if ($('#login-overlay')?.classList.contains('hidden')) checkForAppUpdateOnStartup(); }, 2500);
     setInterval(() => { if ($('#login-overlay')?.classList.contains('hidden')) checkForAppUpdateOnStartup(); }, 60000);
 
+    let lastSeenSyncRevision = null;
+    async function pollSyncRevision() {
+      if (!$('#login-overlay')?.classList.contains('hidden')) return;
+      try {
+        const r = await api('/api/sync/revision');
+        const rev = Number(r?.sync_revision || 0);
+        if (lastSeenSyncRevision === null) {
+          lastSeenSyncRevision = rev;
+          return;
+        }
+        if (rev > lastSeenSyncRevision) {
+          lastSeenSyncRevision = rev;
+          if ($('#v-purchase-list') && !$('#v-purchase-list').classList.contains('hidden')) {
+            if (typeof loadPurchaseList === 'function') loadPurchaseList();
+            const dueOpen = $('#pur-sup-due-panel') && !$('#pur-sup-due-panel').classList.contains('hidden');
+            if (typeof loadSupplierDues === 'function') loadSupplierDues(!dueOpen);
+          } else if (typeof loadSupplierDues === 'function') {
+            loadSupplierDues(true);
+          }
+          if ($('#pur-recent-paid-modal') && !$('#pur-recent-paid-modal').classList.contains('hidden')) {
+            if (typeof loadRecentSupplierPaidModal === 'function') loadRecentSupplierPaidModal();
+          }
+          if ($('#v-sale-list') && !$('#v-sale-list').classList.contains('hidden')) {
+            if (typeof loadSaleList === 'function') loadSaleList();
+          }
+          if ($('#v-dashboard') && !$('#v-dashboard').classList.contains('hidden')) {
+            if (typeof loadDashboard === 'function') loadDashboard();
+          }
+        }
+      } catch { }
+    }
+    setInterval(pollSyncRevision, 15000);
+
     function hideStartupSplash() {
       const sp = $('#startup-splash');
       if (!sp || sp.classList.contains('hidden')) return;

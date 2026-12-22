@@ -3821,8 +3821,24 @@ function applySyncChange(ch) {
             || (p.bill_no ? db.prepare('SELECT id FROM purchases WHERE bill_no=? LIMIT 1').get(String(p.bill_no))?.id : null)
             || (p.supplier_bill_no && p.bill_date ? db.prepare('SELECT id FROM purchases WHERE supplier_bill_no=? AND bill_date=? AND ABS(net_amount - ?) < 0.05 LIMIT 1').get(String(p.supplier_bill_no), String(p.bill_date), Number(p.net_amount || 0))?.id : null);
         if (pid) {
-            db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=?')
-                .run(Number(p.paid_amount || 0), String(p.payment_mode || 'cash'), pid);
+            const prev = db.prepare('SELECT p.id, p.bill_no, p.supplier_id, p.paid_amount, pt.name AS supplier_name FROM purchases p LEFT JOIN parties pt ON pt.id=p.supplier_id WHERE p.id=?').get(pid);
+            const newPaid = Number(p.paid_amount || 0);
+            const newMode = String(p.payment_mode || 'cash');
+            db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=?').run(newPaid, newMode, pid);
+            if (prev) {
+                const delta = +(newPaid - Number(prev.paid_amount || 0)).toFixed(2);
+                if (Math.abs(delta) > 0.01) {
+                    logSupplierPayment({
+                        supplier_id: prev.supplier_id,
+                        supplier_name: prev.supplier_name || '',
+                        bill_count: 1,
+                        bill_nos: prev.bill_no || '',
+                        amount_paid: delta,
+                        payment_mode: newMode,
+                        action_type: delta > 0 ? 'pay-all' : 'undo-pay-all',
+                    });
+                }
+            }
         }
         return;
     }
@@ -4057,6 +4073,11 @@ app.put('/api/sync/config', (req, res) => {
 
 let syncInFlight = false;
 let autoSyncTimer = null;
+let syncPullRevision = 0;
+
+app.get('/api/sync/revision', (req, res) => {
+    res.json({ sync_revision: syncPullRevision });
+});
 
 async function runAutoSync({ pull = true, push = true } = {}) {
     if (syncInFlight) return;
@@ -4066,7 +4087,10 @@ async function runAutoSync({ pull = true, push = true } = {}) {
     try {
         if (pull) {
             const p = await pullSyncFromGithub();
-            if (p.pulled) console.log(`Auto-sync pull: ${p.message}`);
+            if (p.pulled) {
+                syncPullRevision++;
+                console.log(`Auto-sync pull: ${p.message}`);
+            }
         }
         if (push) {
             const pending = db.prepare('SELECT COUNT(*) AS n FROM sync_outbox WHERE synced_at IS NULL').get().n;
