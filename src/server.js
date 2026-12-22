@@ -687,11 +687,11 @@ function enqueuePurchasePaymentSync(purchaseId) {
     }
 }
 
-function logSupplierPayment({ supplier_id, supplier_name, bill_count = 1, bill_nos = '', amount_paid = 0, payment_mode = 'cash', action_type = 'paid' }) {
+function logSupplierPayment({ supplier_id, supplier_name, bill_count = 1, bill_nos = '', amount_paid = 0, payment_mode = 'cash', action_type = 'paid', undo_data = null }) {
     try {
         db.prepare(`
-            INSERT INTO supplier_payment_log (supplier_id, supplier_name, bill_count, bill_nos, amount_paid, payment_mode, action_type)
-            VALUES (?,?,?,?,?,?,?)
+            INSERT INTO supplier_payment_log (supplier_id, supplier_name, bill_count, bill_nos, amount_paid, payment_mode, action_type, undo_json)
+            VALUES (?,?,?,?,?,?,?,?)
         `).run(
             supplier_id || null,
             String(supplier_name || '').trim() || 'Supplier',
@@ -699,7 +699,8 @@ function logSupplierPayment({ supplier_id, supplier_name, bill_count = 1, bill_n
             String(bill_nos || '').slice(0, 500),
             +Number(amount_paid || 0).toFixed(2),
             String(payment_mode || 'cash'),
-            String(action_type || 'paid')
+            String(action_type || 'paid'),
+            undo_data ? JSON.stringify(undo_data) : ''
         );
     } catch {}
 }
@@ -713,7 +714,7 @@ app.get('/api/purchases/recent-supplier-payments', (req, res) => {
     if (from) { where += ' AND date(paid_at) >= ?'; params.push(from); }
     if (to) { where += ' AND date(paid_at) <= ?'; params.push(to); }
     if (q) { where += ' AND (LOWER(supplier_name) LIKE ? OR LOWER(bill_nos) LIKE ?)'; params.push(`%${q}%`, `%${q}%`); }
-    const rows = db.prepare(`SELECT * FROM supplier_payment_log ${where} ORDER BY paid_at DESC, id DESC LIMIT 300`).all(...params);
+    const rows = db.prepare(`SELECT id, supplier_id, supplier_name, bill_count, bill_nos, amount_paid, payment_mode, action_type, paid_at, CASE WHEN LENGTH(undo_json) > 2 THEN 1 ELSE 0 END AS can_undo FROM supplier_payment_log ${where} ORDER BY paid_at DESC, id DESC LIMIT 300`).all(...params);
     res.json(rows);
 });
 
@@ -743,6 +744,7 @@ app.post('/api/purchases/supplier/:supplierId/pay-all', (req, res) => {
             SET paid_amount = net_amount, payment_mode = ?
             WHERE supplier_id = ? ${dateClause} ${idClause} AND (net_amount - paid_amount) > 0.01
         `).run(...updParams);
+        const undoItems = affected.map(x => ({ id: x.id, paid_amount: x.paid_amount, payment_mode: x.payment_mode }));
         if (r.changes > 0) {
             logSupplierPayment({
                 supplier_id: supplierId,
@@ -752,6 +754,7 @@ app.post('/api/purchases/supplier/:supplierId/pay-all', (req, res) => {
                 amount_paid: totalDue,
                 payment_mode: mode,
                 action_type: billIds.length ? 'pay-selected' : 'pay-all',
+                undo_data: { items: undoItems },
             });
         }
         return {
@@ -760,7 +763,7 @@ app.post('/api/purchases/supplier/:supplierId/pay-all', (req, res) => {
             updated_bills: r.changes,
             cleared_amount: +totalDue.toFixed(2),
             payment_mode: mode,
-            undo_items: affected.map(x => ({ id: x.id, paid_amount: x.paid_amount, payment_mode: x.payment_mode })),
+            undo_items: undoItems,
         };
     })();
     for (const x of (result.undo_items || [])) enqueuePurchasePaymentSync(x.id);
@@ -770,7 +773,8 @@ app.post('/api/purchases/supplier/:supplierId/pay-all', (req, res) => {
 app.post('/api/purchases/supplier/:supplierId/undo-pay-all', (req, res) => {
     const supplierId = Number(req.params.supplierId);
     const items = Array.isArray(req.body.items) ? req.body.items : [];
-    if (!items.length) return res.status(400).json({ error: 'Nothing to undo' });
+    const voucherId = Number(req.body.voucher_id || 0);
+    if (!items.length && !voucherId) return res.status(400).json({ error: 'Nothing to undo' });
     const upd = db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=? AND supplier_id=?');
     const restored = db.transaction(() => {
         let count = 0;
@@ -778,10 +782,13 @@ app.post('/api/purchases/supplier/:supplierId/undo-pay-all', (req, res) => {
             const r = upd.run(Number(it.paid_amount || 0), String(it.payment_mode || 'credit'), Number(it.id), supplierId);
             count += r.changes;
         }
+        if (voucherId > 0) {
+            db.prepare('DELETE FROM vouchers WHERE id=? AND party_id=?').run(voucherId, supplierId);
+        }
         return count;
     })();
     for (const it of items) enqueuePurchasePaymentSync(Number(it.id));
-    if (restored > 0) {
+    if (restored > 0 || voucherId > 0) {
         const supName = db.prepare('SELECT name FROM parties WHERE id=?').get(supplierId)?.name || 'Supplier';
         logSupplierPayment({
             supplier_id: supplierId,
@@ -794,6 +801,149 @@ app.post('/api/purchases/supplier/:supplierId/undo-pay-all', (req, res) => {
         });
     }
     res.json({ ok: true, restored_bills: restored });
+});
+
+app.post('/api/purchases/payment-log/:logId/undo', (req, res) => {
+    const logId = Number(req.params.logId);
+    const row = db.prepare('SELECT * FROM supplier_payment_log WHERE id=?').get(logId);
+    if (!row) return res.status(404).json({ error: 'Payment log entry not found' });
+    let data = null;
+    try { data = row.undo_json ? JSON.parse(row.undo_json) : null; } catch {}
+    const items = Array.isArray(data?.items) ? data.items : [];
+    const voucherId = Number(data?.voucher_id || 0);
+    if (!items.length && !voucherId) return res.status(400).json({ error: 'This entry cannot be undone or was already undone' });
+
+    const upd = db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=?');
+    const restored = db.transaction(() => {
+        let count = 0;
+        for (const it of items) {
+            const r = upd.run(Number(it.paid_amount || 0), String(it.payment_mode || 'credit'), Number(it.id));
+            count += r.changes;
+        }
+        if (voucherId > 0) {
+            db.prepare('DELETE FROM vouchers WHERE id=?').run(voucherId);
+        }
+        db.prepare("UPDATE supplier_payment_log SET undo_json='', action_type='undone' WHERE id=?").run(logId);
+        return count;
+    })();
+    for (const it of items) enqueuePurchasePaymentSync(Number(it.id));
+    logSupplierPayment({
+        supplier_id: row.supplier_id,
+        supplier_name: row.supplier_name,
+        bill_count: restored,
+        bill_nos: `Undid: ${row.bill_nos}`,
+        amount_paid: -Number(row.amount_paid || 0),
+        payment_mode: 'credit',
+        action_type: 'undo-pay-all',
+    });
+    res.json({ ok: true, restored_bills: restored, voucher_deleted: voucherId > 0 });
+});
+
+app.post('/api/purchases/supplier/:supplierId/voucher-pay', (req, res) => {
+    const supplierId = Number(req.params.supplierId);
+    const supplier = db.prepare("SELECT id, name FROM parties WHERE id=? AND type='supplier'").get(supplierId);
+    if (!supplier) return res.status(404).json({ error: 'Supplier not found' });
+
+    const amount = Number(req.body.amount || 0);
+    if (!(amount > 0)) return res.status(400).json({ error: 'Payment amount must be greater than 0' });
+
+    const rawMode = String(req.body.payment_mode || 'cash').toLowerCase();
+    const voucherMode = ['cash', 'bank', 'upi', 'cheque'].includes(rawMode) ? rawMode : 'cash';
+    const purchaseMode = voucherMode === 'cheque' ? 'bank' : voucherMode;
+    const voucherDate = String(req.body.voucher_date || '').trim() || new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+    const refNo = String(req.body.reference_no || '').trim();
+    const notesIn = String(req.body.notes || '').trim();
+    const customAllocs = Array.isArray(req.body.allocations) ? req.body.allocations : null;
+
+    const result = db.transaction(() => {
+        const pendingBills = db.prepare(`
+            SELECT id, bill_no, supplier_bill_no, bill_date, net_amount, paid_amount, payment_mode,
+                   ROUND(net_amount - paid_amount, 2) AS due
+            FROM purchases
+            WHERE supplier_id = ? AND (net_amount - paid_amount) > 0.01
+            ORDER BY bill_date ASC, id ASC
+        `).all(supplierId);
+
+        const billMap = new Map(pendingBills.map(b => [b.id, b]));
+        const applied = [];
+        const undoItems = [];
+        let remaining = +amount.toFixed(2);
+        let allocatedTotal = 0;
+
+        if (customAllocs && customAllocs.length) {
+            for (const a of customAllocs) {
+                const pid = Number(a.purchase_id || a.id);
+                const bill = billMap.get(pid);
+                if (!bill) continue;
+                const reqPay = Math.max(0, Number(a.pay_amount || 0));
+                const payAmt = +Math.min(reqPay, bill.due, remaining > 0 ? remaining + 0.01 : 0).toFixed(2);
+                const actualPay = +Math.min(payAmt, bill.due).toFixed(2);
+                if (actualPay <= 0.009) continue;
+                undoItems.push({ id: bill.id, paid_amount: bill.paid_amount, payment_mode: bill.payment_mode });
+                const newPaid = +Math.min(bill.net_amount, Number(bill.paid_amount || 0) + actualPay).toFixed(2);
+                db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=?').run(newPaid, purchaseMode, bill.id);
+                allocatedTotal = +(allocatedTotal + actualPay).toFixed(2);
+                remaining = +Math.max(0, amount - allocatedTotal).toFixed(2);
+                applied.push({ id: bill.id, bill_no: bill.bill_no, paid_now: actualPay, new_due: +(bill.net_amount - newPaid).toFixed(2) });
+            }
+        } else {
+            for (const bill of pendingBills) {
+                if (remaining <= 0.009) break;
+                const payAmt = +Math.min(bill.due, remaining).toFixed(2);
+                if (payAmt <= 0.009) continue;
+                undoItems.push({ id: bill.id, paid_amount: bill.paid_amount, payment_mode: bill.payment_mode });
+                const newPaid = +Math.min(bill.net_amount, Number(bill.paid_amount || 0) + payAmt).toFixed(2);
+                db.prepare('UPDATE purchases SET paid_amount=?, payment_mode=? WHERE id=?').run(newPaid, purchaseMode, bill.id);
+                allocatedTotal = +(allocatedTotal + payAmt).toFixed(2);
+                remaining = +(remaining - payAmt).toFixed(2);
+                applied.push({ id: bill.id, bill_no: bill.bill_no, paid_now: payAmt, new_due: +(bill.net_amount - newPaid).toFixed(2) });
+            }
+        }
+
+        const nextVchId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM vouchers').get().n;
+        const voucherNo = `PAY-${String(nextVchId).padStart(4, '0')}`;
+        const billListStr = applied.map(x => `${x.bill_no} (${x.paid_now.toFixed(2)})`).slice(0, 8).join(', ')
+            + (applied.length > 8 ? ` (+${applied.length - 8} more)` : '');
+        const autoNotes = notesIn || (applied.length ? `Adjusted ${applied.length} bill(s): ${billListStr}` : 'Advance / On-account payment');
+
+        const vRes = db.prepare(`INSERT INTO vouchers (voucher_no, voucher_type, party_id, party_name, voucher_date, amount, mode, reference_no, notes)
+            VALUES (?,?,?,?,?,?,?,?,?)`).run(
+            voucherNo, 'payment', supplierId, supplier.name, voucherDate,
+            +amount.toFixed(2), voucherMode, refNo, autoNotes
+        );
+
+        const logBillNos = `${voucherNo}: ` + (applied.length
+            ? (applied.map(x => x.bill_no).slice(0, 10).join(', ') + (applied.length > 10 ? ` (+${applied.length - 10} more)` : ''))
+            : 'On-Account');
+        const voucherId = Number(vRes.lastInsertRowid);
+        logSupplierPayment({
+            supplier_id: supplierId,
+            supplier_name: supplier.name,
+            bill_count: applied.length,
+            bill_nos: logBillNos,
+            amount_paid: +amount.toFixed(2),
+            payment_mode: voucherMode,
+            action_type: 'voucher-pay',
+            undo_data: { voucher_id: voucherId, items: undoItems },
+        });
+
+        return {
+            ok: true,
+            voucher_id: voucherId,
+            voucher_no: voucherNo,
+            supplier_name: supplier.name,
+            amount_paid: +amount.toFixed(2),
+            allocated_amount: allocatedTotal,
+            unallocated_amount: +Math.max(0, amount - allocatedTotal).toFixed(2),
+            updated_bills: applied.length,
+            payment_mode: voucherMode,
+            applied,
+            undo_items: undoItems,
+        };
+    })();
+
+    for (const x of (result.undo_items || [])) enqueuePurchasePaymentSync(x.id);
+    res.json(result);
 });
 
 app.patch('/api/purchases/:id/payment', (req, res) => {

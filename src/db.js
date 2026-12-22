@@ -427,9 +427,11 @@ CREATE TABLE IF NOT EXISTS supplier_payment_log (
   amount_paid REAL NOT NULL DEFAULT 0,
   payment_mode TEXT NOT NULL DEFAULT 'cash',
   action_type TEXT NOT NULL DEFAULT 'paid',
+  undo_json TEXT NOT NULL DEFAULT '',
   paid_at TEXT NOT NULL DEFAULT (datetime('now', '+5 hours', '+30 minutes'))
 );
 `);
+try { db.exec("ALTER TABLE supplier_payment_log ADD COLUMN undo_json TEXT NOT NULL DEFAULT ''"); } catch {}
 
 const syncDefaults = {
   sync_device_id: 'desktop',

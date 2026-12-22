@@ -4443,6 +4443,10 @@
                   <input type="checkbox" id="pur-sup-due-only" checked style="min-width:auto;"> Only Pending Due
                 </label>
                 <button type="button" class="small"
+                  style="border-color:#0284c7;color:#0284c7;font-weight:600;"
+                  onclick="openSupplierVoucherModal()"
+                  title="Enter a Payment Voucher amount (e.g. ₹20,000) and auto-mark oldest bills paid">🧾 Voucher Pay</button>
+                <button type="button" class="small"
                   style="border-color:var(--accent);color:var(--accent);font-weight:600;"
                   onclick="pushPurchasePaymentsToCloud(this)"
                   title="Push all supplier paid/due statuses from this PC to GitHub sync">☁ Sync Paid Status</button>
@@ -4986,6 +4990,7 @@
               <th>Mode</th>
               <th>Amount</th>
               <th>Type</th>
+              <th>Action</th>
             </tr>
           </thead>
           <tbody id="pur-rp-tbody"></tbody>
@@ -5074,6 +5079,82 @@
           <button type="button" class="small" onclick="closeSupBillsModal()">Close</button>
           <button type="button" class="primary" id="btn-sup-bills-pay-selected"
             onclick="markSelectedSupplierBillsPaid()" disabled>Mark Selected Full Paid</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supplier Payment Voucher (FIFO / Bill-by-Bill Auto-Adjust) Modal -->
+  <div class="modal-backdrop hidden" id="pur-voucher-modal">
+    <div class="panel" style="width:min(1060px,96vw);max-height:90vh;display:flex;flex-direction:column;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h3 style="margin:0;">🧾 Supplier Payment Voucher (Bill-by-Bill / FIFO)</h3>
+          <div style="font-size:12px;color:var(--muted);">Enter the amount you paid today (e.g. ₹20,000). Bills are marked Paid oldest-first automatically until the amount finishes, or edit per bill.</div>
+        </div>
+        <button type="button" class="small" onclick="closeSupplierVoucherModal()">✕</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px;">
+        <div class="field" style="flex:1.4;min-width:210px;margin:0;">
+          <label style="font-size:11px;">Supplier*</label>
+          <select id="pv-supplier" style="height:33px;"></select>
+        </div>
+        <div class="field" style="width:140px;margin:0;">
+          <label style="font-size:11px;">Voucher Date*</label>
+          <input id="pv-date" type="date" style="height:33px;">
+        </div>
+        <div class="field" style="width:155px;margin:0;">
+          <label style="font-size:11px;">Amount Paid (₹)*</label>
+          <input id="pv-amount" type="number" step="0.01" min="0" placeholder="e.g. 20000" style="height:33px;font-weight:700;">
+        </div>
+        <div class="field" style="width:115px;margin:0;">
+          <label style="font-size:11px;">Mode</label>
+          <select id="pv-mode" style="height:33px;">
+            <option value="cash">Cash</option>
+            <option value="bank">Bank</option>
+            <option value="upi">UPI</option>
+            <option value="cheque">Cheque</option>
+          </select>
+        </div>
+        <div class="field" style="width:150px;margin:0;">
+          <label style="font-size:11px;">Ref / UTR / Chq No</label>
+          <input id="pv-ref" placeholder="Optional" style="height:33px;">
+        </div>
+        <div class="field" style="flex:1;min-width:150px;margin:0;">
+          <label style="font-size:11px;">Notes</label>
+          <input id="pv-notes" placeholder="Optional notes" style="height:33px;">
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div id="pv-summary" style="font-size:12.5px;color:var(--muted);">Select a supplier and enter payment amount.</div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="small" style="border-color:var(--accent);color:var(--accent);font-weight:600;" onclick="autoAllocateVoucherFifo()">⚡ Auto FIFO (Oldest First)</button>
+          <button type="button" class="small" onclick="clearVoucherAllocations()">Clear</button>
+        </div>
+      </div>
+      <div style="overflow:auto;flex:1;border:1px solid var(--border);border-radius:8px;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th style="width:30px;"><input type="checkbox" id="pv-check-all" onchange="toggleAllVoucherBills(this.checked)"></th>
+              <th>Bill No</th>
+              <th>Date</th>
+              <th>Sup. Bill</th>
+              <th>Net Amt</th>
+              <th>Already Paid</th>
+              <th>Pending Due</th>
+              <th style="width:130px;">Pay Now (₹)</th>
+              <th>After Payment</th>
+            </tr>
+          </thead>
+          <tbody id="pv-tbody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap;">
+        <div id="pv-footer-info" style="font-size:12.5px;color:var(--muted);">Voucher No will be auto-generated (PAY-xxxx) on save.</div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="small" onclick="closeSupplierVoucherModal()">Cancel</button>
+          <button type="button" class="primary" id="btn-pv-save" onclick="saveSupplierVoucherPay()">✅ Save Voucher &amp; Mark Paid</button>
         </div>
       </div>
     </div>
@@ -5805,235 +5886,6 @@
       w.document.write(`<!doctype html><html><head><title>Label</title><style>
     body{font:12px Arial,sans-serif;margin:10px} .lbl{border:1px dashed #333;padding:8px;width:220px;text-align:center}
     .code{font:18px/1.2 monospace;letter-spacing:2px;margin:6px 0;font-weight:700}
-    /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
-    [data-theme="charcoal-night"] {
-      color-scheme: dark;
-    }
-
-    [data-theme="charcoal-night"] button,
-    [data-theme="charcoal-night"] button.small,
-    [data-theme="charcoal-night"] .mb-btn {
-      background: #2c323d;
-      color: #e2e8f0;
-      border-color: #3e4656;
-    }
-
-    [data-theme="charcoal-night"] button:hover,
-    [data-theme="charcoal-night"] button.small:hover,
-    [data-theme="charcoal-night"] .mb-btn:hover {
-      background: #363e4c;
-      color: #ffffff;
-    }
-
-    [data-theme="charcoal-night"] button.primary,
-    [data-theme="charcoal-night"] button.primary:hover {
-      background: var(--accent);
-      color: #ffffff;
-      border-color: var(--accent);
-    }
-
-    [data-theme="charcoal-night"] button[style*="background:#dcfce7"] {
-      background: rgba(34, 197, 94, 0.2) !important;
-      color: #86efac !important;
-      border-color: rgba(34, 197, 94, 0.4) !important;
-    }
-
-    [data-theme="charcoal-night"] table,
-    [data-theme="charcoal-night"] td {
-      color: #d8dee9;
-      border-color: #323844;
-    }
-
-    [data-theme="charcoal-night"] .ac-item,
-    [data-theme="charcoal-night"] .sr-opt {
-      background: #22262e;
-      color: #d8dee9;
-      border-color: #323844;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel,
-    [data-theme="charcoal-night"] .ac-item.sel,
-    [data-theme="charcoal-night"] tbody tr.sel {
-      background: #2d4c7a !important;
-      color: #ffffff !important;
-      box-shadow: inset 3px 0 0 #60a5fa;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] .ac-item.sel small {
-      color: #e0f2fe !important;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] #po-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] #pur-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] .ac-item:hover:not(.sel),
-    [data-theme="charcoal-night"] .sr-opt:hover {
-      background: #2f3642;
-      background: #2f3642 !important;
-    }
-
-    [data-theme="charcoal-night"] .msg {
-      background: rgba(34, 197, 94, 0.14);
-      color: #86efac;
-      border-color: rgba(34, 197, 94, 0.35);
-    }
-
-    [data-theme="charcoal-night"] .msg.err {
-      background: rgba(239, 68, 68, 0.14);
-      color: #fca5a5;
-      border-color: rgba(239, 68, 68, 0.35);
-    }
-
-    [data-theme="charcoal-night"] .panel,
-    [data-theme="charcoal-night"] .kpi,
-    [data-theme="charcoal-night"] .right-panel,
-    [data-theme="charcoal-night"] .mb-bill-win,
-    [data-theme="charcoal-night"] .mb-info-boxes,
-    [data-theme="charcoal-night"] .mb-box,
-    [data-theme="charcoal-night"] .mb-grid-wrap,
-    [data-theme="charcoal-night"] .mb-info-box,
-    [data-theme="charcoal-night"] .mb-kpi-card,
-    [data-theme="charcoal-night"] .modal-backdrop > .panel {
-      background: #22262e !important;
-      color: #d8dee9 !important;
-      border-color: #323844 !important;
-    }
-
-    [data-theme="charcoal-night"] th,
-    [data-theme="charcoal-night"] thead,
-    [data-theme="charcoal-night"] .rp-head,
-    [data-theme="charcoal-night"] .mb-bill-tabbar,
-    [data-theme="charcoal-night"] .mb-bill-tab,
-    [data-theme="charcoal-night"] .mb-tabs-bar,
-    [data-theme="charcoal-night"] .mb-tab,
-    [data-theme="charcoal-night"] .mb-tab.on,
-    [data-theme="charcoal-night"] .mb-hdr-grid,
-    [data-theme="charcoal-night"] .mb-grid th,
-    [data-theme="charcoal-night"] .mb-grid-foot,
-    [data-theme="charcoal-night"] .mb-sum-bar,
-    [data-theme="charcoal-night"] .mb-action-bar,
-    [data-theme="charcoal-night"] .sc-card,
-    [data-theme="charcoal-night"] .tab-btn {
-      background: #282d37 !important;
-      color: #d8dee9 !important;
-      border-color: #343b48 !important;
-    }
-
-    [data-theme="charcoal-night"] .mb-bill-tab,
-    [data-theme="charcoal-night"] .mb-tab.on {
-      background: #22262e !important;
-      border-bottom-color: #22262e !important;
-      color: #60a5fa !important;
-    }
-
-    [data-theme="charcoal-night"] .brand {
-      background: #1c2026 !important;
-      border-color: #323844 !important;
-    }
-
-    [data-theme="charcoal-night"] .mb-grid-foot *,
-    [data-theme="charcoal-night"] .mb-sum-bar *,
-    [data-theme="charcoal-night"] .mb-tabs-bar * {
-    [data-theme="charcoal-night"] .mb-tabs-bar *,
-    [data-theme="charcoal-night"] .mb-bal-bar,
-    [data-theme="charcoal-night"] .mb-box-title {
-      color: #d8dee9 !important;
-      border-color: #343b48 !important;
-    }
-
-    [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
-      background: #2b2920 !important;
-      color: #fde68a !important;
-    }
-
-    @keyframes updPopIn {
-      0% { opacity: 0; transform: scale(0.88) translateY(12px); }
-      100% { opacity: 1; transform: scale(1) translateY(0); }
-    }
-    @keyframes updSpin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
-    }
-    @keyframes updPulse {
-      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 125, 221, 0.35); }
-      50% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(59, 125, 221, 0); }
-    }
-    .upd-card {
-      width: 440px;
-      max-width: 94vw;
-      text-align: center;
-      padding: 24px 22px !important;
-      border-radius: 12px !important;
-      animation: updPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-    .upd-icon-ring {
-      width: 64px;
-      height: 64px;
-      margin: 0 auto 14px;
-      border-radius: 50%;
-      background: var(--accent-soft);
-      color: var(--accent);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 28px;
-      transition: background 0.3s, color 0.3s;
-    }
-    .upd-icon-ring.anim {
-      animation: updPulse 1.5s infinite;
-    }
-    .upd-icon-ring.anim span {
-      display: inline-block;
-      animation: updSpin 1.1s linear infinite;
-    }
-    .upd-icon-ring.done {
-      background: #dcfce7;
-      color: #16a34a;
-      animation: none;
-    }
-    .upd-icon-ring.err {
-      background: #fee2e2;
-      color: #dc2626;
-      animation: none;
-    }
-    .upd-bar-track {
-      width: 100%;
-      height: 9px;
-      background: var(--line);
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 14px 0 10px;
-    }
-    .upd-bar-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--accent), #22c55e);
-      border-radius: 999px;
-      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .upd-steps {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--muted);
-      margin-bottom: 10px;
-    }
-    .upd-steps span.active {
-      color: var(--accent);
-      font-weight: 700;
-    }
-    .upd-steps span.done {
-      color: var(--ok);
-      font-weight: 700;
-    }
   </style></head><body><div class="lbl">
     <div style="font-weight:700">${esc($('#hdr-company').textContent)}</div>
     <div>${esc(it.name)} (${esc(it.pack)})</div>
@@ -7657,236 +7509,6 @@
         td{padding:3px 2px;font-size:10.5px;vertical-align:top;border-bottom:1px dotted #ddd}
         .tot{background:#f1f5f9;padding:6px;border-radius:4px;margin-top:6px;border:1px solid #cbd5e1}
       </style></head><body>
-        /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
-    [data-theme="charcoal-night"] {
-      color-scheme: dark;
-    }
-
-    [data-theme="charcoal-night"] button,
-    [data-theme="charcoal-night"] button.small,
-    [data-theme="charcoal-night"] .mb-btn {
-      background: #2c323d;
-      color: #e2e8f0;
-      border-color: #3e4656;
-    }
-
-    [data-theme="charcoal-night"] button:hover,
-    [data-theme="charcoal-night"] button.small:hover,
-    [data-theme="charcoal-night"] .mb-btn:hover {
-      background: #363e4c;
-      color: #ffffff;
-    }
-
-    [data-theme="charcoal-night"] button.primary,
-    [data-theme="charcoal-night"] button.primary:hover {
-      background: var(--accent);
-      color: #ffffff;
-      border-color: var(--accent);
-    }
-
-    [data-theme="charcoal-night"] button[style*="background:#dcfce7"] {
-      background: rgba(34, 197, 94, 0.2) !important;
-      color: #86efac !important;
-      border-color: rgba(34, 197, 94, 0.4) !important;
-    }
-
-    [data-theme="charcoal-night"] table,
-    [data-theme="charcoal-night"] td {
-      color: #d8dee9;
-      border-color: #323844;
-    }
-
-    [data-theme="charcoal-night"] .ac-item,
-    [data-theme="charcoal-night"] .sr-opt {
-      background: #22262e;
-      color: #d8dee9;
-      border-color: #323844;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel,
-    [data-theme="charcoal-night"] .ac-item.sel,
-    [data-theme="charcoal-night"] tbody tr.sel {
-      background: #2d4c7a !important;
-      color: #ffffff !important;
-      box-shadow: inset 3px 0 0 #60a5fa;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] .ac-item.sel small {
-      color: #e0f2fe !important;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] #po-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] #pur-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] .ac-item:hover:not(.sel),
-    [data-theme="charcoal-night"] .sr-opt:hover {
-      background: #2f3642;
-      background: #2f3642 !important;
-    }
-
-    [data-theme="charcoal-night"] .msg {
-      background: rgba(34, 197, 94, 0.14);
-      color: #86efac;
-      border-color: rgba(34, 197, 94, 0.35);
-    }
-
-    [data-theme="charcoal-night"] .msg.err {
-      background: rgba(239, 68, 68, 0.14);
-      color: #fca5a5;
-      border-color: rgba(239, 68, 68, 0.35);
-    }
-
-    [data-theme="charcoal-night"] .panel,
-    [data-theme="charcoal-night"] .kpi,
-    [data-theme="charcoal-night"] .right-panel,
-    [data-theme="charcoal-night"] .mb-bill-win,
-    [data-theme="charcoal-night"] .mb-info-boxes,
-    [data-theme="charcoal-night"] .mb-box,
-    [data-theme="charcoal-night"] .mb-grid-wrap,
-    [data-theme="charcoal-night"] .mb-info-box,
-    [data-theme="charcoal-night"] .mb-kpi-card,
-    [data-theme="charcoal-night"] .modal-backdrop > .panel {
-      background: #22262e !important;
-      color: #d8dee9 !important;
-      border-color: #323844 !important;
-    }
-
-    [data-theme="charcoal-night"] th,
-    [data-theme="charcoal-night"] thead,
-    [data-theme="charcoal-night"] .rp-head,
-    [data-theme="charcoal-night"] .mb-bill-tabbar,
-    [data-theme="charcoal-night"] .mb-bill-tab,
-    [data-theme="charcoal-night"] .mb-tabs-bar,
-    [data-theme="charcoal-night"] .mb-tab,
-    [data-theme="charcoal-night"] .mb-tab.on,
-    [data-theme="charcoal-night"] .mb-hdr-grid,
-    [data-theme="charcoal-night"] .mb-grid th,
-    [data-theme="charcoal-night"] .mb-grid-foot,
-    [data-theme="charcoal-night"] .mb-sum-bar,
-    [data-theme="charcoal-night"] .mb-action-bar,
-    [data-theme="charcoal-night"] .sc-card,
-    [data-theme="charcoal-night"] .tab-btn {
-      background: #282d37 !important;
-      color: #d8dee9 !important;
-      border-color: #343b48 !important;
-    }
-
-    [data-theme="charcoal-night"] .mb-bill-tab,
-    [data-theme="charcoal-night"] .mb-tab.on {
-      background: #22262e !important;
-      border-bottom-color: #22262e !important;
-      color: #60a5fa !important;
-    }
-
-    [data-theme="charcoal-night"] .brand {
-      background: #1c2026 !important;
-      border-color: #323844 !important;
-    }
-
-    [data-theme="charcoal-night"] .mb-grid-foot *,
-    [data-theme="charcoal-night"] .mb-sum-bar *,
-    [data-theme="charcoal-night"] .mb-tabs-bar * {
-    [data-theme="charcoal-night"] .mb-tabs-bar *,
-    [data-theme="charcoal-night"] .mb-bal-bar,
-    [data-theme="charcoal-night"] .mb-box-title {
-      color: #d8dee9 !important;
-      border-color: #343b48 !important;
-    }
-
-    [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
-      background: #2b2920 !important;
-      color: #fde68a !important;
-    }
-
-    @keyframes updPopIn {
-      0% { opacity: 0; transform: scale(0.88) translateY(12px); }
-      100% { opacity: 1; transform: scale(1) translateY(0); }
-    }
-    @keyframes updSpin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
-    }
-    @keyframes updPulse {
-      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 125, 221, 0.35); }
-      50% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(59, 125, 221, 0); }
-    }
-    .upd-card {
-      width: 440px;
-      max-width: 94vw;
-      text-align: center;
-      padding: 24px 22px !important;
-      border-radius: 12px !important;
-      animation: updPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-    .upd-icon-ring {
-      width: 64px;
-      height: 64px;
-      margin: 0 auto 14px;
-      border-radius: 50%;
-      background: var(--accent-soft);
-      color: var(--accent);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 28px;
-      transition: background 0.3s, color 0.3s;
-    }
-    .upd-icon-ring.anim {
-      animation: updPulse 1.5s infinite;
-    }
-    .upd-icon-ring.anim span {
-      display: inline-block;
-      animation: updSpin 1.1s linear infinite;
-    }
-    .upd-icon-ring.done {
-      background: #dcfce7;
-      color: #16a34a;
-      animation: none;
-    }
-    .upd-icon-ring.err {
-      background: #fee2e2;
-      color: #dc2626;
-      animation: none;
-    }
-    .upd-bar-track {
-      width: 100%;
-      height: 9px;
-      background: var(--line);
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 14px 0 10px;
-    }
-    .upd-bar-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--accent), #22c55e);
-      border-radius: 999px;
-      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .upd-steps {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--muted);
-      margin-bottom: 10px;
-    }
-    .upd-steps span.active {
-      color: var(--accent);
-      font-weight: 700;
-    }
-    .upd-steps span.done {
-      color: var(--ok);
-      font-weight: 700;
-    }
-  </style></head><body>
         <div style="display:flex;justify-content:center;margin-bottom:6px;">${logoBanner}</div>
         <div class="c">
           <h2>${esc(s.company_name || 'Shree Khodiyar Medical')}</h2>
@@ -7977,236 +7599,6 @@
         .net-val{font-size:18px;font-weight:900;color:#111}
         @media print{body{margin:0;max-width:100%}}
       </style></head><body>
-        /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
-    [data-theme="charcoal-night"] {
-      color-scheme: dark;
-    }
-
-    [data-theme="charcoal-night"] button,
-    [data-theme="charcoal-night"] button.small,
-    [data-theme="charcoal-night"] .mb-btn {
-      background: #2c323d;
-      color: #e2e8f0;
-      border-color: #3e4656;
-    }
-
-    [data-theme="charcoal-night"] button:hover,
-    [data-theme="charcoal-night"] button.small:hover,
-    [data-theme="charcoal-night"] .mb-btn:hover {
-      background: #363e4c;
-      color: #ffffff;
-    }
-
-    [data-theme="charcoal-night"] button.primary,
-    [data-theme="charcoal-night"] button.primary:hover {
-      background: var(--accent);
-      color: #ffffff;
-      border-color: var(--accent);
-    }
-
-    [data-theme="charcoal-night"] button[style*="background:#dcfce7"] {
-      background: rgba(34, 197, 94, 0.2) !important;
-      color: #86efac !important;
-      border-color: rgba(34, 197, 94, 0.4) !important;
-    }
-
-    [data-theme="charcoal-night"] table,
-    [data-theme="charcoal-night"] td {
-      color: #d8dee9;
-      border-color: #323844;
-    }
-
-    [data-theme="charcoal-night"] .ac-item,
-    [data-theme="charcoal-night"] .sr-opt {
-      background: #22262e;
-      color: #d8dee9;
-      border-color: #323844;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel,
-    [data-theme="charcoal-night"] .ac-item.sel,
-    [data-theme="charcoal-night"] tbody tr.sel {
-      background: #2d4c7a !important;
-      color: #ffffff !important;
-      box-shadow: inset 3px 0 0 #60a5fa;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] .ac-item.sel small {
-      color: #e0f2fe !important;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] #po-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] #pur-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] .ac-item:hover:not(.sel),
-    [data-theme="charcoal-night"] .sr-opt:hover {
-      background: #2f3642;
-      background: #2f3642 !important;
-    }
-
-    [data-theme="charcoal-night"] .msg {
-      background: rgba(34, 197, 94, 0.14);
-      color: #86efac;
-      border-color: rgba(34, 197, 94, 0.35);
-    }
-
-    [data-theme="charcoal-night"] .msg.err {
-      background: rgba(239, 68, 68, 0.14);
-      color: #fca5a5;
-      border-color: rgba(239, 68, 68, 0.35);
-    }
-
-    [data-theme="charcoal-night"] .panel,
-    [data-theme="charcoal-night"] .kpi,
-    [data-theme="charcoal-night"] .right-panel,
-    [data-theme="charcoal-night"] .mb-bill-win,
-    [data-theme="charcoal-night"] .mb-info-boxes,
-    [data-theme="charcoal-night"] .mb-box,
-    [data-theme="charcoal-night"] .mb-grid-wrap,
-    [data-theme="charcoal-night"] .mb-info-box,
-    [data-theme="charcoal-night"] .mb-kpi-card,
-    [data-theme="charcoal-night"] .modal-backdrop > .panel {
-      background: #22262e !important;
-      color: #d8dee9 !important;
-      border-color: #323844 !important;
-    }
-
-    [data-theme="charcoal-night"] th,
-    [data-theme="charcoal-night"] thead,
-    [data-theme="charcoal-night"] .rp-head,
-    [data-theme="charcoal-night"] .mb-bill-tabbar,
-    [data-theme="charcoal-night"] .mb-bill-tab,
-    [data-theme="charcoal-night"] .mb-tabs-bar,
-    [data-theme="charcoal-night"] .mb-tab,
-    [data-theme="charcoal-night"] .mb-tab.on,
-    [data-theme="charcoal-night"] .mb-hdr-grid,
-    [data-theme="charcoal-night"] .mb-grid th,
-    [data-theme="charcoal-night"] .mb-grid-foot,
-    [data-theme="charcoal-night"] .mb-sum-bar,
-    [data-theme="charcoal-night"] .mb-action-bar,
-    [data-theme="charcoal-night"] .sc-card,
-    [data-theme="charcoal-night"] .tab-btn {
-      background: #282d37 !important;
-      color: #d8dee9 !important;
-      border-color: #343b48 !important;
-    }
-
-    [data-theme="charcoal-night"] .mb-bill-tab,
-    [data-theme="charcoal-night"] .mb-tab.on {
-      background: #22262e !important;
-      border-bottom-color: #22262e !important;
-      color: #60a5fa !important;
-    }
-
-    [data-theme="charcoal-night"] .brand {
-      background: #1c2026 !important;
-      border-color: #323844 !important;
-    }
-
-    [data-theme="charcoal-night"] .mb-grid-foot *,
-    [data-theme="charcoal-night"] .mb-sum-bar *,
-    [data-theme="charcoal-night"] .mb-tabs-bar * {
-    [data-theme="charcoal-night"] .mb-tabs-bar *,
-    [data-theme="charcoal-night"] .mb-bal-bar,
-    [data-theme="charcoal-night"] .mb-box-title {
-      color: #d8dee9 !important;
-      border-color: #343b48 !important;
-    }
-
-    [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
-      background: #2b2920 !important;
-      color: #fde68a !important;
-    }
-
-    @keyframes updPopIn {
-      0% { opacity: 0; transform: scale(0.88) translateY(12px); }
-      100% { opacity: 1; transform: scale(1) translateY(0); }
-    }
-    @keyframes updSpin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
-    }
-    @keyframes updPulse {
-      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 125, 221, 0.35); }
-      50% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(59, 125, 221, 0); }
-    }
-    .upd-card {
-      width: 440px;
-      max-width: 94vw;
-      text-align: center;
-      padding: 24px 22px !important;
-      border-radius: 12px !important;
-      animation: updPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-    .upd-icon-ring {
-      width: 64px;
-      height: 64px;
-      margin: 0 auto 14px;
-      border-radius: 50%;
-      background: var(--accent-soft);
-      color: var(--accent);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 28px;
-      transition: background 0.3s, color 0.3s;
-    }
-    .upd-icon-ring.anim {
-      animation: updPulse 1.5s infinite;
-    }
-    .upd-icon-ring.anim span {
-      display: inline-block;
-      animation: updSpin 1.1s linear infinite;
-    }
-    .upd-icon-ring.done {
-      background: #dcfce7;
-      color: #16a34a;
-      animation: none;
-    }
-    .upd-icon-ring.err {
-      background: #fee2e2;
-      color: #dc2626;
-      animation: none;
-    }
-    .upd-bar-track {
-      width: 100%;
-      height: 9px;
-      background: var(--line);
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 14px 0 10px;
-    }
-    .upd-bar-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--accent), #22c55e);
-      border-radius: 999px;
-      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .upd-steps {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--muted);
-      margin-bottom: 10px;
-    }
-    .upd-steps span.active {
-      color: var(--accent);
-      font-weight: 700;
-    }
-    .upd-steps span.done {
-      color: var(--ok);
-      font-weight: 700;
-    }
-  </style></head><body>
       <div class="sheet">
         <div class="hdr-row">
           <div class="hdr-brand">
@@ -9198,236 +8590,6 @@
         th{background:#f1f5f9;font-size:11px} .r{text-align:right}
         .tot{margin-top:10px;display:flex;justify-content:space-between;font-size:13px}
       </style></head><body>
-        /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
-    [data-theme="charcoal-night"] {
-      color-scheme: dark;
-    }
-
-    [data-theme="charcoal-night"] button,
-    [data-theme="charcoal-night"] button.small,
-    [data-theme="charcoal-night"] .mb-btn {
-      background: #2c323d;
-      color: #e2e8f0;
-      border-color: #3e4656;
-    }
-
-    [data-theme="charcoal-night"] button:hover,
-    [data-theme="charcoal-night"] button.small:hover,
-    [data-theme="charcoal-night"] .mb-btn:hover {
-      background: #363e4c;
-      color: #ffffff;
-    }
-
-    [data-theme="charcoal-night"] button.primary,
-    [data-theme="charcoal-night"] button.primary:hover {
-      background: var(--accent);
-      color: #ffffff;
-      border-color: var(--accent);
-    }
-
-    [data-theme="charcoal-night"] button[style*="background:#dcfce7"] {
-      background: rgba(34, 197, 94, 0.2) !important;
-      color: #86efac !important;
-      border-color: rgba(34, 197, 94, 0.4) !important;
-    }
-
-    [data-theme="charcoal-night"] table,
-    [data-theme="charcoal-night"] td {
-      color: #d8dee9;
-      border-color: #323844;
-    }
-
-    [data-theme="charcoal-night"] .ac-item,
-    [data-theme="charcoal-night"] .sr-opt {
-      background: #22262e;
-      color: #d8dee9;
-      border-color: #323844;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel,
-    [data-theme="charcoal-night"] .ac-item.sel,
-    [data-theme="charcoal-night"] tbody tr.sel {
-      background: #2d4c7a !important;
-      color: #ffffff !important;
-      box-shadow: inset 3px 0 0 #60a5fa;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] .ac-item.sel small {
-      color: #e0f2fe !important;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] #po-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] #pur-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] .ac-item:hover:not(.sel),
-    [data-theme="charcoal-night"] .sr-opt:hover {
-      background: #2f3642;
-      background: #2f3642 !important;
-    }
-
-    [data-theme="charcoal-night"] .msg {
-      background: rgba(34, 197, 94, 0.14);
-      color: #86efac;
-      border-color: rgba(34, 197, 94, 0.35);
-    }
-
-    [data-theme="charcoal-night"] .msg.err {
-      background: rgba(239, 68, 68, 0.14);
-      color: #fca5a5;
-      border-color: rgba(239, 68, 68, 0.35);
-    }
-
-    [data-theme="charcoal-night"] .panel,
-    [data-theme="charcoal-night"] .kpi,
-    [data-theme="charcoal-night"] .right-panel,
-    [data-theme="charcoal-night"] .mb-bill-win,
-    [data-theme="charcoal-night"] .mb-info-boxes,
-    [data-theme="charcoal-night"] .mb-box,
-    [data-theme="charcoal-night"] .mb-grid-wrap,
-    [data-theme="charcoal-night"] .mb-info-box,
-    [data-theme="charcoal-night"] .mb-kpi-card,
-    [data-theme="charcoal-night"] .modal-backdrop > .panel {
-      background: #22262e !important;
-      color: #d8dee9 !important;
-      border-color: #323844 !important;
-    }
-
-    [data-theme="charcoal-night"] th,
-    [data-theme="charcoal-night"] thead,
-    [data-theme="charcoal-night"] .rp-head,
-    [data-theme="charcoal-night"] .mb-bill-tabbar,
-    [data-theme="charcoal-night"] .mb-bill-tab,
-    [data-theme="charcoal-night"] .mb-tabs-bar,
-    [data-theme="charcoal-night"] .mb-tab,
-    [data-theme="charcoal-night"] .mb-tab.on,
-    [data-theme="charcoal-night"] .mb-hdr-grid,
-    [data-theme="charcoal-night"] .mb-grid th,
-    [data-theme="charcoal-night"] .mb-grid-foot,
-    [data-theme="charcoal-night"] .mb-sum-bar,
-    [data-theme="charcoal-night"] .mb-action-bar,
-    [data-theme="charcoal-night"] .sc-card,
-    [data-theme="charcoal-night"] .tab-btn {
-      background: #282d37 !important;
-      color: #d8dee9 !important;
-      border-color: #343b48 !important;
-    }
-
-    [data-theme="charcoal-night"] .mb-bill-tab,
-    [data-theme="charcoal-night"] .mb-tab.on {
-      background: #22262e !important;
-      border-bottom-color: #22262e !important;
-      color: #60a5fa !important;
-    }
-
-    [data-theme="charcoal-night"] .brand {
-      background: #1c2026 !important;
-      border-color: #323844 !important;
-    }
-
-    [data-theme="charcoal-night"] .mb-grid-foot *,
-    [data-theme="charcoal-night"] .mb-sum-bar *,
-    [data-theme="charcoal-night"] .mb-tabs-bar * {
-    [data-theme="charcoal-night"] .mb-tabs-bar *,
-    [data-theme="charcoal-night"] .mb-bal-bar,
-    [data-theme="charcoal-night"] .mb-box-title {
-      color: #d8dee9 !important;
-      border-color: #343b48 !important;
-    }
-
-    [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
-      background: #2b2920 !important;
-      color: #fde68a !important;
-    }
-
-    @keyframes updPopIn {
-      0% { opacity: 0; transform: scale(0.88) translateY(12px); }
-      100% { opacity: 1; transform: scale(1) translateY(0); }
-    }
-    @keyframes updSpin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
-    }
-    @keyframes updPulse {
-      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 125, 221, 0.35); }
-      50% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(59, 125, 221, 0); }
-    }
-    .upd-card {
-      width: 440px;
-      max-width: 94vw;
-      text-align: center;
-      padding: 24px 22px !important;
-      border-radius: 12px !important;
-      animation: updPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-    .upd-icon-ring {
-      width: 64px;
-      height: 64px;
-      margin: 0 auto 14px;
-      border-radius: 50%;
-      background: var(--accent-soft);
-      color: var(--accent);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 28px;
-      transition: background 0.3s, color 0.3s;
-    }
-    .upd-icon-ring.anim {
-      animation: updPulse 1.5s infinite;
-    }
-    .upd-icon-ring.anim span {
-      display: inline-block;
-      animation: updSpin 1.1s linear infinite;
-    }
-    .upd-icon-ring.done {
-      background: #dcfce7;
-      color: #16a34a;
-      animation: none;
-    }
-    .upd-icon-ring.err {
-      background: #fee2e2;
-      color: #dc2626;
-      animation: none;
-    }
-    .upd-bar-track {
-      width: 100%;
-      height: 9px;
-      background: var(--line);
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 14px 0 10px;
-    }
-    .upd-bar-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--accent), #22c55e);
-      border-radius: 999px;
-      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .upd-steps {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--muted);
-      margin-bottom: 10px;
-    }
-    .upd-steps span.active {
-      color: var(--accent);
-      font-weight: 700;
-    }
-    .upd-steps span.done {
-      color: var(--ok);
-      font-weight: 700;
-    }
-  </style></head><body>
         <div class="hdr">
           <div><h2 style="margin:0">${esc(s.company_name || 'Shree Khodiyar Medical')}</h2><div>${esc(s.address || '')}${s.phone ? ' · Ph: ' + esc(s.phone) : ''}</div><div>GSTIN: ${esc(s.gstin || '-')} · DL: ${esc(s.dl_no || '-')}</div></div>
           <div style="text-align:right"><h3 style="margin:0">PURCHASE BILL (${bill.bill_type === 'non_gst' ? 'CHALLAN' : 'GST'})</h3><div>No: <b>${esc(bill.bill_no)}</b></div><div>Date: <b>${esc(bill.bill_date)}</b></div></div>
@@ -9458,236 +8620,6 @@
         th,td{border:1px solid #cbd5e1;padding:6px;text-align:left}
         th{background:#f1f5f9} .r{text-align:right}
       </style></head><body>
-        /* Soft Charcoal (Night) — placed at end of stylesheet so it overrides all page/component rules */
-    [data-theme="charcoal-night"] {
-      color-scheme: dark;
-    }
-
-    [data-theme="charcoal-night"] button,
-    [data-theme="charcoal-night"] button.small,
-    [data-theme="charcoal-night"] .mb-btn {
-      background: #2c323d;
-      color: #e2e8f0;
-      border-color: #3e4656;
-    }
-
-    [data-theme="charcoal-night"] button:hover,
-    [data-theme="charcoal-night"] button.small:hover,
-    [data-theme="charcoal-night"] .mb-btn:hover {
-      background: #363e4c;
-      color: #ffffff;
-    }
-
-    [data-theme="charcoal-night"] button.primary,
-    [data-theme="charcoal-night"] button.primary:hover {
-      background: var(--accent);
-      color: #ffffff;
-      border-color: var(--accent);
-    }
-
-    [data-theme="charcoal-night"] button[style*="background:#dcfce7"] {
-      background: rgba(34, 197, 94, 0.2) !important;
-      color: #86efac !important;
-      border-color: rgba(34, 197, 94, 0.4) !important;
-    }
-
-    [data-theme="charcoal-night"] table,
-    [data-theme="charcoal-night"] td {
-      color: #d8dee9;
-      border-color: #323844;
-    }
-
-    [data-theme="charcoal-night"] .ac-item,
-    [data-theme="charcoal-night"] .sr-opt {
-      background: #22262e;
-      color: #d8dee9;
-      border-color: #323844;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel,
-    [data-theme="charcoal-night"] .ac-item.sel,
-    [data-theme="charcoal-night"] tbody tr.sel {
-      background: #2d4c7a !important;
-      color: #ffffff !important;
-      box-shadow: inset 3px 0 0 #60a5fa;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel td,
-    [data-theme="charcoal-night"] #sale-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] #po-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] #pur-ac tbody tr.sel small,
-    [data-theme="charcoal-night"] .ac-item.sel small {
-      color: #e0f2fe !important;
-    }
-
-    [data-theme="charcoal-night"] #sale-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] #po-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] #pur-ac tbody tr:hover:not(.sel),
-    [data-theme="charcoal-night"] .ac-item:hover:not(.sel),
-    [data-theme="charcoal-night"] .sr-opt:hover {
-      background: #2f3642;
-      background: #2f3642 !important;
-    }
-
-    [data-theme="charcoal-night"] .msg {
-      background: rgba(34, 197, 94, 0.14);
-      color: #86efac;
-      border-color: rgba(34, 197, 94, 0.35);
-    }
-
-    [data-theme="charcoal-night"] .msg.err {
-      background: rgba(239, 68, 68, 0.14);
-      color: #fca5a5;
-      border-color: rgba(239, 68, 68, 0.35);
-    }
-
-    [data-theme="charcoal-night"] .panel,
-    [data-theme="charcoal-night"] .kpi,
-    [data-theme="charcoal-night"] .right-panel,
-    [data-theme="charcoal-night"] .mb-bill-win,
-    [data-theme="charcoal-night"] .mb-info-boxes,
-    [data-theme="charcoal-night"] .mb-box,
-    [data-theme="charcoal-night"] .mb-grid-wrap,
-    [data-theme="charcoal-night"] .mb-info-box,
-    [data-theme="charcoal-night"] .mb-kpi-card,
-    [data-theme="charcoal-night"] .modal-backdrop > .panel {
-      background: #22262e !important;
-      color: #d8dee9 !important;
-      border-color: #323844 !important;
-    }
-
-    [data-theme="charcoal-night"] th,
-    [data-theme="charcoal-night"] thead,
-    [data-theme="charcoal-night"] .rp-head,
-    [data-theme="charcoal-night"] .mb-bill-tabbar,
-    [data-theme="charcoal-night"] .mb-bill-tab,
-    [data-theme="charcoal-night"] .mb-tabs-bar,
-    [data-theme="charcoal-night"] .mb-tab,
-    [data-theme="charcoal-night"] .mb-tab.on,
-    [data-theme="charcoal-night"] .mb-hdr-grid,
-    [data-theme="charcoal-night"] .mb-grid th,
-    [data-theme="charcoal-night"] .mb-grid-foot,
-    [data-theme="charcoal-night"] .mb-sum-bar,
-    [data-theme="charcoal-night"] .mb-action-bar,
-    [data-theme="charcoal-night"] .sc-card,
-    [data-theme="charcoal-night"] .tab-btn {
-      background: #282d37 !important;
-      color: #d8dee9 !important;
-      border-color: #343b48 !important;
-    }
-
-    [data-theme="charcoal-night"] .mb-bill-tab,
-    [data-theme="charcoal-night"] .mb-tab.on {
-      background: #22262e !important;
-      border-bottom-color: #22262e !important;
-      color: #60a5fa !important;
-    }
-
-    [data-theme="charcoal-night"] .brand {
-      background: #1c2026 !important;
-      border-color: #323844 !important;
-    }
-
-    [data-theme="charcoal-night"] .mb-grid-foot *,
-    [data-theme="charcoal-night"] .mb-sum-bar *,
-    [data-theme="charcoal-night"] .mb-tabs-bar * {
-    [data-theme="charcoal-night"] .mb-tabs-bar *,
-    [data-theme="charcoal-night"] .mb-bal-bar,
-    [data-theme="charcoal-night"] .mb-box-title {
-      color: #d8dee9 !important;
-      border-color: #343b48 !important;
-    }
-
-    [data-theme="charcoal-night"] [style*="background:#fef9c3"] {
-      background: #2b2920 !important;
-      color: #fde68a !important;
-    }
-
-    @keyframes updPopIn {
-      0% { opacity: 0; transform: scale(0.88) translateY(12px); }
-      100% { opacity: 1; transform: scale(1) translateY(0); }
-    }
-    @keyframes updSpin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
-    }
-    @keyframes updPulse {
-      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 125, 221, 0.35); }
-      50% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(59, 125, 221, 0); }
-    }
-    .upd-card {
-      width: 440px;
-      max-width: 94vw;
-      text-align: center;
-      padding: 24px 22px !important;
-      border-radius: 12px !important;
-      animation: updPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-    .upd-icon-ring {
-      width: 64px;
-      height: 64px;
-      margin: 0 auto 14px;
-      border-radius: 50%;
-      background: var(--accent-soft);
-      color: var(--accent);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 28px;
-      transition: background 0.3s, color 0.3s;
-    }
-    .upd-icon-ring.anim {
-      animation: updPulse 1.5s infinite;
-    }
-    .upd-icon-ring.anim span {
-      display: inline-block;
-      animation: updSpin 1.1s linear infinite;
-    }
-    .upd-icon-ring.done {
-      background: #dcfce7;
-      color: #16a34a;
-      animation: none;
-    }
-    .upd-icon-ring.err {
-      background: #fee2e2;
-      color: #dc2626;
-      animation: none;
-    }
-    .upd-bar-track {
-      width: 100%;
-      height: 9px;
-      background: var(--line);
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 14px 0 10px;
-    }
-    .upd-bar-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--accent), #22c55e);
-      border-radius: 999px;
-      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .upd-steps {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--muted);
-      margin-bottom: 10px;
-    }
-    .upd-steps span.active {
-      color: var(--accent);
-      font-weight: 700;
-    }
-    .upd-steps span.done {
-      color: var(--ok);
-      font-weight: 700;
-    }
-  </style></head><body>
         <div class="hdr">
           <div><h2 style="margin:0">${esc(s.company_name || 'Shree Khodiyar Medical')}</h2><div>${esc(s.address || '')}${s.phone ? ' · Ph: ' + esc(s.phone) : ''}</div></div>
           <div style="text-align:right"><h3 style="margin:0">PURCHASE ORDER</h3><div>PO No: <b>${esc(po.po_no)}</b></div><div>Date: <b>${esc(po.po_date)}</b>${po.expected_date ? ' · Exp: <b>' + esc(po.expected_date) + '</b>' : ''}</div></div>
@@ -9791,6 +8723,7 @@
             <td>
               <div class="sup-due-actions">
                 <button type="button" class="small" onclick="filterPurchaseBySupplier(${s.supplier_id}, '${safeName}', ${s.due_bills > 0 ? 'true' : 'false'})">View</button>
+                ${due > 0.01 ? `<button type="button" class="small" style="border-color:#0284c7;color:#0284c7;font-weight:600;" onclick="openSupplierVoucherModal(${s.supplier_id}, '${safeName}', ${due})">🧾 Voucher Pay</button>` : ''}
                 ${due > 0.01 ? `<button type="button" class="small" style="border-color:var(--accent);color:var(--accent);font-weight:600;" onclick="openSupBillsModal(${s.supplier_id}, '${safeName}')">Select Bills</button>` : ''}
                 ${due > 0.01 ? `<button type="button" class="small" style="background:#dcfce7;color:#166534;border-color:#86efac;font-weight:600;" onclick="markSupplierAllPaid(${s.supplier_id}, '${safeName}', ${s.due_bills}, ${due})">Mark All Paid</button>` : ''}
               </div>
@@ -9986,12 +8919,12 @@
       await loadSupplierDues(false);
     }
     async function undoSupplierAllPaid() {
-      if (!lastSupplierPayUndo || !lastSupplierPayUndo.items.length) return;
+      if (!lastSupplierPayUndo || (!lastSupplierPayUndo.items.length && !lastSupplierPayUndo.voucherId)) return;
       const u = lastSupplierPayUndo;
       const res = await api(`/api/purchases/supplier/${u.supplierId}/undo-pay-all`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: u.items }),
+        body: JSON.stringify({ items: u.items, voucher_id: u.voucherId || 0 }),
       });
       lastSupplierPayUndo = null;
       if ($('#pur-sup-undo-bar') && $('#pur-sup-undo-text')) {
@@ -10040,6 +8973,232 @@
     if ($('#pur-list-period')) $('#pur-list-period').onchange = () => { purPage = 0; loadPurchaseList(); };
     if ($('#pur-list-status')) $('#pur-list-status').onchange = () => { purPage = 0; loadPurchaseList(); };
     let plTimer; if ($('#pur-list-q')) $('#pur-list-q').oninput = () => { clearTimeout(plTimer); plTimer = setTimeout(() => { purPage = 0; loadPurchaseList(); }, 150); };
+    let pvPendingBills = [], pvAllocMap = new Map(), pvTotalDue = 0;
+
+    function closeSupplierVoucherModal() {
+      $('#pur-voucher-modal').classList.add('hidden');
+    }
+
+    async function openSupplierVoucherModal(supplierId = 0, supplierName = '', totalDue = 0) {
+      $('#pur-voucher-modal').classList.remove('hidden');
+      if ($('#pv-date') && !$('#pv-date').value) $('#pv-date').value = todayISO();
+      if ($('#pv-amount')) $('#pv-amount').value = '';
+      if ($('#pv-ref')) $('#pv-ref').value = '';
+      if ($('#pv-notes')) $('#pv-notes').value = '';
+      pvAllocMap = new Map();
+
+      const sel = $('#pv-supplier');
+      if (sel) {
+        try {
+          const res = await api('/api/purchases/supplier-dues?period=all&onlyDue=1');
+          const sups = res.suppliers || [];
+          const opts = ['<option value="">-- Select Supplier --</option>'].concat(
+            sups.map(s => `<option value="${s.supplier_id}">${esc(s.supplier_name)} (Due: ${money(s.total_due)})</option>`)
+          );
+          if (supplierId && !sups.some(s => Number(s.supplier_id) === Number(supplierId))) {
+            opts.push(`<option value="${supplierId}">${esc(supplierName || 'Supplier')} (Due: ${money(totalDue)})</option>`);
+          }
+          sel.innerHTML = opts.join('');
+          if (supplierId) sel.value = String(supplierId);
+        } catch { }
+        if (!sel.dataset.bound) {
+          sel.dataset.bound = '1';
+          sel.onchange = () => loadVoucherSupplierBills();
+        }
+      }
+      if ($('#pv-amount') && !$('#pv-amount').dataset.bound) {
+        $('#pv-amount').dataset.bound = '1';
+        $('#pv-amount').oninput = () => autoAllocateVoucherFifo();
+      }
+      await loadVoucherSupplierBills();
+      if ($('#pv-amount')) $('#pv-amount').focus();
+    }
+
+    async function loadVoucherSupplierBills() {
+      const supId = Number($('#pv-supplier')?.value || 0);
+      const tbody = $('#pv-tbody');
+      pvPendingBills = [];
+      pvAllocMap = new Map();
+      pvTotalDue = 0;
+      if (!supId) {
+        if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:18px;">Select a supplier above to view pending bills.</td></tr>';
+        updateVoucherSummary();
+        return;
+      }
+      if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:16px;">Loading pending bills...</td></tr>';
+      try {
+        const res = await api('/api/purchases?' + new URLSearchParams({
+          supplier_id: String(supId),
+          status: 'due',
+          sort: 'date_asc',
+          limit: '500',
+          offset: '0',
+        }).toString());
+        const rows = (res.rows || res || []).filter(p => (Number(p.net_amount || 0) - Number(p.paid_amount || 0)) > 0.01);
+        rows.sort((a, b) => String(a.bill_date || '').localeCompare(String(b.bill_date || '')) || (Number(a.id) - Number(b.id)));
+        pvPendingBills = rows;
+        pvTotalDue = rows.reduce((s, p) => s + Math.max(0, Number(p.net_amount || 0) - Number(p.paid_amount || 0)), 0);
+        autoAllocateVoucherFifo();
+      } catch (e) {
+        if (tbody) tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--err);padding:16px;">${esc(e.message)}</td></tr>`;
+      }
+    }
+
+    function autoAllocateVoucherFifo() {
+      const amt = Math.max(0, Number($('#pv-amount')?.value || 0));
+      let rem = +amt.toFixed(2);
+      pvAllocMap = new Map();
+      for (const p of pvPendingBills) {
+        if (rem <= 0.009) break;
+        const due = +Math.max(0, Number(p.net_amount || 0) - Number(p.paid_amount || 0)).toFixed(2);
+        const take = +Math.min(due, rem).toFixed(2);
+        if (take > 0.009) {
+          pvAllocMap.set(p.id, take);
+          rem = +(rem - take).toFixed(2);
+        }
+      }
+      renderVoucherAllocTable();
+    }
+
+    function clearVoucherAllocations() {
+      if ($('#pv-amount')) $('#pv-amount').value = '';
+      pvAllocMap = new Map();
+      renderVoucherAllocTable();
+    }
+
+    function toggleAllVoucherBills(checked) {
+      if (!checked) {
+        pvAllocMap = new Map();
+        renderVoucherAllocTable();
+        return;
+      }
+      pvAllocMap = new Map();
+      let total = 0;
+      for (const p of pvPendingBills) {
+        const due = +Math.max(0, Number(p.net_amount || 0) - Number(p.paid_amount || 0)).toFixed(2);
+        if (due > 0.009) {
+          pvAllocMap.set(p.id, due);
+          total = +(total + due).toFixed(2);
+        }
+      }
+      if ($('#pv-amount')) $('#pv-amount').value = total.toFixed(2);
+      renderVoucherAllocTable();
+    }
+
+    function setVoucherRowPay(billId, val, syncAmountBox = true) {
+      const bill = pvPendingBills.find(x => Number(x.id) === Number(billId));
+      if (!bill) return;
+      const due = +Math.max(0, Number(bill.net_amount || 0) - Number(bill.paid_amount || 0)).toFixed(2);
+      const pay = +Math.min(due, Math.max(0, Number(val || 0))).toFixed(2);
+      if (pay > 0.009) pvAllocMap.set(bill.id, pay);
+      else pvAllocMap.delete(bill.id);
+      if (syncAmountBox && $('#pv-amount')) {
+        let sum = 0;
+        for (const v of pvAllocMap.values()) sum += Number(v || 0);
+        $('#pv-amount').value = sum > 0 ? sum.toFixed(2) : '';
+      }
+      renderVoucherAllocTable();
+    }
+
+    function updateVoucherSummary() {
+      const payInput = Math.max(0, Number($('#pv-amount')?.value || 0));
+      let allocSum = 0, billCount = 0;
+      for (const v of pvAllocMap.values()) {
+        if (v > 0.009) { allocSum += Number(v); billCount++; }
+      }
+      const unalloc = Math.max(0, payInput - allocSum);
+      if ($('#pv-summary')) {
+        $('#pv-summary').innerHTML = `Pending Bills: <b>${pvPendingBills.length}</b> &nbsp;|&nbsp; Total Pending Due: <b style="color:var(--err)">${money(pvTotalDue)}</b> &nbsp;|&nbsp; Paying Now: <b style="color:var(--accent)">${money(payInput)}</b> &nbsp;|&nbsp; Adjusted: <b style="color:var(--ok)">${money(allocSum)}</b> across <b>${billCount}</b> bill(s)${unalloc > 0.01 ? ` &nbsp;|&nbsp; <span style="color:#b45309">Advance/Extra: <b>${money(unalloc)}</b></span>` : ''}`;
+      }
+      if ($('#btn-pv-save')) $('#btn-pv-save').disabled = !(Number($('#pv-supplier')?.value || 0) > 0 && payInput > 0);
+    }
+
+    function renderVoucherAllocTable() {
+      const tbody = $('#pv-tbody');
+      if (!tbody) return;
+      if (!pvPendingBills.length) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:18px;">No pending due bills for this supplier.</td></tr>';
+        updateVoucherSummary();
+        return;
+      }
+      tbody.innerHTML = pvPendingBills.map(p => {
+        const net = Number(p.net_amount || 0);
+        const already = Number(p.paid_amount || 0);
+        const due = +Math.max(0, net - already).toFixed(2);
+        const payNow = Number(pvAllocMap.get(p.id) || 0);
+        const afterDue = +Math.max(0, due - payNow).toFixed(2);
+        const checked = payNow > 0.009;
+        let statusHtml = `<span style="color:var(--muted);font-size:12px;">Unchanged</span>`;
+        if (payNow > 0.009 && afterDue <= 0.01) statusHtml = `<span class="pill ok">FULL PAID</span>`;
+        else if (payNow > 0.009) statusHtml = `<span class="pill warn">Partial · Due ${money(afterDue)}</span>`;
+        return `<tr style="${checked ? 'background:rgba(22,163,74,0.08);' : ''}">
+          <td><input type="checkbox" ${checked ? 'checked' : ''} onchange="setVoucherRowPay(${p.id}, this.checked ? ${due} : 0, true)"></td>
+          <td><b>${esc(p.bill_no)}</b></td>
+          <td>${esc(p.bill_date)}</td>
+          <td>${esc(p.supplier_bill_no || '-')}</td>
+          <td>${money(net)}</td>
+          <td style="color:var(--ok)">${money(already)}</td>
+          <td><b style="color:var(--err)">${money(due)}</b></td>
+          <td><input type="number" step="0.01" min="0" max="${due}" value="${payNow > 0.009 ? payNow.toFixed(2) : ''}" placeholder="0.00" style="width:115px;height:28px;font-weight:600;" onchange="setVoucherRowPay(${p.id}, this.value, false)"></td>
+          <td>${statusHtml}</td>
+        </tr>`;
+      }).join('');
+      updateVoucherSummary();
+    }
+
+    async function saveSupplierVoucherPay() {
+      const supId = Number($('#pv-supplier')?.value || 0);
+      const amount = Number($('#pv-amount')?.value || 0);
+      const mode = $('#pv-mode')?.value || 'cash';
+      const voucherDate = $('#pv-date')?.value || todayISO();
+      const refNo = ($('#pv-ref')?.value || '').trim();
+      const notes = ($('#pv-notes')?.value || '').trim();
+      if (!supId) return alert('Please select a supplier.');
+      if (!(amount > 0)) return alert('Please enter a valid payment amount.');
+
+      const allocations = [];
+      for (const p of pvPendingBills) {
+        const payNow = Number(pvAllocMap.get(p.id) || 0);
+        if (payNow > 0.009) allocations.push({ purchase_id: p.id, pay_amount: payNow });
+      }
+      const btn = $('#btn-pv-save');
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+      try {
+        const res = await api(`/api/purchases/supplier/${supId}/voucher-pay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amount,
+            payment_mode: mode,
+            voucher_date: voucherDate,
+            reference_no: refNo,
+            notes,
+            allocations: allocations.length ? allocations : undefined,
+          }),
+        });
+        lastSupplierPayUndo = {
+          supplierId: supId,
+          supplierName: res.supplier_name || 'Supplier',
+          updatedBills: res.updated_bills,
+          clearedAmount: res.allocated_amount,
+          voucherId: res.voucher_id || 0,
+          items: res.undo_items || [],
+        };
+        if ($('#pur-sup-undo-bar') && $('#pur-sup-undo-text') && (res.undo_items || []).length) {
+          $('#pur-sup-undo-text').innerHTML = `✅ Voucher <b>${esc(res.voucher_no)}</b> saved for <b>${esc(res.supplier_name)}</b>: Paid <b>${money(res.amount_paid)}</b> across <b>${res.updated_bills}</b> bill(s).`;
+          $('#pur-sup-undo-bar').classList.remove('hidden');
+        }
+        closeSupplierVoucherModal();
+        await loadPurchaseList();
+        await loadSupplierDues(false);
+        alert(`✅ Payment Voucher ${res.voucher_no} saved!\nPaid: ${money(res.amount_paid)} | Adjusted: ${money(res.allocated_amount)} across ${res.updated_bills} bill(s).`);
+      } catch (e) {
+        alert('Voucher payment failed: ' + e.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '✅ Save Voucher & Mark Paid'; }
+      }
+    }
+
     let purRpTimer;
     function formatPaidDateTime(dtStr) {
       const s = String(dtStr || '').trim();
@@ -10088,13 +9247,17 @@
         const typeLabels = {
           'pay-all': '<span class="pill ok">Mark All Paid</span>',
           'pay-selected': '<span class="pill ok">Selected Paid</span>',
+          'voucher-pay': '<span class="pill ok">Voucher Pay</span>',
           'single-pay': '<span class="pill">Pay / Edit</span>',
           'undo-pay-all': '<span class="pill warn">Undo Paid</span>',
+          'undone': '<span class="pill">Undone</span>',
         };
         tbody.innerHTML = rows.map(r => {
           const amt = Number(r.amount_paid || 0);
           const amtStyle = amt < 0 ? 'color:var(--err);font-weight:700;' : 'color:var(--ok);font-weight:700;';
           const typeBadge = typeLabels[r.action_type] || `<span class="pill">${esc(r.action_type || 'pay')}</span>`;
+          const safeSup = esc(r.supplier_name || 'Supplier').replace(/'/g, "\\'");
+          const undoBtn = r.can_undo ? `<button type="button" class="small" style="color:#dc2626;border-color:#fca5a5;font-weight:600;" onclick="undoPaymentLogEntry(${r.id}, '${safeSup}', ${amt})">↩ Undo</button>` : '<span style="color:var(--muted);font-size:11px;">—</span>';
           return `<tr>
             <td style="white-space:nowrap;font-size:12px;"><b>${esc(formatPaidDateTime(r.paid_at))}</b></td>
             <td><b>${esc(r.supplier_name || '-')}</b></td>
@@ -10103,11 +9266,28 @@
             <td><span class="pill">${esc(r.payment_mode || '-')}</span></td>
             <td style="${amtStyle}">${money(amt)}</td>
             <td>${typeBadge}</td>
+            <td>${undoBtn}</td>
           </tr>`;
         }).join('');
       } catch (e) {
         if (sumEl) sumEl.textContent = '';
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--err);padding:16px;">${esc(e.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--err);padding:16px;">${esc(e.message)}</td></tr>`;
+      }
+    }
+
+    async function undoPaymentLogEntry(logId, supplierName, amt) {
+      if (!confirm(`Undo this payment of ${money(amt)} for ${supplierName}?\n\nAffected purchase bills will be restored back to pending due and any linked payment voucher will be removed.`)) return;
+      try {
+        const res = await api(`/api/purchases/payment-log/${logId}/undo`, { method: 'POST' });
+        await loadRecentSupplierPaidModal();
+        if (typeof loadPurchaseList === 'function') loadPurchaseList();
+        if (typeof loadSupplierDues === 'function') {
+          const panelOpen = $('#pur-sup-due-panel') && !$('#pur-sup-due-panel').classList.contains('hidden');
+          loadSupplierDues(!panelOpen);
+        }
+        alert(`↩ Undone! Restored ${res.restored_bills || 0} bill(s) back to due${res.voucher_deleted ? ' and removed the payment voucher' : ''}.`);
+      } catch (e) {
+        alert('Undo failed: ' + e.message);
       }
     }
 
