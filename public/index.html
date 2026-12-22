@@ -3024,7 +3024,8 @@
                 <button type="button" class="primary" id="btn-sync-now">🔄 Sync Now (Pull + Push)</button>
                 <button type="button" id="btn-sync-pull">⬇️ Pull Only</button>
                 <button type="button" id="btn-sync-push">⬆️ Push Only</button>
-                <button type="button" id="btn-sync-push-pur-pay" title="Push all supplier paid/due statuses from this PC to GitHub">💳 Push Supplier Payments</button>
+                <button type="button" id="btn-sync-push-pur-pay"
+                  title="Push all supplier paid/due statuses from this PC to GitHub">💳 Push Supplier Payments</button>
               </div>
             </div>
             <div id="sync-msg" style="margin-top:8px;"></div>
@@ -4441,7 +4442,10 @@
                 <label style="flex-direction:row;align-items:center;gap:5px;margin:0;cursor:pointer;">
                   <input type="checkbox" id="pur-sup-due-only" checked style="min-width:auto;"> Only Pending Due
                 </label>
-                <button type="button" class="small" style="border-color:var(--accent);color:var(--accent);font-weight:600;" onclick="pushPurchasePaymentsToCloud(this)" title="Push all supplier paid/due statuses from this PC to GitHub sync">☁ Sync Paid Status</button>
+                <button type="button" class="small"
+                  style="border-color:var(--accent);color:var(--accent);font-weight:600;"
+                  onclick="pushPurchasePaymentsToCloud(this)"
+                  title="Push all supplier paid/due statuses from this PC to GitHub sync">☁ Sync Paid Status</button>
                 <button type="button" class="small" onclick="loadSupplierDues()">Refresh</button>
                 <button type="button" class="small" onclick="toggleSupplierDues(false)">Close</button>
               </div>
@@ -9892,26 +9896,30 @@
       for (const p of supBillsModalRows) {
         if (supBillsSelectedIds.has(p.id)) selDue += Math.max(0, Number(p.net_amount || 0) - Number(p.paid_amount || 0));
       }
-      if (!confirm(`Mark ${billIds.length} selected bill(s) for ${supBillsModalSupplier.name}(${money(selDue)}) as FULL PAID via ${mode.toUpperCase()}?`)) return;
-      const res = await api(`/ api / purchases / supplier / ${supBillsModalSupplier.id}/pay-all`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ payment_mode: mode, bill_ids: billIds }),
-      });
-      lastSupplierPayUndo = {
-        supplierId: supBillsModalSupplier.id,
-        supplierName: res.supplier_name || supBillsModalSupplier.name,
-        updatedBills: res.updated_bills,
-        clearedAmount: res.cleared_amount,
-        items: res.undo_items || [],
-      };
-      if ($('#pur-sup-undo-bar') && $('#pur-sup-undo-text')) {
-        $('#pur-sup-undo-text').innerHTML = `✅ Marked <b>${res.updated_bills}</b> selected bill(s) for <b>${esc(lastSupplierPayUndo.supplierName)}</b> as PAID (<b>${money(res.cleared_amount)}</b> via ${esc(res.payment_mode.toUpperCase())}).`;
-        $('#pur-sup-undo-bar').classList.remove('hidden');
+      if (!confirm(`Mark ${billIds.length} selected bill(s) for ${supBillsModalSupplier.name} (${money(selDue)}) as FULL PAID via ${mode.toUpperCase()}?`)) return;
+      try {
+        const res = await api(`/api/purchases/supplier/${supBillsModalSupplier.id}/pay-all`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ payment_mode: mode, bill_ids: billIds }),
+        });
+        lastSupplierPayUndo = {
+          supplierId: supBillsModalSupplier.id,
+          supplierName: res.supplier_name || supBillsModalSupplier.name,
+          updatedBills: res.updated_bills,
+          clearedAmount: res.cleared_amount,
+          items: res.undo_items || [],
+        };
+        if ($('#pur-sup-undo-bar') && $('#pur-sup-undo-text')) {
+          $('#pur-sup-undo-text').innerHTML = `✅ Marked <b>${res.updated_bills}</b> selected bill(s) for <b>${esc(lastSupplierPayUndo.supplierName)}</b> as PAID (<b>${money(res.cleared_amount)}</b> via ${esc(res.payment_mode.toUpperCase())}).`;
+          $('#pur-sup-undo-bar').classList.remove('hidden');
+        }
+        closeSupBillsModal();
+        await loadPurchaseList();
+        await loadSupplierDues(false);
+      } catch (e) {
+        alert('Failed to mark selected bills as paid: ' + e.message);
       }
-      closeSupBillsModal();
-      await loadPurchaseList();
-      await loadSupplierDues(false);
     }
     if ($('#sup-bills-only-due')) $('#sup-bills-only-due').onchange = () => loadSupBillsModal();
     let sbModalTimer;

@@ -751,7 +751,7 @@ app.post('/api/purchases/supplier/:supplierId/pay-all', (req, res) => {
                 bill_nos: affected.map(x => x.bill_no).slice(0, 12).join(', ') + (affected.length > 12 ? ` (+${affected.length - 12} more)` : ''),
                 amount_paid: totalDue,
                 payment_mode: mode,
-                action_type: 'paid',
+                action_type: billIds.length ? 'pay-selected' : 'pay-all',
             });
         }
         return {
