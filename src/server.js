@@ -4285,6 +4285,61 @@ app.post('/api/sync/pull', async (req, res) => {
     catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+function buildPurchaseSyncPayloadById(purchaseId) {
+    const p = db.prepare('SELECT * FROM purchases WHERE id=?').get(purchaseId);
+    if (!p) return null;
+    const sup = db.prepare('SELECT id, name, type, phone, gstin, state_code FROM parties WHERE id=?').get(p.supplier_id);
+    if (!sup) return null;
+    const lines = db.prepare(`
+        SELECT pi.*, i.name AS item_name, i.company AS item_company, i.pack AS item_pack,
+               i.gst_percent AS item_gst_percent, i.units_per_pack AS item_units_per_pack
+        FROM purchase_items pi
+        LEFT JOIN items i ON i.id = pi.item_id
+        WHERE pi.purchase_id = ?
+        ORDER BY pi.id ASC
+    `).all(purchaseId);
+    return {
+        bill_no: p.bill_no,
+        supplier: { name: sup.name, type: sup.type || 'supplier', phone: sup.phone || '', gstin: sup.gstin || '', state_code: sup.state_code || '' },
+        bill_type: p.bill_type || 'gst',
+        supplier_bill_no: p.supplier_bill_no || '',
+        bill_date: p.bill_date,
+        payment_mode: p.payment_mode || 'credit',
+        paid_amount: Number(p.paid_amount || 0),
+        notes: p.notes || '',
+        subtotal: Number(p.subtotal || 0),
+        discount_amount: Number(p.discount_amount || 0),
+        cgst: Number(p.cgst || 0),
+        sgst: Number(p.sgst || 0),
+        igst: Number(p.igst || 0),
+        round_off: Number(p.round_off || 0),
+        net_amount: Number(p.net_amount || 0),
+        items: lines.filter(l => l.item_name).map(l => ({
+            item_sync_uuid: db.getSyncUuid('item', l.item_id),
+            item: {
+                name: l.item_name,
+                company: l.item_company || '',
+                pack: l.item_pack || '',
+                gst_percent: Number(l.item_gst_percent ?? l.gst_percent ?? 12),
+                units_per_pack: Math.max(1, parseInt(l.item_units_per_pack || 1, 10) || 1),
+            },
+            batch_no: l.batch_no,
+            expiry: l.expiry,
+            qty: Number(l.qty || 0),
+            free_qty: Number(l.free_qty || 0),
+            mrp: Number(l.mrp || 0),
+            purchase_rate: Number(l.purchase_rate || 0),
+            discount_percent: Number(l.discount_percent || 0),
+            gst_percent: Number(l.gst_percent || 0),
+            taxable_amount: Number(l.taxable_amount || 0),
+            cgst: Number(l.cgst || 0),
+            sgst: Number(l.sgst || 0),
+            igst: Number(l.igst || 0),
+            total_amount: Number(l.total_amount || 0),
+        })),
+    };
+}
+
 app.post('/api/sync/push-purchase-payments', async (req, res) => {
     try {
         const cfg = getSyncConfig();
@@ -4309,9 +4364,9 @@ app.post('/api/sync/push-purchase-payments', async (req, res) => {
         const recentRows = db.prepare("SELECT id FROM purchases WHERE bill_date >= '2026-12-15' ORDER BY id ASC").all();
         const recentChanges = [];
         for (const r of recentRows) {
-            const payload = buildPurchaseSyncPayload(r.id);
+            const payload = buildPurchaseSyncPayloadById(r.id);
             if (!payload) continue;
-            const uuid = db.getOrCreateSyncUuid('purchase', r.id);
+            const uuid = db.getSyncUuid('purchase', r.id);
             recentChanges.push({
                 sync_uuid: uuid,
                 entity_type: 'purchase',
