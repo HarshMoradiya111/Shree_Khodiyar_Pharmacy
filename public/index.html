@@ -5095,34 +5095,34 @@
         <button type="button" class="small" onclick="closeSupplierVoucherModal()">✕</button>
       </div>
       <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px;">
-        <div class="field" style="flex:1.4;min-width:210px;margin:0;">
-          <label style="font-size:11px;">Supplier*</label>
-          <select id="pv-supplier" style="height:33px;"></select>
+        <div style="display:flex;flex-direction:column;gap:3px;flex:1.6;min-width:240px;">
+          <label style="font-size:11px;">Supplier* <input id="pv-sup-filter" placeholder="Type to filter supplier..." style="height:22px;font-size:11px;margin-left:6px;padding:1px 6px;width:150px;" oninput="filterVoucherSupplierOpts()"></label>
+          <select id="pv-supplier" style="height:33px;width:100%;" onchange="loadVoucherSupplierBills()"><option value="">Loading suppliers...</option></select>
         </div>
-        <div class="field" style="width:140px;margin:0;">
+        <div style="display:flex;flex-direction:column;gap:3px;width:140px;">
           <label style="font-size:11px;">Voucher Date*</label>
-          <input id="pv-date" type="date" style="height:33px;">
+          <input id="pv-date" type="date" style="height:33px;width:100%;">
         </div>
-        <div class="field" style="width:155px;margin:0;">
+        <div style="display:flex;flex-direction:column;gap:3px;width:155px;">
           <label style="font-size:11px;">Amount Paid (₹)*</label>
-          <input id="pv-amount" type="number" step="0.01" min="0" placeholder="e.g. 20000" style="height:33px;font-weight:700;">
+          <input id="pv-amount" type="number" step="0.01" min="0" placeholder="e.g. 20000" style="height:33px;width:100%;font-weight:700;" oninput="autoAllocateVoucherFifo()">
         </div>
-        <div class="field" style="width:115px;margin:0;">
+        <div style="display:flex;flex-direction:column;gap:3px;width:115px;">
           <label style="font-size:11px;">Mode</label>
-          <select id="pv-mode" style="height:33px;">
+          <select id="pv-mode" style="height:33px;width:100%;">
             <option value="cash">Cash</option>
             <option value="bank">Bank</option>
             <option value="upi">UPI</option>
             <option value="cheque">Cheque</option>
           </select>
         </div>
-        <div class="field" style="width:150px;margin:0;">
+        <div style="display:flex;flex-direction:column;gap:3px;width:150px;">
           <label style="font-size:11px;">Ref / UTR / Chq No</label>
-          <input id="pv-ref" placeholder="Optional" style="height:33px;">
+          <input id="pv-ref" placeholder="Optional" style="height:33px;width:100%;">
         </div>
-        <div class="field" style="flex:1;min-width:150px;margin:0;">
+        <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:150px;">
           <label style="font-size:11px;">Notes</label>
-          <input id="pv-notes" placeholder="Optional notes" style="height:33px;">
+          <input id="pv-notes" placeholder="Optional notes" style="height:33px;width:100%;">
         </div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
@@ -8973,10 +8973,35 @@
     if ($('#pur-list-period')) $('#pur-list-period').onchange = () => { purPage = 0; loadPurchaseList(); };
     if ($('#pur-list-status')) $('#pur-list-status').onchange = () => { purPage = 0; loadPurchaseList(); };
     let plTimer; if ($('#pur-list-q')) $('#pur-list-q').oninput = () => { clearTimeout(plTimer); plTimer = setTimeout(() => { purPage = 0; loadPurchaseList(); }, 150); };
-    let pvPendingBills = [], pvAllocMap = new Map(), pvTotalDue = 0;
+    let pvPendingBills = [], pvAllocMap = new Map(), pvTotalDue = 0, pvAllSuppliers = [];
 
     function closeSupplierVoucherModal() {
       $('#pur-voucher-modal').classList.add('hidden');
+    }
+
+    function renderVoucherSupplierOptions(selectedId = 0) {
+      const sel = $('#pv-supplier');
+      if (!sel) return;
+      const q = ($('#pv-sup-filter')?.value || '').trim().toLowerCase();
+      const filtered = q
+        ? pvAllSuppliers.filter(s => String(s.supplier_name || '').toLowerCase().includes(q))
+        : pvAllSuppliers;
+      const opts = ['<option value="">-- Select Supplier --</option>'].concat(
+        filtered.map(s => `<option value="${s.supplier_id}">${esc(s.supplier_name)} (Due: ${money(s.total_due)})</option>`)
+      );
+      sel.innerHTML = opts.join('');
+      if (selectedId && filtered.some(s => Number(s.supplier_id) === Number(selectedId))) {
+        sel.value = String(selectedId);
+      } else if (q && filtered.length === 1) {
+        sel.value = String(filtered[0].supplier_id);
+      }
+    }
+
+    function filterVoucherSupplierOpts() {
+      const prev = Number($('#pv-supplier')?.value || 0);
+      renderVoucherSupplierOptions(prev);
+      const cur = Number($('#pv-supplier')?.value || 0);
+      if (cur !== prev) loadVoucherSupplierBills();
     }
 
     async function openSupplierVoucherModal(supplierId = 0, supplierName = '', totalDue = 0) {
@@ -8985,33 +9010,27 @@
       if ($('#pv-amount')) $('#pv-amount').value = '';
       if ($('#pv-ref')) $('#pv-ref').value = '';
       if ($('#pv-notes')) $('#pv-notes').value = '';
+      if ($('#pv-sup-filter')) $('#pv-sup-filter').value = '';
       pvAllocMap = new Map();
 
       const sel = $('#pv-supplier');
       if (sel) {
+        sel.innerHTML = '<option value="">Loading suppliers...</option>';
         try {
           const res = await api('/api/purchases/supplier-dues?period=all&onlyDue=1');
-          const sups = res.suppliers || [];
-          const opts = ['<option value="">-- Select Supplier --</option>'].concat(
-            sups.map(s => `<option value="${s.supplier_id}">${esc(s.supplier_name)} (Due: ${money(s.total_due)})</option>`)
-          );
-          if (supplierId && !sups.some(s => Number(s.supplier_id) === Number(supplierId))) {
-            opts.push(`<option value="${supplierId}">${esc(supplierName || 'Supplier')} (Due: ${money(totalDue)})</option>`);
+          pvAllSuppliers = (res.suppliers || []).slice();
+          if (supplierId && !pvAllSuppliers.some(s => Number(s.supplier_id) === Number(supplierId))) {
+            pvAllSuppliers.unshift({ supplier_id: Number(supplierId), supplier_name: supplierName || 'Supplier', total_due: totalDue });
           }
-          sel.innerHTML = opts.join('');
-          if (supplierId) sel.value = String(supplierId);
-        } catch { }
-        if (!sel.dataset.bound) {
-          sel.dataset.bound = '1';
-          sel.onchange = () => loadVoucherSupplierBills();
+          renderVoucherSupplierOptions(supplierId);
+        } catch (e) {
+          sel.innerHTML = '<option value="">-- Error loading suppliers --</option>';
+          if ($('#pv-summary')) $('#pv-summary').innerHTML = `<span style="color:var(--err);">Failed to load suppliers: ${esc(e.message)}</span>`;
         }
       }
-      if ($('#pv-amount') && !$('#pv-amount').dataset.bound) {
-        $('#pv-amount').dataset.bound = '1';
-        $('#pv-amount').oninput = () => autoAllocateVoucherFifo();
-      }
       await loadVoucherSupplierBills();
-      if ($('#pv-amount')) $('#pv-amount').focus();
+      if (supplierId && $('#pv-amount')) $('#pv-amount').focus();
+      else if ($('#pv-sup-filter')) $('#pv-sup-filter').focus();
     }
 
     async function loadVoucherSupplierBills() {
