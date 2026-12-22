@@ -5097,7 +5097,7 @@
       <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px;">
         <div style="display:flex;flex-direction:column;gap:3px;flex:1.6;min-width:240px;">
           <label style="font-size:11px;">Supplier* <input id="pv-sup-filter" placeholder="Type to filter supplier..." style="height:22px;font-size:11px;margin-left:6px;padding:1px 6px;width:150px;" oninput="filterVoucherSupplierOpts()"></label>
-          <select id="pv-supplier" style="height:33px;width:100%;" onchange="loadVoucherSupplierBills()"><option value="">Loading suppliers...</option></select>
+          <select id="pv-supplier" style="height:33px;width:100%;" onchange="loadVoucherSupplierBills()"><option value="">-- Select Supplier --</option></select>
         </div>
         <div style="display:flex;flex-direction:column;gap:3px;width:140px;">
           <label style="font-size:11px;">Voucher Date*</label>
@@ -8693,6 +8693,7 @@
       const panelOpen = $('#pur-sup-due-panel') && !$('#pur-sup-due-panel').classList.contains('hidden');
       if (badgeOnly && !panelOpen) {
         const res = await api('/api/purchases/supplier-dues?' + new URLSearchParams({ period, onlyDue: '1' }).toString());
+        if (period === 'all' && (res.suppliers || []).length) pvAllSuppliers = res.suppliers.slice();
         if ($('#btn-pur-sup-due')) {
           $('#btn-pur-sup-due').innerHTML = `Supplier-wise Due <span class="pill err" style="margin-left:4px;">${money(res.grand_due || 0)}</span>`;
         }
@@ -8708,6 +8709,7 @@
         $('#pur-sup-due-summary').innerHTML = `Suppliers: <b>${res.supplier_count}</b> &nbsp;|&nbsp; Pending Bills: <b>${Number(res.due_bill_count || 0).toLocaleString('en-IN')}</b> &nbsp;|&nbsp; Total Purchase: <b>${money(res.grand_net || 0)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(res.grand_paid || 0)}</b> &nbsp;|&nbsp; Total Pending Due: <b style="color:var(--err)">${money(res.grand_due || 0)}</b>`;
       }
       const rows = res.suppliers || [];
+      if (onlyDue === '1' && !q && rows.length) pvAllSuppliers = rows.slice();
       if ($('#pur-sup-due-tbody')) {
         $('#pur-sup-due-tbody').innerHTML = rows.length ? rows.map((s, idx) => {
           const due = Number(s.total_due || 0);
@@ -9006,7 +9008,7 @@
 
     async function openSupplierVoucherModal(supplierId = 0, supplierName = '', totalDue = 0) {
       $('#pur-voucher-modal').classList.remove('hidden');
-      if ($('#pv-date') && !$('#pv-date').value) $('#pv-date').value = todayISO();
+      if ($('#pv-date') && !$('#pv-date').value) $('#pv-date').value = new Date().toISOString().slice(0, 10);
       if ($('#pv-amount')) $('#pv-amount').value = '';
       if ($('#pv-ref')) $('#pv-ref').value = '';
       if ($('#pv-notes')) $('#pv-notes').value = '';
@@ -9015,17 +9017,23 @@
 
       const sel = $('#pv-supplier');
       if (sel) {
-        sel.innerHTML = '<option value="">Loading suppliers...</option>';
-        try {
-          const res = await api('/api/purchases/supplier-dues?period=all&onlyDue=1');
-          pvAllSuppliers = (res.suppliers || []).slice();
+        if (pvAllSuppliers.length) {
           if (supplierId && !pvAllSuppliers.some(s => Number(s.supplier_id) === Number(supplierId))) {
             pvAllSuppliers.unshift({ supplier_id: Number(supplierId), supplier_name: supplierName || 'Supplier', total_due: totalDue });
           }
           renderVoucherSupplierOptions(supplierId);
-        } catch (e) {
-          sel.innerHTML = '<option value="">-- Error loading suppliers --</option>';
-          if ($('#pv-summary')) $('#pv-summary').innerHTML = `<span style="color:var(--err);">Failed to load suppliers: ${esc(e.message)}</span>`;
+        } else {
+          try {
+            const res = await api('/api/purchases/supplier-dues?period=all&onlyDue=1');
+            pvAllSuppliers = (res.suppliers || []).slice();
+            if (supplierId && !pvAllSuppliers.some(s => Number(s.supplier_id) === Number(supplierId))) {
+              pvAllSuppliers.unshift({ supplier_id: Number(supplierId), supplier_name: supplierName || 'Supplier', total_due: totalDue });
+            }
+            renderVoucherSupplierOptions(supplierId);
+          } catch (e) {
+            sel.innerHTML = '<option value="">-- Error loading suppliers --</option>';
+            if ($('#pv-summary')) $('#pv-summary').innerHTML = `<span style="color:var(--err);">Failed to load suppliers: ${esc(e.message)}</span>`;
+          }
         }
       }
       await loadVoucherSupplierBills();
@@ -9169,7 +9177,7 @@
       const supId = Number($('#pv-supplier')?.value || 0);
       const amount = Number($('#pv-amount')?.value || 0);
       const mode = $('#pv-mode')?.value || 'cash';
-      const voucherDate = $('#pv-date')?.value || todayISO();
+      const voucherDate = $('#pv-date')?.value || new Date().toISOString().slice(0, 10);
       const refNo = ($('#pv-ref')?.value || '').trim();
       const notes = ($('#pv-notes')?.value || '').trim();
       if (!supId) return alert('Please select a supplier.');
