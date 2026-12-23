@@ -4740,7 +4740,7 @@
             <input id="pur-img-date" type="date" style="width:100%;min-width:0;">
           </label>
           <label style="flex:0.5 1 90px;">Bill Type
-            <select id="pur-img-type" style="width:100%;min-width:0;">
+            <select id="pur-img-type" style="width:100%;min-width:0;" onchange="renderPurImgModalRows()">
               <option value="gst">GST</option>
               <option value="non_gst">Challan</option>
             </select>
@@ -7993,7 +7993,7 @@
           <td><input type="number" step="0.01" value="${r.mrp}" oninput="purImgRows[${i}].mrp=Number(this.value||0)" style="width:70px;"></td>
           <td><input type="number" step="0.01" value="${r.purchase_rate}" oninput="purImgRows[${i}].purchase_rate=Number(this.value||0);updatePurImgSummary()" style="width:72px;"></td>
           <td><input type="number" step="0.01" value="${r.discount_percent}" oninput="purImgRows[${i}].discount_percent=Number(this.value||0);updatePurImgSummary()" style="width:50px;"></td>
-          <td><input ${cls('gst_percent')} type="number" step="0.01" value="${r.gst_percent ?? ''}" oninput="purImgRows[${i}].gst_percent=Number(this.value||0);updatePurImgSummary()" style="width:46px;"></td>
+          <td><input ${cls('gst_percent')} type="number" step="0.01" value="${purTypeModal === 'non_gst' ? 0 : (r.gst_percent ?? '')}" ${purTypeModal === 'non_gst' ? 'disabled title="Challan / Non-GST: GST is 0%"' : ''} oninput="purImgRows[${i}].gst_percent=Number(this.value||0);updatePurImgSummary()" style="width:46px;"></td>
           ${extraCells}
           <td data-img-amt="${i}"><strong>₹${rowTotal.toFixed(2)}</strong></td>
           <td><button type="button" class="small" onclick="purImgRows.splice(${i},1);renderPurImgModalRows()">✕</button></td>

@@ -4578,7 +4578,7 @@ function startWhatsAppClient() {
         puppeteer: {
             executablePath: browser,
             headless: true,
-            args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu'],
+            args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
         },
     });
     waState.client = client;
@@ -4612,6 +4612,38 @@ function startWhatsAppClient() {
         waState.error = e.message || 'WhatsApp init failed';
         waState.client = null;
     });
+}
+
+async function sendWaMessageSafe(chatId, content, options = undefined) {
+    const isDetachedErr = err => /detached frame|execution context was destroyed|target closed|session closed|protocol error|not opened/i.test(String(err?.message || err || ''));
+    const trySend = async () => {
+        if (waState.status !== 'ready' || !waState.client) {
+            throw Object.assign(new Error('WhatsApp is not connected. Please scan the QR code first.'), { needsAuth: true });
+        }
+        if (waState.client.pupPage && typeof waState.client.pupPage.isClosed === 'function' && waState.client.pupPage.isClosed()) {
+            throw new Error('Attempted to use detached Frame (page closed)');
+        }
+        return options ? waState.client.sendMessage(chatId, content, options) : waState.client.sendMessage(chatId, content);
+    };
+    try {
+        return await trySend();
+    } catch (e) {
+        if (!isDetachedErr(e)) throw e;
+        // Reconnect WhatsApp browser automatically and retry once
+        const old = waState.client;
+        waState.client = null;
+        waState.status = 'disconnected';
+        if (old) { try { await old.destroy(); } catch {} }
+        startWhatsAppClient();
+        const deadline = Date.now() + 20000;
+        while (Date.now() < deadline && waState.status !== 'ready' && waState.status !== 'qr' && waState.status !== 'error') {
+            await new Promise(r => setTimeout(r, 500));
+        }
+        if (waState.status !== 'ready' || !waState.client) {
+            throw Object.assign(new Error('WhatsApp browser frame refreshed/disconnected. Reconnecting — please try again in a few seconds (or re-link WhatsApp if QR appears).'), { needsAuth: waState.status === 'qr' });
+        }
+        return await trySend();
+    }
 }
 
 app.get('/api/whatsapp/status', (req, res) => {
@@ -4857,7 +4889,7 @@ app.post('/api/reminders/send-whatsapp', async (req, res) => {
         const waDigits = '91' + phone;
         if (waReady) {
             try {
-                await waState.client.sendMessage(`${waDigits}@c.us`, text);
+                await sendWaMessageSafe(`${waDigits}@c.us`, text);
                 const nextDate = addDaysYmd(today, row.reminder_days || 30);
                 db.prepare(`UPDATE customer_reminders SET last_reminded_at=datetime('now'), next_reminder_date=?, updated_at=datetime('now') WHERE id=?`).run(nextDate, row.id);
                 sent.push({ id: row.id, phone: waDigits, name: row.customer_name });
@@ -4891,10 +4923,10 @@ app.post('/api/whatsapp/send-bill', async (req, res) => {
         const { MessageMedia } = require('whatsapp-web.js');
         const media = new MessageMedia('application/pdf', pdfBuf.toString('base64'), `${billNo || 'Bill'}.pdf`);
         const chatId = `${waDigits}@c.us`;
-        await waState.client.sendMessage(chatId, media, { caption: caption || '' });
+        await sendWaMessageSafe(chatId, media, { caption: caption || '' });
         res.json({ ok: true, to: waDigits });
     } catch (e) {
-        res.status(500).json({ error: e.message || 'Failed to send WhatsApp PDF' });
+        res.status(e.needsAuth ? 409 : 500).json({ needsAuth: Boolean(e.needsAuth), error: e.message || 'Failed to send WhatsApp PDF' });
     }
 });
 
