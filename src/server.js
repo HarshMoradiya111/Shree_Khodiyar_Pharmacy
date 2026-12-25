@@ -3126,6 +3126,22 @@ app.post('/api/sale-returns', (req, res) => {
             }
             return { id: returnId, return_no: returnNo, net_amount: netAmount };
         })();
+        const saleBillNo = b.sale_id ? (db.prepare('SELECT bill_no FROM sales WHERE id=?').get(Number(b.sale_id))?.bill_no || '') : '';
+        db.enqueueSync('sale_return', result.id, 'create', {
+            return_no: result.return_no,
+            sale_bill_no: saleBillNo,
+            customer_name: String(b.customer_name || 'Walk-in Customer').trim(),
+            return_date: b.return_date,
+            refund_mode: ['cash', 'credit_note'].includes(b.refund_mode) ? b.refund_mode : 'cash',
+            notes: String(b.notes || '').trim(),
+            net_amount: netAmount,
+            items: lines.map(l => ({
+                item_sync_uuid: db.getSyncUuid('item', l.item.id),
+                item: { name: l.item.name, company: l.item.company, pack: l.item.pack, gst_percent: l.item.gst_percent, units_per_pack: l.item.units_per_pack, mrp: l.item.mrp },
+                batch_no: l.batch.batch_no, expiry: l.batch.expiry, units_returned: l.units,
+                rate: l.rate, gst_percent: l.gstPct, total_amount: +l.total.toFixed(2),
+            })),
+        });
         res.json(result);
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -3183,6 +3199,22 @@ app.post('/api/purchase-returns', (req, res) => {
             }
             return { id: returnId, return_no: returnNo, net_amount: netAmount };
         })();
+        const saleBillNo = b.sale_id ? (db.prepare('SELECT bill_no FROM sales WHERE id=?').get(Number(b.sale_id))?.bill_no || '') : '';
+        db.enqueueSync('sale_return', result.id, 'create', {
+            return_no: result.return_no,
+            sale_bill_no: saleBillNo,
+            customer_name: String(b.customer_name || 'Walk-in Customer').trim(),
+            return_date: b.return_date,
+            refund_mode: ['cash', 'credit_note'].includes(b.refund_mode) ? b.refund_mode : 'cash',
+            notes: String(b.notes || '').trim(),
+            net_amount: netAmount,
+            items: lines.map(l => ({
+                item_sync_uuid: db.getSyncUuid('item', l.item.id),
+                item: { name: l.item.name, company: l.item.company, pack: l.item.pack, gst_percent: l.item.gst_percent, units_per_pack: l.item.units_per_pack, mrp: l.item.mrp },
+                batch_no: l.batch.batch_no, expiry: l.batch.expiry, units_returned: l.units,
+                rate: l.rate, gst_percent: l.gstPct, total_amount: +l.total.toFixed(2),
+            })),
+        });
         res.json(result);
     } catch (e) {
         res.status(String(e.message).startsWith('Insufficient') ? 400 : 500).json({ error: e.message });
@@ -4236,6 +4268,64 @@ function applySyncChange(ch) {
             const batchId = b ? b.id : Number(insBatch.run(itemId, batchNo, expiry, Number(l.mrp || 0)).lastInsertRowid);
             insLine.run(saleId, itemId, batchId, batchNo, expiry, Number(l.qty_packs || 0), Number(l.units_sold || 0), Number(l.mrp || 0), Number(l.sale_rate || 0), Number(l.discount_percent || 0), Number(l.gst_percent || 0), Number(l.taxable_amount || 0), Number(l.cgst || 0), Number(l.sgst || 0), Number(l.igst || 0), Number(l.total_amount || 0));
             insMov.run(batchId, -Number(l.units_sold || 0), saleId);
+        }
+        const syncedSale = db.prepare('SELECT * FROM sales WHERE id=?').get(saleId);
+        if (syncedSale) {
+            const existingAuto = db.prepare("SELECT id FROM sale_returns WHERE sale_id=? AND notes LIKE 'POS Return in %'").all(saleId);
+            for (const r of existingAuto) {
+                db.prepare('DELETE FROM sale_return_items WHERE return_id=?').run(r.id);
+                db.prepare('DELETE FROM sale_returns WHERE id=?').run(r.id);
+            }
+            const negItems = db.prepare('SELECT si.*, b.batch_no AS bno, b.expiry AS bexp FROM sale_items si LEFT JOIN batches b ON b.id=si.batch_id WHERE si.sale_id=? AND si.units_sold < 0').all(saleId);
+            if (negItems.length) {
+                const retNet = +negItems.reduce((s, x) => s + Math.abs(Number(x.total_amount || 0)), 0).toFixed(2);
+                const nextId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM sale_returns').get().n;
+                const returnNo = `RET-${String(nextId).padStart(4, '0')}`;
+                const refundMode = syncedSale.payment_mode === 'credit' ? 'credit_note' : 'cash';
+                const rRes = db.prepare(`INSERT INTO sale_returns (return_no, sale_id, customer_id, customer_name, return_date, net_amount, refund_mode, notes)
+                    VALUES (?,?,?,?,?,?,?,?)`).run(
+                    returnNo, saleId, syncedSale.customer_id || null, syncedSale.customer_name || 'Walk-in Customer',
+                    syncedSale.bill_date, retNet, refundMode, `POS Return in ${syncedSale.bill_no}`
+                );
+                const srId = Number(rRes.lastInsertRowid);
+                const insRetItem = db.prepare('INSERT INTO sale_return_items (return_id, item_id, batch_id, batch_no, expiry, units_returned, rate, gst_percent, total_amount) VALUES (?,?,?,?,?,?,?,?,?)');
+                for (const x of negItems) {
+                    insRetItem.run(srId, x.item_id, x.batch_id, x.bno || x.batch_no || '', x.bexp || x.expiry || '', Math.abs(Number(x.units_sold || 0)), Number(x.rate || 0), Number(x.gst_percent || 0), +Math.abs(Number(x.total_amount || 0)).toFixed(2));
+                }
+            }
+        }
+        return;
+    }
+
+    if (ch.entity_type === 'sale_return') {
+        const existingId = db.findLocalBySyncUuid('sale_return', ch.sync_uuid);
+        if (existingId) return;
+        const saleId = p.sale_bill_no ? (db.prepare('SELECT id FROM sales WHERE bill_no=? LIMIT 1').get(String(p.sale_bill_no))?.id || null) : null;
+        const nextId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM sale_returns').get().n;
+        let returnNo = String(p.return_no || '').trim();
+        if (!returnNo || db.prepare('SELECT id FROM sale_returns WHERE return_no=?').get(returnNo)) {
+            returnNo = `CN-${String(nextId).padStart(4, '0')}`;
+        }
+        const rRes = db.prepare(`INSERT INTO sale_returns (return_no, sale_id, customer_id, customer_name, return_date, net_amount, refund_mode, notes)
+            VALUES (?,?,?,?,?,?,?,?)`).run(
+            returnNo, saleId, null, String(p.customer_name || 'Walk-in Customer').trim(),
+            p.return_date, Number(p.net_amount || 0), String(p.refund_mode || 'cash'), String(p.notes || '').trim()
+        );
+        const returnId = Number(rRes.lastInsertRowid);
+        db.setSyncUuid('sale_return', returnId, ch.sync_uuid);
+        const findBatch = db.prepare('SELECT id FROM batches WHERE item_id=? AND batch_no=? LIMIT 1');
+        const insBatch = db.prepare('INSERT INTO batches (item_id, batch_no, expiry, mrp, purchase_rate) VALUES (?,?,?,?,0)');
+        const insItem = db.prepare('INSERT INTO sale_return_items (return_id, item_id, batch_id, batch_no, expiry, units_returned, rate, gst_percent, total_amount) VALUES (?,?,?,?,?,?,?,?,?)');
+        const insMov = db.prepare("INSERT INTO stock_movements (batch_id, qty, reason, ref_type, ref_id) VALUES (?,?,'sale_return','sale_return',?)");
+        for (const l of (p.items || [])) {
+            const itemId = resolveOrCreateItemForSync(l.item, l.item_sync_uuid);
+            const batchNo = String(l.batch_no || 'OPENING');
+            const expiry = String(l.expiry || '2099-12');
+            let b = findBatch.get(itemId, batchNo);
+            const batchId = b ? b.id : Number(insBatch.run(itemId, batchNo, expiry, Number(l.rate || 0)).lastInsertRowid);
+            const units = Math.abs(Number(l.units_returned || 0));
+            insItem.run(returnId, itemId, batchId, batchNo, expiry, units, Number(l.rate || 0), Number(l.gst_percent || 0), Number(l.total_amount || 0));
+            if (units > 0) insMov.run(batchId, units, returnId);
         }
         return;
     }

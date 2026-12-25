@@ -3788,21 +3788,64 @@
               <button class="primary" onclick="loadBooks()">Refresh</button>
             </div>
           </div>
-          <div class="panel" style="padding:0;max-height:380px;overflow:auto;">
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Ref</th>
-                  <th>Type</th>
-                  <th>Party</th>
-                  <th>Mode</th>
-                  <th>Amount</th>
-                </tr>
-              </thead>
-              <tbody id="book-tbody"></tbody>
-            </table>
-          </div>
+          <div class="panel">
+            <div class="row" style="margin-bottom:10px;">
+              <label>Search Vouchers <input id="v-search" placeholder="Voucher no, party, mode or notes..."
+                  style="min-width:260px"></label>
+              <label>Filter Type <select id="v-filter-type">
+                  <option value="">All</option>
+                  <option value="receipt">Receipt</option>
+                  <option value="payment">Payment</option>
+                  <option value="expense">Expense</option>
+                  <option value="contra">Contra</option>
+                </select></label>
+              <button class="primary" onclick="loadVouchersOnly()">Refresh</button>
+            </div>
+            <div style="max-height:380px;overflow:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Ref</th>
+                    <th>Type</th>
+                    <th>Party</th>
+                    <th>Mode</th>
+                    <th>Amount</th>
+                  </tr>
+                </thead>
+                <tbody id="book-tbody"></tbody>
+              </table>
+            </div>
+            <div class="panel" style="padding:0;max-height:380px;overflow:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Ref</th>
+                    <th>Type</th>
+                    <th>Party</th>
+                    <th>Mode</th>
+                    <th>Amount</th>
+                  </tr>
+                </thead>
+                <tbody id="book-tbody"></tbody>
+              </table>
+            </div>
+            <div class="panel" style="padding:0;max-height:380px;overflow:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Ref</th>
+                    <th>Type</th>
+                    <th>Party</th>
+                    <th>Mode</th>
+                    <th>Amount</th>
+                  </tr>
+                </thead>
+                <tbody id="book-tbody"></tbody>
+              </table>
+            </div>
         </section>
 
         <!-- ACCOUNTING PARTY LEDGER VIEW -->
@@ -3921,13 +3964,18 @@
                 <input id="sr-exact-date" type="date" onchange="onSrExactDateChange()">
               </label>
               <label style="width:140px;">From Date
+                <input id="sr-from" type="date" onchange="searchSaleReturnBills()">
                 <input id="sr-from" type="date" onchange="onSrRangeChange()">
               </label>
               <label style="width:140px;">To Date
+                <input id="sr-to" type="date" onchange="searchSaleReturnBills()">
                 <input id="sr-to" type="date" onchange="onSrRangeChange()">
               </label>
               <button type="button" class="small" style="height:33px;"
-                onclick="$('#sr-q').value='';$('#sr-med-q').value='';$('#sr-exact-date').value='';$('#sr-from').value='';$('#sr-to').value='';searchSaleReturnBills();loadSaleReturnsList();">Clear</button>
+                onclick="$('#sr-q').value='';$('#sr-med-q').value='';$('#sr-from').value='';$('#sr-to').value='';searchSaleReturnBills();">Clear</button>
+              <button type="button" class="primary small" style="height:33px;"
+                onclick="searchSaleReturnBills()">Search</button>
+              onclick="$('#sr-q').value='';$('#sr-med-q').value='';$('#sr-exact-date').value='';$('#sr-from').value='';$('#sr-to').value='';searchSaleReturnBills();loadSaleReturnsList();">Clear</button>
               <button type="button" class="small" id="sr-search-btn"
                 style="height:33px;background:#111827;color:#ffffff;border-color:#111827;font-weight:600;"
                 onclick="searchSaleReturnBills();loadSaleReturnsList();">🔍 Search</button>
@@ -5231,7 +5279,9 @@
           <tbody id="sr-det-tbody"></tbody>
         </table>
       </div>
-      <div id="sr-det-foot" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap;"></div>
+      <div id="sr-det-foot"
+        style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap;">
+      </div>
     </div>
   </div>
 
@@ -5503,6 +5553,9 @@
           }
           if ($('#v-sale-list') && !$('#v-sale-list').classList.contains('hidden')) {
             if (typeof loadSaleList === 'function') loadSaleList();
+          }
+          if ($('#v-sale-return') && !$('#v-sale-return').classList.contains('hidden')) {
+            if (typeof loadSaleReturnsList === 'function') loadSaleReturnsList();
           }
           if ($('#v-dashboard') && !$('#v-dashboard').classList.contains('hidden')) {
             if (typeof loadDashboard === 'function') loadDashboard();
@@ -6607,6 +6660,7 @@
     }
     function debouncedSearchSrBills() {
       clearTimeout(srSearchTimer);
+      srSearchTimer = setTimeout(searchSaleReturnBills, 200);
       srSearchTimer = setTimeout(() => { searchSaleReturnBills(); loadSaleReturnsList(); }, 200);
     }
 
@@ -6792,6 +6846,11 @@
 
     async function initSaleReturnView() {
       if (!$('#sr-date').value) $('#sr-date').value = new Date().toISOString().slice(0, 10);
+      const [, returns] = await Promise.all([searchSaleReturnBills(), api('/api/sale-returns')]);
+      $('#sr-list-tbody').innerHTML = returns.length ? returns.map(r => `<tr>
+    <td><b>${esc(r.return_no)}</b></td><td>${esc(r.return_date)}</td><td>${esc(r.customer_name)}</td>
+    <td>${r.item_count}</td><td><span class="pill">${r.refund_mode}</span></td><td><b>${money(r.net_amount)}</b></td></tr>`).join('')
+        : '<tr><td colspan="6" style="color:var(--muted)">No credit notes yet.</td></tr>';
       await Promise.all([searchSaleReturnBills(), loadSaleReturnsList()]);
       srItems = []; renderSrItems();
     }
