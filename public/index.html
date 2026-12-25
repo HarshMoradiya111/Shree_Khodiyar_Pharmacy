@@ -6904,19 +6904,21 @@
         const b = l.batches.find(x => x.batch_id === Number(l.batch_id)) || l.batches[0];
         l.batch_id = b.batch_id;
         const c = calcSaleLine(l, billType, taxMode);
+        const units = Number(l.qty_packs || 0) * l.units_per_pack + Number(l.qty_loose || 0);
+        const isRet = units < 0;
         const batchOpts = l.batches.map(bx => `<option value="${bx.batch_id}" ${bx.batch_id === b.batch_id ? 'selected' : ''}>${esc(bx.batch_no)} (${bx.stock_units}u)</option>`).join('');
-        return `<tr>
-      <td><b>${esc(l.name)}</b> ${l.schedule ? `<span class="pill err">${esc(l.schedule)}</span>` : ''}<br>
+        return `<tr style="${isRet ? 'background:rgba(245,158,11,0.10);' : ''}">
+      <td><b>${esc(l.name)}</b> ${l.schedule ? `<span class="pill err">${esc(l.schedule)}</span>` : ''} ${isRet ? '<span class="pill warn">RETURN</span>' : ''}<br>
         <small style="color:var(--muted)">${esc(l.pack)} · <a href="#" onclick="openSubstitutes(${l.item_id},'${esc(l.name)}');return false">Salt Sub</a></small></td>
       <td><select data-si="${i}" data-f="batch_id">${batchOpts}</select></td>
       <td><span class="pill ok">${esc(b.expiry)}</span></td>
-      <td><input data-si="${i}" data-f="qty_packs" type="number" min="0" value="${l.qty_packs}"></td>
-      <td><input data-si="${i}" data-f="qty_loose" type="number" min="0" value="${l.qty_loose}"></td>
+      <td><input data-si="${i}" data-f="qty_packs" type="number" value="${l.qty_packs}" title="Enter negative (e.g. -1) for return"></td>
+      <td><input data-si="${i}" data-f="qty_loose" type="number" value="${l.qty_loose}" title="Enter negative (e.g. -2) for loose return"></td>
       <td>₹${Number(b.mrp || 0).toFixed(2)}</td>
       <td><input data-si="${i}" data-f="rate" type="number" step="0.01" value="${l.rate}"></td>
       <td><input data-si="${i}" data-f="discount_percent" type="number" step="0.01" value="${l.discount_percent}"></td>
       <td>${c.gstPct}%</td>
-      <td data-amt="${i}"><strong>₹${c.total.toFixed(2)}</strong></td>
+      <td data-amt="${i}"><strong style="${isRet ? 'color:#b45309;' : ''}">₹${c.total.toFixed(2)}</strong></td>
       <td><button class="small" onclick="saleLines.splice(${i},1);renderSaleLines()">✕</button></td>
     </tr>`;
       }).join('');

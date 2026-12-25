@@ -2778,7 +2778,7 @@ function prepareSalePayload(b) {
         const qtyLoose = Number(line.qty_loose || 0);
         const upp = Math.max(1, item.units_per_pack || 1);
         const unitsSold = qtyPacks * upp + qtyLoose;
-        if (unitsSold <= 0) return { error: `Row ${idx + 1}: quantity must be > 0` };
+        if (unitsSold === 0) return { error: `Row ${idx + 1}: quantity cannot be 0` };
 
         const packEquiv = unitsSold / upp;
         const mrpVal = Number(batch.mrp || item.mrp || line.rate || 0);
@@ -2853,6 +2853,30 @@ function insertSaleLinesAndMovements(saleId, normalizedLines) {
     }
 }
 
+function syncPosSaleReturnRecord(saleId, billNo, p) {
+    const existingAuto = db.prepare("SELECT id FROM sale_returns WHERE sale_id=? AND notes LIKE 'POS Return in %'").all(saleId);
+    for (const r of existingAuto) {
+        db.prepare('DELETE FROM sale_return_items WHERE sale_return_id=?').run(r.id);
+        db.prepare('DELETE FROM sale_returns WHERE id=?').run(r.id);
+    }
+    const retLines = p.normalizedLines.filter(l => l.unitsSold < 0);
+    if (!retLines.length) return;
+    const retNet = +retLines.reduce((s, l) => s + Math.abs(l.total), 0).toFixed(2);
+    const nextId = db.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM sale_returns').get().n;
+    const returnNo = `RET-${String(nextId).padStart(4, '0')}`;
+    const refundMode = p.paymentMode === 'credit' ? 'credit_note' : 'cash';
+    const rRes = db.prepare(`INSERT INTO sale_returns (return_no, sale_id, customer_id, customer_name, return_date, net_amount, refund_mode, notes)
+        VALUES (?,?,?,?,?,?,?,?)`).run(
+        returnNo, saleId, p.customer ? p.customer.id : null, p.customerName, p.billDate,
+        retNet, refundMode, `POS Return in ${billNo}`
+    );
+    const srId = Number(rRes.lastInsertRowid);
+    const insRetItem = db.prepare('INSERT INTO sale_return_items (sale_return_id, item_id, batch_id, units_returned, rate, gst_percent, total_amount) VALUES (?,?,?,?,?,?,?)');
+    for (const l of retLines) {
+        insRetItem.run(srId, l.item.id, l.batch.id, Math.abs(l.unitsSold), l.rate, l.gstPct, +Math.abs(l.total).toFixed(2));
+    }
+}
+
 app.post('/api/sales', (req, res) => {
     const p = prepareSalePayload(req.body);
     if (p.error) return res.status(400).json({ error: p.error });
@@ -2871,6 +2895,7 @@ app.post('/api/sales', (req, res) => {
             );
             const saleId = Number(sRes.lastInsertRowid);
             insertSaleLinesAndMovements(saleId, p.normalizedLines);
+            syncPosSaleReturnRecord(saleId, billNo, p);
             if (req.body && req.body.auto_reminder && normPhoneDigits(p.customerPhone)) {
                 const medsSummary = p.normalizedLines.map(l => l.item.name).filter(Boolean).slice(0, 6).join(', ');
                 upsertCustomerReminder({
@@ -2917,7 +2942,7 @@ app.post('/api/sales', (req, res) => {
 app.put('/api/sales/:id', (req, res) => {
     const existing = db.prepare('SELECT id, bill_no FROM sales WHERE id=?').get(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Sale bill not found' });
-    const retCount = db.prepare('SELECT COUNT(*) AS c FROM sale_returns WHERE sale_id=?').get(existing.id).c;
+    const retCount = db.prepare("SELECT COUNT(*) AS c FROM sale_returns WHERE sale_id=? AND notes NOT LIKE 'POS Return in %'").get(existing.id).c;
     if (retCount > 0) return res.status(400).json({ error: 'Cannot edit sale bill with linked credit notes / returns' });
 
     const p = prepareSalePayload(req.body);
@@ -2936,6 +2961,7 @@ app.put('/api/sales/:id', (req, res) => {
             );
             db.prepare('DELETE FROM sale_items WHERE sale_id=?').run(existing.id);
             insertSaleLinesAndMovements(existing.id, p.normalizedLines);
+            syncPosSaleReturnRecord(existing.id, existing.bill_no, p);
             return { id: existing.id, bill_no: existing.bill_no, net_amount: p.netAmount };
         })();
         db.enqueueSync('sale', result.id, 'upsert', {
@@ -3702,7 +3728,7 @@ app.get('/api/dashboard', (req, res) => {
     const purAgg = db.prepare(`SELECT COALESCE(SUM(net_amount), 0) AS total, COALESCE(SUM(net_amount - paid_amount), 0) AS unpaid FROM purchases WHERE bill_date BETWEEN ? AND ?`).get(fromDate, toDate);
     const purRetAgg = db.prepare(`SELECT COALESCE(SUM(net_amount), 0) AS total FROM purchase_returns WHERE return_date BETWEEN ? AND ?`).get(fromDate, toDate);
     const saleAgg = db.prepare(`SELECT COALESCE(SUM(net_amount), 0) AS total, COALESCE(SUM(CASE WHEN net_amount > paid_amount THEN net_amount - paid_amount ELSE 0 END), 0) AS recv FROM sales WHERE bill_date BETWEEN ? AND ?`).get(fromDate, toDate);
-    const saleRetAgg = db.prepare(`SELECT COALESCE(SUM(net_amount), 0) AS total FROM sale_returns WHERE return_date BETWEEN ? AND ?`).get(fromDate, toDate);
+    const saleRetAgg = db.prepare(`SELECT COALESCE(SUM(net_amount), 0) AS total FROM sale_returns WHERE return_date BETWEEN ? AND ? AND notes NOT LIKE 'POS Return in %'`).get(fromDate, toDate);
     const costAgg = db.prepare(`
     SELECT COALESCE(SUM(
       CASE
@@ -4122,7 +4148,7 @@ function applySyncChange(ch) {
             let b = findBatch.get(itemId, batchNo);
             const batchId = b ? b.id : Number(insBatch.run(itemId, batchNo, expiry, Number(l.mrp || 0)).lastInsertRowid);
             insLine.run(saleId, itemId, batchId, batchNo, expiry, Number(l.qty_packs || 0), Number(l.units_sold || 0), Number(l.mrp || 0), Number(l.sale_rate || 0), Number(l.discount_percent || 0), Number(l.gst_percent || 0), Number(l.taxable_amount || 0), Number(l.cgst || 0), Number(l.sgst || 0), Number(l.igst || 0), Number(l.total_amount || 0));
-            insMov.run(batchId, -Math.abs(Number(l.units_sold || 0)), saleId);
+            insMov.run(batchId, -Number(l.units_sold || 0), saleId);
         }
         return;
     }
