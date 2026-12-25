@@ -2569,7 +2569,9 @@ app.get('/api/sales/substitutes', (req, res) => {
 });
 
 app.get('/api/sales', (req, res) => {
-    const q = `%${(req.query.q || '').trim()}%`;
+    const qRaw = (req.query.q || '').trim();
+    const q = `%${qRaw}%`;
+    const qNum = /^\d+(?:\.\d+)?$/.test(qRaw) ? Number(qRaw) : -1;
     const medRaw = (req.query.med || '').trim();
     const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '').trim()) ? String(req.query.from).trim() : '';
     const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to || '').trim()) ? String(req.query.to).trim() : '';
@@ -2627,11 +2629,11 @@ app.get('/api/sales', (req, res) => {
       (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) AS item_count,
       ${matchedSelectSql}
     FROM sales s
-    WHERE (s.bill_no LIKE ? OR s.customer_name LIKE ? OR s.customer_phone LIKE ?)
+    WHERE (s.bill_no LIKE ? OR s.customer_name LIKE ? OR s.customer_phone LIKE ? OR (? >= 0 AND ABS(s.net_amount - ?) < 1) OR CAST(s.net_amount AS TEXT) LIKE ?)
       AND s.bill_date >= ? ${toDateSql} ${statusSql} ${medWhereSql}
     ORDER BY ${orderSql}
     LIMIT ${rowLimit}
-  `).all(...(medWhereSql ? medParams : []), q, q, q, fromDate, ...(dateTo ? [dateTo] : []), ...medParams);
+  `).all(...(medWhereSql ? medParams : []), q, q, q, qNum, qNum, q, fromDate, ...(dateTo ? [dateTo] : []), ...medParams);
     res.json(rows);
 });
 

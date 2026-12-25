@@ -3387,6 +3387,7 @@
                 <button type="button" class="mb-btn" id="btn-sale-prev" title="Load Previous Saved Bill">◀ Prev</button>
                 <button type="button" class="mb-btn" id="btn-sale-next" title="Load Next Saved Bill / New Bill">Next
                   ▶</button>
+                <button type="button" class="mb-btn" id="btn-sale-return" onclick="openSaleReturnForBill(editingSaleId || 0)" title="Return medicine from a Sale Bill">↩ Sale Return</button>
                 <span id="sale-edit-badge" class="pill warn hidden"></span>
               </div>
               <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;">
@@ -3408,7 +3409,7 @@
           </div>
           <div class="panel">
             <div class="row">
-              <label>Search Bill No / Customer / Phone <input id="sale-list-q" placeholder="INV- or customer..."
+              <label>Search Bill No / Customer / Phone / Total <input id="sale-list-q" placeholder="INV-, customer, phone, or total..."
                   style="min-width:210px"></label>
               <label>Search Medicine / MRP <input id="sale-list-med"
                   placeholder="Medicine or MRP (e.g. 425 or 425 m)..." style="min-width:230px"></label>
@@ -3425,6 +3426,8 @@
               <button type="button" class="small" id="sale-list-date-clear">Clear Dates</button>
               <button type="button" class="small" id="sale-list-fix-dates"
                 title="Move bills saved under an earlier date to their actual creation date">Fix Merged Dates</button>
+              <button type="button" class="small" style="border-color:#d97706;color:#b45309;font-weight:600;"
+                onclick="openSaleReturnForBill(0)" title="Open Sale Return (Credit Note)">↩ Sale Return</button>
               <label>Status
                 <select id="sale-list-status">
                   <option value="all">All Bills</option>
@@ -3905,8 +3908,25 @@
             <div class="breadcrumb">Sale / Sale Return</div>
           </div>
           <div class="panel">
+            <div class="row" style="margin-bottom:8px;align-items:flex-end;">
+              <label style="flex:1.2;min-width:200px;">Search Bill / Customer / Phone / Total ₹
+                <input id="sr-q" placeholder="Bill no, customer name, phone, or bill total..." oninput="debouncedSearchSrBills()">
+              </label>
+              <label style="flex:1.2;min-width:200px;">Search Medicine / MRP
+                <input id="sr-med-q" placeholder="Medicine name or MRP (e.g. 120 or 100-150)..." oninput="debouncedSearchSrBills()">
+              </label>
+              <label style="width:140px;">From Date
+                <input id="sr-from" type="date" onchange="searchSaleReturnBills()">
+              </label>
+              <label style="width:140px;">To Date
+                <input id="sr-to" type="date" onchange="searchSaleReturnBills()">
+              </label>
+              <button type="button" class="small" style="height:33px;" onclick="$('#sr-q').value='';$('#sr-med-q').value='';$('#sr-from').value='';$('#sr-to').value='';searchSaleReturnBills();">Clear</button>
+              <button type="button" class="primary small" style="height:33px;" onclick="searchSaleReturnBills()">Search</button>
+            </div>
+            <div id="sr-search-sum" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
             <div class="row">
-              <label>Load Original Sale Bill <select id="sr-bill-sel" style="min-width:240px">
+              <label style="flex:1.5;min-width:280px;">Load Original Sale Bill <select id="sr-bill-sel" style="min-width:280px;width:100%;">
                   <option value="">-- Select Sale Bill --</option>
                 </select></label>
               <label>Customer Name <input id="sr-cust-name" value="Walk-in Customer"></label>
@@ -6519,11 +6539,71 @@
     // ---------- Phase 5: Sale Return, Purchase Return & Stock Adjustments ----------
     let srItems = [], prBatches = [];
 
+    let srSearchTimer, pendingSrBillId = 0;
+    function openSaleReturnForBill(saleId = 0) {
+      pendingSrBillId = Number(saleId) || 0;
+      if (pendingSrBillId) {
+        if ($('#sr-q')) $('#sr-q').value = '';
+        if ($('#sr-med-q')) $('#sr-med-q').value = '';
+        if ($('#sr-from')) $('#sr-from').value = '';
+        if ($('#sr-to')) $('#sr-to').value = '';
+      }
+      show('sale-return');
+    }
+    function debouncedSearchSrBills() {
+      clearTimeout(srSearchTimer);
+      srSearchTimer = setTimeout(searchSaleReturnBills, 200);
+    }
+
+    async function searchSaleReturnBills() {
+      const params = new URLSearchParams();
+      const q = ($('#sr-q')?.value || '').trim();
+      const med = ($('#sr-med-q')?.value || '').trim();
+      const from = ($('#sr-from')?.value || '').trim();
+      const to = ($('#sr-to')?.value || '').trim();
+      if (q) params.set('q', q);
+      if (med) params.set('med', med);
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
+      const prevSel = $('#sr-bill-sel')?.value || '';
+      const sales = await api('/api/sales' + (params.toString() ? '?' + params.toString() : ''));
+      if ($('#sr-search-sum')) {
+        const totAmt = sales.reduce((a, s) => a + Number(s.net_amount || 0), 0);
+        $('#sr-search-sum').innerHTML = `Found <b>${sales.length}</b> matching sale bill(s) &nbsp;|&nbsp; Total Bill Value: <b>${money(totAmt)}</b>`;
+      }
+      $('#sr-bill-sel').innerHTML = '<option value="">-- Select Sale Bill --</option>' +
+        sales.map(s => {
+          const ph = s.customer_phone ? ` · ${s.customer_phone}` : '';
+          const mi = s.matched_items ? ` · [${s.matched_items}]` : '';
+          return `<option value="${s.id}">${esc(s.bill_no)} · ${esc(s.bill_date)} · ${esc(s.customer_name)}${esc(ph)} (${money(s.net_amount)})${esc(mi)}</option>`;
+        }).join('');
+      if (pendingSrBillId) {
+        const targetId = pendingSrBillId;
+        pendingSrBillId = 0;
+        if (!sales.some(s => Number(s.id) === targetId)) {
+          try {
+            const b = await api('/api/sales/' + targetId);
+            if (b && b.id) {
+              const opt = document.createElement('option');
+              opt.value = String(b.id);
+              opt.textContent = `${b.bill_no} · ${b.bill_date} · ${b.customer_name}${b.customer_phone ? ' · ' + b.customer_phone : ''} (${money(b.net_amount)})`;
+              $('#sr-bill-sel').appendChild(opt);
+            }
+          } catch { }
+        }
+        $('#sr-bill-sel').value = String(targetId);
+        await $('#sr-bill-sel').onchange();
+      } else if (prevSel && sales.some(s => String(s.id) === String(prevSel))) {
+        $('#sr-bill-sel').value = prevSel;
+      } else if ((q || med) && sales.length === 1) {
+        $('#sr-bill-sel').value = String(sales[0].id);
+        $('#sr-bill-sel').onchange();
+      }
+    }
+
     async function initSaleReturnView() {
       if (!$('#sr-date').value) $('#sr-date').value = new Date().toISOString().slice(0, 10);
-      const [sales, returns] = await Promise.all([api('/api/sales'), api('/api/sale-returns')]);
-      $('#sr-bill-sel').innerHTML = '<option value="">-- Select Sale Bill --</option>' +
-        sales.map(s => `<option value="${s.id}">${esc(s.bill_no)} · ${esc(s.customer_name)} (${money(s.net_amount)})</option>`).join('');
+      const [, returns] = await Promise.all([searchSaleReturnBills(), api('/api/sale-returns')]);
       $('#sr-list-tbody').innerHTML = returns.length ? returns.map(r => `<tr>
     <td><b>${esc(r.return_no)}</b></td><td>${esc(r.return_date)}</td><td>${esc(r.customer_name)}</td>
     <td>${r.item_count}</td><td><span class="pill">${r.refund_mode}</span></td><td><b>${money(r.net_amount)}</b></td></tr>`).join('')
@@ -7058,7 +7138,7 @@
         return `<tr data-sale-id="${s.id}" data-bill-no="${esc(s.bill_no)}" data-cust-name="${esc(s.customer_name)}" data-net="${net}" data-paid="${p}" data-mode="${esc(s.payment_mode)}">
       <td><b>${esc(s.bill_no)}</b></td><td>${esc(s.bill_date)}${agoBadge}</td><td>${esc(s.customer_name)}${matchNote}</td><td>${esc(s.doctor_name)}</td>
       <td>${s.item_count}</td><td><span class="pill">${s.payment_mode}</span></td><td><strong>${money(net)}</strong></td><td>${stPill}</td>
-      <td><button class="small" onclick="printSaleBill(${s.id})">Print</button> <button class="small" onclick="editSaleBill(${s.id})">Edit</button> <button class="small" onclick="openPayModal('sales',${s.id},'${esc(s.bill_no)}',${net},${p},'${s.payment_mode}')">Pay</button> ${wa}</td>
+      <td><button class="small" onclick="printSaleBill(${s.id})">Print</button> <button class="small" onclick="editSaleBill(${s.id})">Edit</button> <button class="small" onclick="openPayModal('sales',${s.id},'${esc(s.bill_no)}',${net},${p},'${s.payment_mode}')">Pay</button> <button type="button" class="small" style="border-color:#d97706;color:#b45309;" onclick="openSaleReturnForBill(${s.id})">↩ Return</button> ${wa}</td>
     </tr>`;
       }).join('') : '<tr><td colspan="9" style="color:var(--muted)">No sale bills match your filter.</td></tr>';
       if ($('#sale-list-sum')) $('#sale-list-sum').innerHTML = `Showing <b>${list.length}</b> bills &nbsp;|&nbsp; Total: <b>${money(tot)}</b> &nbsp;|&nbsp; Paid: <b style="color:var(--ok)">${money(paid)}</b> &nbsp;|&nbsp; Due: <b style="color:var(--err)">${money(Math.max(0, tot - paid))}</b>`;
