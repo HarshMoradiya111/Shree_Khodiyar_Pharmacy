@@ -3788,64 +3788,21 @@
               <button class="primary" onclick="loadBooks()">Refresh</button>
             </div>
           </div>
-          <div class="panel">
-            <div class="row" style="margin-bottom:10px;">
-              <label>Search Vouchers <input id="v-search" placeholder="Voucher no, party, mode or notes..."
-                  style="min-width:260px"></label>
-              <label>Filter Type <select id="v-filter-type">
-                  <option value="">All</option>
-                  <option value="receipt">Receipt</option>
-                  <option value="payment">Payment</option>
-                  <option value="expense">Expense</option>
-                  <option value="contra">Contra</option>
-                </select></label>
-              <button class="primary" onclick="loadVouchersOnly()">Refresh</button>
-            </div>
-            <div style="max-height:380px;overflow:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Ref</th>
-                    <th>Type</th>
-                    <th>Party</th>
-                    <th>Mode</th>
-                    <th>Amount</th>
-                  </tr>
-                </thead>
-                <tbody id="book-tbody"></tbody>
-              </table>
-            </div>
-            <div class="panel" style="padding:0;max-height:380px;overflow:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Ref</th>
-                    <th>Type</th>
-                    <th>Party</th>
-                    <th>Mode</th>
-                    <th>Amount</th>
-                  </tr>
-                </thead>
-                <tbody id="book-tbody"></tbody>
-              </table>
-            </div>
-            <div class="panel" style="padding:0;max-height:380px;overflow:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Ref</th>
-                    <th>Type</th>
-                    <th>Party</th>
-                    <th>Mode</th>
-                    <th>Amount</th>
-                  </tr>
-                </thead>
-                <tbody id="book-tbody"></tbody>
-              </table>
-            </div>
+          <div class="panel" style="padding:0;max-height:380px;overflow:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Ref</th>
+                  <th>Type</th>
+                  <th>Party</th>
+                  <th>Mode</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody id="book-tbody"></tbody>
+            </table>
+          </div>
         </section>
 
         <!-- ACCOUNTING PARTY LEDGER VIEW -->
@@ -3964,18 +3921,13 @@
                 <input id="sr-exact-date" type="date" onchange="onSrExactDateChange()">
               </label>
               <label style="width:140px;">From Date
-                <input id="sr-from" type="date" onchange="searchSaleReturnBills()">
                 <input id="sr-from" type="date" onchange="onSrRangeChange()">
               </label>
               <label style="width:140px;">To Date
-                <input id="sr-to" type="date" onchange="searchSaleReturnBills()">
                 <input id="sr-to" type="date" onchange="onSrRangeChange()">
               </label>
               <button type="button" class="small" style="height:33px;"
-                onclick="$('#sr-q').value='';$('#sr-med-q').value='';$('#sr-from').value='';$('#sr-to').value='';searchSaleReturnBills();">Clear</button>
-              <button type="button" class="primary small" style="height:33px;"
-                onclick="searchSaleReturnBills()">Search</button>
-              onclick="$('#sr-q').value='';$('#sr-med-q').value='';$('#sr-exact-date').value='';$('#sr-from').value='';$('#sr-to').value='';searchSaleReturnBills();loadSaleReturnsList();">Clear</button>
+                onclick="$('#sr-q').value='';$('#sr-med-q').value='';$('#sr-exact-date').value='';$('#sr-from').value='';$('#sr-to').value='';searchSaleReturnBills();loadSaleReturnsList();">Clear</button>
               <button type="button" class="small" id="sr-search-btn"
                 style="height:33px;background:#111827;color:#ffffff;border-color:#111827;font-weight:600;"
                 onclick="searchSaleReturnBills();loadSaleReturnsList();">🔍 Search</button>
