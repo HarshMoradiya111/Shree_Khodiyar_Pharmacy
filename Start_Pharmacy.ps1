@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $runtimeDir = Join-Path $root 'runtime'
 $bundledNode = Join-Path $runtimeDir 'node.exe'
@@ -151,7 +151,19 @@ $stderrLog = Join-Path $runtimeDir 'server.err.log'
 $pidFile = Join-Path $runtimeDir 'server.pid'
 $serverProcess = $null
 
+function Test-PharmacyPort {
+    try {
+        $c = New-Object System.Net.Sockets.TcpClient
+        $ar = $c.BeginConnect('127.0.0.1', 3000, $null, $null)
+        $ok = $ar.AsyncWaitHandle.WaitOne(250, $false)
+        if ($ok -and $c.Connected) { $c.Close(); return $true }
+        $c.Close()
+        return $false
+    } catch { return $false }
+}
+
 function Test-PharmacyServer {
+    if (-not (Test-PharmacyPort)) { return $false }
     try {
         $response = Invoke-WebRequest -UseBasicParsing -Uri $readyUrl -TimeoutSec 2
         return $response.StatusCode -eq 200
@@ -163,34 +175,45 @@ function Test-PharmacyServer {
     }
 }
 
-if (Test-PharmacyServer) {
+function Stop-Port3000Processes {
+    $pids = @()
+    if (Test-Path -LiteralPath $pidFile) {
+        $savedPid = (Get-Content -LiteralPath $pidFile -ErrorAction SilentlyContinue | Select-Object -First 1) -as [int]
+        if ($savedPid -gt 0) { $pids += $savedPid }
+    }
+    try {
+        $tcpPids = @(Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess)
+        if ($tcpPids.Count -gt 0) { $pids += $tcpPids }
+    } catch {}
+    $netstatPids = @(netstat -ano 2>$null | ForEach-Object {
+        if ($_ -match ':3000\s+.*LISTENING\s+(\d+)') { [int]$matches[1] }
+    })
+    if ($netstatPids.Count -gt 0) { $pids += $netstatPids }
+    foreach ($oldPid in ($pids | Where-Object { $_ -gt 0 } | Select-Object -Unique)) {
+        Stop-Process -Id $oldPid -Force -ErrorAction SilentlyContinue
+    }
+    for ($w = 0; $w -lt 10; $w++) {
+        if (-not (Test-PharmacyPort)) { break }
+        Start-Sleep -Milliseconds 150
+    }
+}
+
+$serverAlive = Test-PharmacyServer
+if ($serverAlive) {
     $logTime = if (Test-Path -LiteralPath $stdoutLog) { (Get-Item -LiteralPath $stdoutLog).LastWriteTime } else { [datetime]::MinValue }
     $srcJsFiles = @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter '*.js' -ErrorAction SilentlyContinue)
     $needsRestart = @($srcJsFiles | Where-Object { $_.LastWriteTime -gt $logTime }).Count -gt 0
     if ($needsRestart) {
         Write-Host 'Code updated - restarting Shree Khodiyar Pharmacy server...'
-        $pids = @()
-        if (Test-Path -LiteralPath $pidFile) {
-            $savedPid = (Get-Content -LiteralPath $pidFile -ErrorAction SilentlyContinue | Select-Object -First 1) -as [int]
-            if ($savedPid -gt 0) { $pids += $savedPid }
-        }
-        $tcpPids = @(Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess)
-        if ($tcpPids.Count -gt 0) { $pids += $tcpPids }
-        $netstatPids = @(netstat -ano 2>$null | ForEach-Object {
-            if ($_ -match ':3000\s+.*LISTENING\s+(\d+)') { [int]$matches[1] }
-        })
-        if ($netstatPids.Count -gt 0) { $pids += $netstatPids }
-        foreach ($oldPid in ($pids | Where-Object { $_ -gt 0 } | Select-Object -Unique)) {
-            Stop-Process -Id $oldPid -Force -ErrorAction SilentlyContinue
-        }
-        for ($w = 0; $w -lt 10; $w++) {
-            if (-not (Test-PharmacyServer)) { break }
-            Start-Sleep -Milliseconds 300
-        }
+        Stop-Port3000Processes
+        $serverAlive = $false
     }
+} elseif (Test-PharmacyPort) {
+    # Port 3000 is held by a frozen/unresponsive process — kill it so we can start clean
+    Stop-Port3000Processes
 }
 
-if (-not (Test-PharmacyServer)) {
+if (-not $serverAlive) {
     Write-Host 'Starting Shree Khodiyar Pharmacy...'
     $previousPort = $env:PORT
     try {
@@ -206,7 +229,7 @@ if (-not (Test-PharmacyServer)) {
     $ready = $false
     for ($attempt = 0; $attempt -lt 80; $attempt++) {
         Set-Splash (55 + [Math]::Min(35, $attempt)) 'Starting pharmacy server...'
-        if (Test-PharmacyServer) {
+        if (Test-PharmacyPort) {
             $ready = $true
             break
         }
