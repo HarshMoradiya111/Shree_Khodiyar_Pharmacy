@@ -302,7 +302,7 @@ app.delete('/api/items', (req, res) => {
 app.get('/api/parties', (req, res) => {
     const type = req.query.type;
     const q = `%${(req.query.q || '').trim()}%`;
-    const limit = Math.min(parseInt(req.query.limit) || 1000, 3000);
+    const limit = Math.min(parseInt(req.query.limit) || 5000, 10000);
     const rows = type
         ? db.prepare("SELECT * FROM parties WHERE type=? AND (name LIKE ? OR phone LIKE ? OR gstin LIKE ?) ORDER BY (name GLOB '[A-Za-z]*') DESC, name ASC LIMIT ?").all(type, q, q, q, limit)
         : db.prepare("SELECT * FROM parties WHERE (name LIKE ? OR phone LIKE ? OR gstin LIKE ?) ORDER BY (name GLOB '[A-Za-z]*') DESC, name ASC LIMIT ?").all(q, q, q, limit);
@@ -643,18 +643,18 @@ app.get('/api/purchases/supplier-dues', (req, res) => {
     const rows = db.prepare(`
     SELECT pt.id AS supplier_id, pt.name AS supplier_name, pt.phone,
       COUNT(p.id) AS total_bills,
-      SUM(CASE WHEN (p.net_amount - p.paid_amount) > 0.01 THEN 1 ELSE 0 END) AS due_bills,
-      ROUND(SUM(p.net_amount), 2) AS total_net,
-      ROUND(SUM(CASE WHEN p.paid_amount > p.net_amount THEN p.net_amount ELSE p.paid_amount END), 2) AS total_paid,
-      ROUND(SUM(CASE WHEN (p.net_amount - p.paid_amount) > 0 THEN (p.net_amount - p.paid_amount) ELSE 0 END), 2) AS total_due,
+      SUM(CASE WHEN p.id IS NOT NULL AND (p.net_amount - p.paid_amount) > 0.01 THEN 1 ELSE 0 END) AS due_bills,
+      ROUND(COALESCE(SUM(p.net_amount), 0), 2) AS total_net,
+      ROUND(COALESCE(SUM(CASE WHEN p.paid_amount > p.net_amount THEN p.net_amount ELSE p.paid_amount END), 0), 2) AS total_paid,
+      ROUND(COALESCE(SUM(CASE WHEN (p.net_amount - p.paid_amount) > 0 THEN (p.net_amount - p.paid_amount) ELSE 0 END), 0), 2) AS total_due,
       MAX(p.bill_date) AS last_bill_date
-    FROM purchases p
-    JOIN parties pt ON pt.id = p.supplier_id
-    WHERE pt.name LIKE ? AND p.bill_date >= ?
+    FROM parties pt
+    LEFT JOIN purchases p ON p.supplier_id = pt.id AND p.bill_date >= ?
+    WHERE pt.type = 'supplier' AND pt.name LIKE ?
     GROUP BY pt.id
     ${havingSql}
     ORDER BY total_due DESC, pt.name ASC
-  `).all(q, fromDate);
+  `).all(fromDate, q);
 
     let grandNet = 0, grandPaid = 0, grandDue = 0, dueBillCount = 0;
     for (const r of rows) {
