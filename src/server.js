@@ -2856,7 +2856,7 @@ function insertSaleLinesAndMovements(saleId, normalizedLines) {
 function syncPosSaleReturnRecord(saleId, billNo, p) {
     const existingAuto = db.prepare("SELECT id FROM sale_returns WHERE sale_id=? AND notes LIKE 'POS Return in %'").all(saleId);
     for (const r of existingAuto) {
-        db.prepare('DELETE FROM sale_return_items WHERE sale_return_id=?').run(r.id);
+        db.prepare('DELETE FROM sale_return_items WHERE return_id=?').run(r.id);
         db.prepare('DELETE FROM sale_returns WHERE id=?').run(r.id);
     }
     const retLines = p.normalizedLines.filter(l => l.unitsSold < 0);
@@ -2871,9 +2871,9 @@ function syncPosSaleReturnRecord(saleId, billNo, p) {
         retNet, refundMode, `POS Return in ${billNo}`
     );
     const srId = Number(rRes.lastInsertRowid);
-    const insRetItem = db.prepare('INSERT INTO sale_return_items (sale_return_id, item_id, batch_id, units_returned, rate, gst_percent, total_amount) VALUES (?,?,?,?,?,?,?)');
+    const insRetItem = db.prepare('INSERT INTO sale_return_items (return_id, item_id, batch_id, batch_no, expiry, units_returned, rate, gst_percent, total_amount) VALUES (?,?,?,?,?,?,?,?,?)');
     for (const l of retLines) {
-        insRetItem.run(srId, l.item.id, l.batch.id, Math.abs(l.unitsSold), l.rate, l.gstPct, +Math.abs(l.total).toFixed(2));
+        insRetItem.run(srId, l.item.id, l.batch.id, l.batch.batch_no || '', l.batch.expiry || '', Math.abs(l.unitsSold), l.rate, l.gstPct, +Math.abs(l.total).toFixed(2));
     }
 }
 
