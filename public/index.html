@@ -2675,6 +2675,7 @@
             <div class="sub-item" data-view="rep-h1"><span>Schedule H1 Register</span></div>
             <div class="sub-item" data-view="rep-expiry"><span>Expiry Report (30/60/90d)</span></div>
             <div class="sub-item" data-view="rep-profit"><span>Bill-wise Profit & Margin</span></div>
+            <div class="sub-item" data-view="pur-sale-profit"><span>Purchase vs Sale Profit</span></div>
           </div>
         </div>
 
@@ -2715,6 +2716,8 @@
                   <option value="month">This Month</option>
                   <option value="30d">Last 30 Days</option>
                 </select>
+                <button class="icon-btn-row" onclick="show('pur-sale-profit')" style="height:26px;font-size:11.5px;font-weight:600;"
+                  title="Purchase Bill vs Sale Medicine Profit & Monthly Income">📊 Purchase vs Sale Profit</button>
                 <button class="icon-btn-row" onclick="show('settings')" style="height:26px;font-size:11.5px;">✎
                   Customize</button>
               </div>
@@ -2734,11 +2737,11 @@
                   <div class="lbl">Total Purchase</div>
                 </div>
               </div>
-              <div class="mb-kpi-card">
+              <div class="mb-kpi-card" style="cursor:pointer;" onclick="show('pur-sale-profit')" title="Click to open Purchase vs Sale Profit & Monthly Income Report">
                 <div class="mb-kpi-ico" style="background:#f59e0b;">💰</div>
                 <div>
                   <div class="val" id="kpi-profit">₹0.00</div>
-                  <div class="lbl">Total Income (Profit)</div>
+                  <div class="lbl">Total Income (Profit) · View Report →</div>
                 </div>
               </div>
               <div class="mb-kpi-card">
@@ -4621,6 +4624,125 @@
           </div>
         </section>
 
+        <!-- PURCHASE VS SALE PROFIT & MONTHLY INCOME VIEW -->
+        <section id="v-pur-sale-profit" class="hidden">
+          <div class="page-head">
+            <h2 class="page-title">Purchase vs Sale Profit &amp; Monthly Income</h2>
+            <div class="breadcrumb"><a href="#" onclick="show('dashboard');return false;">Dashboard</a> / Purchase vs Sale Profit</div>
+          </div>
+          <div class="panel">
+            <div class="row" style="align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;" id="psp-mode-btns">
+                <button type="button" class="small psp-mode" data-m="daily" onclick="setPspMode('daily')">Daily</button>
+                <button type="button" class="small psp-mode" data-m="weekly" onclick="setPspMode('weekly')">Weekly</button>
+                <button type="button" class="primary small psp-mode" data-m="monthly" onclick="setPspMode('monthly')">Monthly</button>
+                <button type="button" class="small psp-mode" data-m="yearly" onclick="setPspMode('yearly')">Yearly</button>
+              </div>
+              <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">
+                <label style="width:145px;">Reference Date
+                  <input id="psp-date" type="date" onchange="loadPurSaleProfit()">
+                </label>
+                <label style="min-width:210px;">Search Bill / Supplier / Medicine
+                  <input id="psp-q" placeholder="PUR-, supplier, or medicine..." oninput="debouncedLoadPsp()">
+                </label>
+                <button type="button" class="small" style="height:33px;" onclick="show('dashboard')">← Dashboard</button>
+                <button type="button" class="primary small" style="height:33px;" onclick="loadPurSaleProfit()">Refresh</button>
+              </div>
+            </div>
+            <div id="psp-period-label" style="font-size:12.5px;color:var(--muted);margin-top:8px;"></div>
+          </div>
+
+          <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(185px,1fr));margin-bottom:12px;">
+            <div class="kpi">
+              <div class="kpi-label">Period Purchase</div>
+              <div class="kpi-val" id="psp-k-pur">₹0.00</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Period Sale</div>
+              <div class="kpi-val" id="psp-k-sale">₹0.00</div>
+            </div>
+            <div class="kpi green">
+              <div class="kpi-label">Period Profit (Sale − Cost)</div>
+              <div class="kpi-val" id="psp-k-profit">₹0.00</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Sale − Purchase Difference</div>
+              <div class="kpi-val" id="psp-k-diff">₹0.00</div>
+            </div>
+            <div class="kpi green">
+              <div class="kpi-label" id="psp-k-minc-lbl">Monthly Income</div>
+              <div class="kpi-val" id="psp-k-minc">₹0.00</div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="primary small psp-tab" data-t="bills" onclick="setPspTab('bills')">Purchase Bill vs Sales &amp; Profit</button>
+                <button type="button" class="small psp-tab" data-t="medicines" onclick="setPspTab('medicines')">Medicine-wise Report</button>
+                <button type="button" class="small psp-tab" data-t="monthly" onclick="setPspTab('monthly')">Monthly Income Breakdown</button>
+              </div>
+              <div id="psp-tab-sum" style="font-size:12px;color:var(--muted);"></div>
+            </div>
+            <div id="psp-pane-bills" style="max-height:420px;overflow:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Pur. Bill No</th>
+                    <th>Date</th>
+                    <th>Supplier</th>
+                    <th>Sup. Bill</th>
+                    <th>Pur. Net</th>
+                    <th>Pur. Units</th>
+                    <th>Sold Units</th>
+                    <th>Sold Revenue</th>
+                    <th>Profit (Rev−Cost)</th>
+                    <th>Sale − Pur. Diff</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="psp-bills-tbody"></tbody>
+              </table>
+            </div>
+            <div id="psp-pane-medicines" class="hidden" style="max-height:420px;overflow:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Medicine</th>
+                    <th>Pur. Bill</th>
+                    <th>Date</th>
+                    <th>Batch</th>
+                    <th>Pur. Units</th>
+                    <th>Pur. Amt</th>
+                    <th>Sold Units</th>
+                    <th>Sold Rev.</th>
+                    <th>Cost of Sold</th>
+                    <th>Profit</th>
+                    <th>Margin%</th>
+                    <th>Stock</th>
+                  </tr>
+                </thead>
+                <tbody id="psp-meds-tbody"></tbody>
+              </table>
+            </div>
+            <div id="psp-pane-monthly" class="hidden" style="max-height:420px;overflow:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Month</th>
+                    <th>Total Purchase</th>
+                    <th>Total Sale</th>
+                    <th>Cost of Sold (COGS)</th>
+                    <th>Monthly Income (Profit)</th>
+                    <th>Sale − Purchase Diff</th>
+                  </tr>
+                </thead>
+                <tbody id="psp-monthly-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- ROADMAP MODULE PREVIEW -->
         <section id="v-roadmap" class="hidden">
           <div class="page-head">
@@ -5628,6 +5750,122 @@
       }
     };
 
+    let pspMode = 'monthly', pspTab = 'bills', pspTimer = null;
+    function setPspMode(m) {
+      pspMode = m;
+      document.querySelectorAll('.psp-mode').forEach(b => b.classList.toggle('primary', b.dataset.m === m));
+      loadPurSaleProfit();
+    }
+    function setPspTab(t) {
+      pspTab = t;
+      document.querySelectorAll('.psp-tab').forEach(b => b.classList.toggle('primary', b.dataset.t === t));
+      $('#psp-pane-bills')?.classList.toggle('hidden', t !== 'bills');
+      $('#psp-pane-medicines')?.classList.toggle('hidden', t !== 'medicines');
+      $('#psp-pane-monthly')?.classList.toggle('hidden', t !== 'monthly');
+    }
+    function debouncedLoadPsp() {
+      clearTimeout(pspTimer);
+      pspTimer = setTimeout(loadPurSaleProfit, 200);
+    }
+    async function loadPurSaleProfit() {
+      if ($('#psp-date') && !$('#psp-date').value) $('#psp-date').value = new Date().toISOString().slice(0, 10);
+      const params = new URLSearchParams({
+        mode: pspMode,
+        date: $('#psp-date')?.value || new Date().toISOString().slice(0, 10),
+        q: ($('#psp-q')?.value || '').trim(),
+      });
+      const res = await api('/api/reports/purchase-vs-sale-profit?' + params.toString());
+      const s = res.summary || {};
+      if ($('#psp-period-label')) $('#psp-period-label').innerHTML = `Showing: <b>${esc(s.label || pspMode)}</b> (${esc(s.from_date)} to ${esc(s.to_date)})`;
+      if ($('#psp-k-pur')) $('#psp-k-pur').textContent = money(s.total_purchase || 0);
+      if ($('#psp-k-sale')) $('#psp-k-sale').textContent = money(s.total_sale || 0);
+      if ($('#psp-k-profit')) {
+        $('#psp-k-profit').textContent = money(s.gross_profit || 0);
+        $('#psp-k-profit').style.color = (s.gross_profit || 0) >= 0 ? 'var(--ok)' : 'var(--err)';
+      }
+      if ($('#psp-k-diff')) {
+        $('#psp-k-diff').textContent = money(s.cash_diff || 0);
+        $('#psp-k-diff').style.color = (s.cash_diff || 0) >= 0 ? 'var(--ok)' : 'var(--err)';
+      }
+      if ($('#psp-k-minc-lbl')) $('#psp-k-minc-lbl').textContent = `Monthly Income (${s.current_month_label || 'This Month'})`;
+      if ($('#psp-k-minc')) $('#psp-k-minc').textContent = money(s.current_month_income || 0);
+
+      const bills = res.bills || [];
+      if ($('#psp-bills-tbody')) {
+        $('#psp-bills-tbody').innerHTML = bills.length ? bills.map(b => `<tr>
+          <td><b>${esc(b.bill_no)}</b></td>
+          <td>${esc(b.bill_date)}</td>
+          <td>${esc(b.supplier_name || '-')}</td>
+          <td>${esc(b.supplier_bill_no || '-')}</td>
+          <td><b>${money(b.purchase_net)}</b></td>
+          <td>${Number(b.purchased_units || 0)}</td>
+          <td>${Number(b.sold_units || 0)}</td>
+          <td><b>${money(b.sold_revenue)}</b></td>
+          <td style="color:${b.profit >= 0 ? 'var(--ok)' : 'var(--err)'};font-weight:700;">${money(b.profit)}</td>
+          <td style="color:${b.diff >= 0 ? 'var(--ok)' : 'var(--err)'};">${money(b.diff)}</td>
+          <td><button type="button" class="small" onclick="openPspBillMeds(${b.id})">Medicines (${b.item_count})</button></td>
+        </tr>`).join('') : '<tr><td colspan="11" style="color:var(--muted);text-align:center;padding:16px;">No purchase bills in this period.</td></tr>';
+      }
+
+      const meds = res.medicines || [];
+      if ($('#psp-meds-tbody')) {
+        $('#psp-meds-tbody').innerHTML = meds.length ? meds.map(m => `<tr>
+          <td><b>${esc(m.item_name)}</b>${m.pack ? `<br><small style="color:var(--muted)">${esc(m.pack)}</small>` : ''}</td>
+          <td>${esc(m.pur_bill_no)}</td>
+          <td>${esc(m.pur_date)}</td>
+          <td>${esc(m.batch_no)}</td>
+          <td>${Number(m.purchased_units || 0)}</td>
+          <td>${money(m.purchase_amount)}</td>
+          <td>${Number(m.sold_units || 0)}</td>
+          <td>${money(m.sold_revenue)}</td>
+          <td>${money(m.cost_of_sold)}</td>
+          <td style="color:${m.profit >= 0 ? 'var(--ok)' : 'var(--err)'};font-weight:700;">${money(m.profit)}</td>
+          <td>${Number(m.margin_pct || 0).toFixed(1)}%</td>
+          <td>${Number(m.cur_stock_units || 0)}u</td>
+        </tr>`).join('') : '<tr><td colspan="12" style="color:var(--muted);text-align:center;padding:16px;">No medicine entries in this period.</td></tr>';
+      }
+
+      const monthly = res.monthly_income || [];
+      if ($('#psp-monthly-tbody')) {
+        $('#psp-monthly-tbody').innerHTML = monthly.length ? monthly.map(m => `<tr>
+          <td><b>${esc(m.month)}</b></td>
+          <td>${money(m.purchase_total)}</td>
+          <td>${money(m.sale_total)}</td>
+          <td>${money(m.cogs_total)}</td>
+          <td style="color:${m.monthly_income >= 0 ? 'var(--ok)' : 'var(--err)'};font-weight:700;">${money(m.monthly_income)}</td>
+          <td style="color:${m.diff >= 0 ? 'var(--ok)' : 'var(--err)'};">${money(m.diff)}</td>
+        </tr>`).join('') : '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:16px;">No monthly data yet.</td></tr>';
+      }
+      if ($('#psp-tab-sum')) $('#psp-tab-sum').textContent = `${bills.length} purchase bill(s) · ${meds.length} medicine row(s)`;
+    }
+
+    async function openPspBillMeds(purId) {
+      try {
+        const res = await api('/api/reports/purchase-vs-sale-profit?purchase_id=' + purId);
+        const items = res.items || [];
+        if ($('#psp-meds-tbody')) {
+          $('#psp-meds-tbody').innerHTML = items.length ? items.map(m => `<tr>
+            <td><b>${esc(m.item_name)}</b>${m.pack ? `<br><small style="color:var(--muted)">${esc(m.pack)}</small>` : ''}</td>
+            <td>${esc(res.bill?.bill_no || '')}</td>
+            <td>${esc(res.bill?.bill_date || '')}</td>
+            <td>${esc(m.batch_no)}</td>
+            <td>${Number(m.purchased_units || 0)}</td>
+            <td>${money(m.purchase_amount)}</td>
+            <td>${Number(m.sold_units || 0)}</td>
+            <td>${money(m.sold_revenue)}</td>
+            <td>${money(m.cost_of_sold)}</td>
+            <td style="color:${m.profit >= 0 ? 'var(--ok)' : 'var(--err)'};font-weight:700;">${money(m.profit)}</td>
+            <td>${Number(m.margin_pct || 0).toFixed(1)}%</td>
+            <td>${Number(m.cur_stock_units || 0)}u</td>
+          </tr>`).join('') : '<tr><td colspan="12" style="color:var(--muted)">No medicines in this purchase bill.</td></tr>';
+        }
+        setPspTab('medicines');
+        if ($('#psp-tab-sum')) $('#psp-tab-sum').innerHTML = `Filtered to Purchase Bill <b>${esc(res.bill?.bill_no || '')}</b> (${items.length} item(s)) · <a href="#" onclick="loadPurSaleProfit();return false;">Show All</a>`;
+      } catch (e) {
+        alert('Failed to load bill medicines: ' + e.message);
+      }
+    }
+
     async function loadDashboard() {
       const period = $('#dash-period') ? $('#dash-period').value : 'all';
       dashData = await api('/api/dashboard?period=' + encodeURIComponent(period));
@@ -5782,7 +6020,7 @@
       closeMobileNav();
       view = v;
       const isRoadmap = v.startsWith('roadmap-');
-      for (const id of ['dashboard', 'sync', 'items', 'parties', 'import', 'settings', 'sale-new', 'sale-list', 'med-sales', 'sale-return', 'reminders', 'purchase-new', 'purchase-list', 'purchase-orders', 'purchase-order-list', 'purchase-return', 'inventory-stock', 'inventory-reorder', 'inventory-adjust', 'acc-vouchers', 'acc-books', 'acc-ledger', 'rep-mis', 'rep-gst', 'rep-h1', 'rep-expiry', 'rep-profit', 'roadmap']) {
+      for (const id of ['dashboard', 'sync', 'items', 'parties', 'import', 'settings', 'sale-new', 'sale-list', 'med-sales', 'sale-return', 'reminders', 'purchase-new', 'purchase-list', 'purchase-orders', 'purchase-order-list', 'purchase-return', 'inventory-stock', 'inventory-reorder', 'inventory-adjust', 'acc-vouchers', 'acc-books', 'acc-ledger', 'rep-mis', 'rep-gst', 'rep-h1', 'rep-expiry', 'rep-profit', 'pur-sale-profit', 'roadmap']) {
         $('#v-' + id).classList.toggle('hidden', isRoadmap ? id !== 'roadmap' : id !== v);
       }
       if (isRoadmap) {
@@ -5821,6 +6059,7 @@
       if (v === 'rep-h1') loadH1Report();
       if (v === 'rep-expiry') loadExpiryReport();
       if (v === 'rep-profit') loadProfitReport();
+      if (v === 'pur-sale-profit') loadPurSaleProfit();
     }
 
     // Sidebar group expand/collapse & item click

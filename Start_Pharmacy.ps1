@@ -93,7 +93,7 @@ function Test-NodeRuntime($path) {
 }
 
 $node = $null
-if (Test-NodeRuntime $bundledNode) {
+if (Test-Path -LiteralPath $bundledNode -PathType Leaf) {
     $node = $bundledNode
 } else {
     $systemNode = Get-Command node.exe -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -144,18 +144,6 @@ $url = 'http://127.0.0.1:3000'
 $readyUrl = "$url/api/auth/me"
 $serverScript = Join-Path $root 'src\server.js'
 
-if (Test-Path -LiteralPath (Join-Path $root '.git')) {
-    $gitCmd = Get-Command git.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($gitCmd) {
-        try {
-            Set-Splash 35 'Checking GitHub for updates...'
-            $pullOut = & $gitCmd.Source -C $root pull --ff-only origin main 2>&1
-            if ($LASTEXITCODE -eq 0 -and $pullOut -and ($pullOut -notmatch 'Already up to date')) {
-                Write-Host ($pullOut | Out-String).Trim()
-            }
-        } catch {}
-    }
-}
 Set-Splash 55 'Starting pharmacy server...'
 New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
 $stdoutLog = Join-Path $runtimeDir 'server.log'
@@ -216,7 +204,8 @@ if (-not (Test-PharmacyServer)) {
     }
 
     $ready = $false
-    for ($attempt = 0; $attempt -lt 60; $attempt++) {
+    for ($attempt = 0; $attempt -lt 80; $attempt++) {
+        Set-Splash (55 + [Math]::Min(35, $attempt)) 'Starting pharmacy server...'
         if (Test-PharmacyServer) {
             $ready = $true
             break
@@ -224,13 +213,14 @@ if (-not (Test-PharmacyServer)) {
         if ($serverProcess.HasExited) {
             break
         }
-        Start-Sleep -Milliseconds 500
+        Start-Sleep -Milliseconds 150
     }
 
     if (-not $ready) {
         if (-not $serverProcess.HasExited) {
             Stop-Process -Id $serverProcess.Id -ErrorAction SilentlyContinue
         }
+        try { if ($splashForm) { $splashForm.Close(); $splashForm.Dispose(); $splashForm = $null } } catch {}
         Write-Host 'The pharmacy server did not start. Check runtime\server.err.log for details.'
         if (Test-Path -LiteralPath $stderrLog) {
             Get-Content -LiteralPath $stderrLog -Tail 30
@@ -250,17 +240,20 @@ if ($desktopDir -and (Test-Path -LiteralPath $desktopDir)) {
 }
 if (Test-Path -LiteralPath $icoPath) {
     try {
-        $ws = New-Object -ComObject WScript.Shell
-        $vbsPath = Join-Path $root 'Launch_Pharmacy.vbs'
-        foreach ($scPath in $shortcutTargets) {
-            $sc = $ws.CreateShortcut($scPath)
-            $sc.TargetPath = 'wscript.exe'
-            $sc.Arguments = "//nologo `"$vbsPath`""
-            $sc.WorkingDirectory = $root
-            $sc.IconLocation = "$icoPath,0"
-            $sc.WindowStyle = 1
-            $sc.Description = 'Launch Shree Khodiyar Medical Pharma'
-            $sc.Save()
+        $missingSc = @($shortcutTargets | Where-Object { -not (Test-Path -LiteralPath $_) })
+        if ($missingSc.Count -gt 0) {
+            $ws = New-Object -ComObject WScript.Shell
+            $vbsPath = Join-Path $root 'Launch_Pharmacy.vbs'
+            foreach ($scPath in $missingSc) {
+                $sc = $ws.CreateShortcut($scPath)
+                $sc.TargetPath = 'wscript.exe'
+                $sc.Arguments = "//nologo `"$vbsPath`""
+                $sc.WorkingDirectory = $root
+                $sc.IconLocation = "$icoPath,0"
+                $sc.WindowStyle = 1
+                $sc.Description = 'Launch Shree Khodiyar Medical Pharma'
+                $sc.Save()
+            }
         }
     } catch {}
 }
@@ -274,7 +267,7 @@ if (Test-Path -LiteralPath $chrome) {
 }
 try {
     if ($splashForm) {
-        Start-Sleep -Milliseconds 400
+        Start-Sleep -Milliseconds 100
         $splashForm.Close()
         $splashForm.Dispose()
     }
