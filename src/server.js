@@ -4015,55 +4015,85 @@ app.get('/api/reports/purchase-vs-sale-profit', (req, res) => {
     const curMonthCogs = db.prepare(cogsSql).get(curMonthFrom, curMonthTo).cogs || 0;
     const curMonthExp = db.prepare(`SELECT COALESCE(SUM(amount), 0) AS t FROM vouchers WHERE voucher_type='expense' AND voucher_date BETWEEN ? AND ?`).get(curMonthFrom, curMonthTo).t;
 
-    // Purchase bills in period vs sales of those purchased batches
+    // Single-pass aggregation of sales by item_id for [fromDate, toDate] (avoids 1500+ correlated subqueries)
+    const salesByItem = new Map();
+    for (const r of db.prepare(`
+        SELECT si.item_id,
+            SUM(si.units_sold) AS sold_units,
+            SUM(si.total_amount) AS sold_revenue,
+            SUM((si.units_sold * 1.0 / MAX(1, COALESCE(i.units_per_pack, 1))) * COALESCE(NULLIF(b.purchase_rate, 0), i.purchase_rate, 0)) AS sold_cost
+        FROM sale_items si
+        JOIN sales s ON s.id = si.sale_id
+        JOIN items i ON i.id = si.item_id
+        LEFT JOIN batches b ON b.id = si.batch_id
+        WHERE s.bill_date BETWEEN ? AND ?
+        GROUP BY si.item_id
+    `).all(fromDate, toDate)) {
+        salesByItem.set(r.item_id, r);
+    }
+
+    // Purchase bills in period vs sales of those purchased items
     const qFilterSql = q ? `AND (p.bill_no LIKE ? OR p.supplier_bill_no LIKE ? OR pt.name LIKE ? OR EXISTS (SELECT 1 FROM purchase_items pi2 JOIN items i2 ON i2.id=pi2.item_id WHERE pi2.purchase_id=p.id AND i2.name LIKE ?))` : '';
     const qParams = q ? [qLike, qLike, qLike, qLike] : [];
-    const bills = db.prepare(`
-        SELECT
-            p.id,
-            p.bill_no,
-            p.bill_date,
-            p.supplier_bill_no,
-            pt.name AS supplier_name,
-            ROUND(p.net_amount, 2) AS purchase_net,
-            (SELECT COUNT(*) FROM purchase_items pi WHERE pi.purchase_id = p.id) AS item_count,
-            COALESCE((SELECT SUM((pi.qty + pi.free_qty) * COALESCE(i.units_per_pack, 1))
-                FROM purchase_items pi JOIN items i ON i.id = pi.item_id
-                WHERE pi.purchase_id = p.id), 0) AS purchased_units,
-            COALESCE((SELECT SUM(si.units_sold)
-                FROM sale_items si
-                JOIN sales s ON s.id = si.sale_id
-                WHERE s.bill_date BETWEEN ? AND ?
-                  AND si.item_id IN (SELECT DISTINCT pi.item_id FROM purchase_items pi WHERE pi.purchase_id = p.id)), 0) AS sold_units,
-            ROUND(COALESCE((SELECT SUM(si.total_amount)
-                FROM sale_items si
-                JOIN sales s ON s.id = si.sale_id
-                WHERE s.bill_date BETWEEN ? AND ?
-                  AND si.item_id IN (SELECT DISTINCT pi.item_id FROM purchase_items pi WHERE pi.purchase_id = p.id)), 0), 2) AS sold_revenue,
-            ROUND(COALESCE((SELECT SUM((si.units_sold * 1.0 / MAX(1, COALESCE(i.units_per_pack, 1))) * COALESCE(NULLIF(b.purchase_rate, 0), i.purchase_rate, 0))
-                FROM sale_items si
-                JOIN sales s ON s.id = si.sale_id
-                JOIN items i ON i.id = si.item_id
-                LEFT JOIN batches b ON b.id = si.batch_id
-                WHERE s.bill_date BETWEEN ? AND ?
-                  AND si.item_id IN (SELECT DISTINCT pi.item_id FROM purchase_items pi WHERE pi.purchase_id = p.id)), 0), 2) AS sold_cost
+    const rawBills = db.prepare(`
+        SELECT p.id, p.bill_no, p.bill_date, p.supplier_bill_no, pt.name AS supplier_name,
+               ROUND(p.net_amount, 2) AS purchase_net
         FROM purchases p
         LEFT JOIN parties pt ON pt.id = p.supplier_id
         WHERE p.bill_date BETWEEN ? AND ? ${qFilterSql}
         ORDER BY p.bill_date DESC, p.id DESC
         LIMIT 300
-    `).all(fromDate, toDate, fromDate, toDate, fromDate, toDate, fromDate, toDate, ...qParams).map(b => ({
-        ...b,
-        profit: +(Number(b.sold_revenue || 0) - Number(b.sold_cost || 0)).toFixed(2),
-        diff: +(Number(b.sold_revenue || 0) - Number(b.purchase_net || 0)).toFixed(2),
-    }));
+    `).all(fromDate, toDate, ...qParams);
+
+    const billStatsMap = new Map();
+    if (rawBills.length) {
+        const billIds = rawBills.map(b => b.id);
+        const placeholders = billIds.map(() => '?').join(',');
+        const billItemRows = db.prepare(`
+            SELECT pi.purchase_id, pi.item_id,
+                   COUNT(*) AS line_cnt,
+                   SUM((pi.qty + pi.free_qty) * COALESCE(i.units_per_pack, 1)) AS pur_units
+            FROM purchase_items pi
+            JOIN items i ON i.id = pi.item_id
+            WHERE pi.purchase_id IN (${placeholders})
+            GROUP BY pi.purchase_id, pi.item_id
+        `).all(...billIds);
+        for (const r of billItemRows) {
+            let st = billStatsMap.get(r.purchase_id);
+            if (!st) { st = { item_count: 0, purchased_units: 0, sold_units: 0, sold_revenue: 0, sold_cost: 0 }; billStatsMap.set(r.purchase_id, st); }
+            st.item_count += Number(r.line_cnt || 0);
+            st.purchased_units += Number(r.pur_units || 0);
+            const si = salesByItem.get(r.item_id);
+            if (si) {
+                st.sold_units += Number(si.sold_units || 0);
+                st.sold_revenue += Number(si.sold_revenue || 0);
+                st.sold_cost += Number(si.sold_cost || 0);
+            }
+        }
+    }
+    const bills = rawBills.map(b => {
+        const st = billStatsMap.get(b.id) || { item_count: 0, purchased_units: 0, sold_units: 0, sold_revenue: 0, sold_cost: 0 };
+        const soldRev = +Number(st.sold_revenue || 0).toFixed(2);
+        const soldCost = +Number(st.sold_cost || 0).toFixed(2);
+        return {
+            ...b,
+            item_count: st.item_count,
+            purchased_units: st.purchased_units,
+            sold_units: st.sold_units,
+            sold_revenue: soldRev,
+            sold_cost: soldCost,
+            profit: +(soldRev - soldCost).toFixed(2),
+            diff: +(soldRev - Number(b.purchase_net || 0)).toFixed(2),
+        };
+    });
 
     // Medicine-wise purchase vs sale report for purchased items in period
     const medFilterSql = q ? `AND (i.name LIKE ? OR p.bill_no LIKE ? OR pt.name LIKE ?)` : '';
     const medParams = q ? [qLike, qLike, qLike] : [];
-    const medicines = db.prepare(`
+    const rawMeds = db.prepare(`
         SELECT
             pi.id AS pi_id,
+            pi.item_id,
             p.id AS purchase_id,
             p.bill_no AS pur_bill_no,
             p.bill_date AS pur_date,
@@ -4075,10 +4105,7 @@ app.get('/api/reports/purchase-vs-sale-profit', (req, res) => {
             pi.expiry,
             ((pi.qty + pi.free_qty) * COALESCE(i.units_per_pack, 1)) AS purchased_units,
             ROUND(pi.total_amount, 2) AS purchase_amount,
-            ROUND(COALESCE(NULLIF(pi.purchase_rate, 0), b.purchase_rate, i.purchase_rate, 0), 2) AS purchase_rate,
-            COALESCE((SELECT SUM(si.units_sold) FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE si.item_id = pi.item_id AND s.bill_date BETWEEN ? AND ?), 0) AS sold_units,
-            ROUND(COALESCE((SELECT SUM(si.total_amount) FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE si.item_id = pi.item_id AND s.bill_date BETWEEN ? AND ?), 0), 2) AS sold_revenue,
-            COALESCE((SELECT SUM(sm.qty) FROM stock_movements sm JOIN batches b2 ON b2.id = sm.batch_id WHERE b2.item_id = pi.item_id), 0) AS cur_stock_units
+            ROUND(COALESCE(NULLIF(pi.purchase_rate, 0), b.purchase_rate, i.purchase_rate, 0), 2) AS purchase_rate
         FROM purchase_items pi
         JOIN purchases p ON p.id = pi.purchase_id
         LEFT JOIN parties pt ON pt.id = p.supplier_id
@@ -4087,44 +4114,75 @@ app.get('/api/reports/purchase-vs-sale-profit', (req, res) => {
         WHERE p.bill_date BETWEEN ? AND ? ${medFilterSql}
         ORDER BY p.bill_date DESC, pi.id DESC
         LIMIT 300
-    `).all(fromDate, toDate, fromDate, toDate, fromDate, toDate, ...medParams).map(r => {
+    `).all(fromDate, toDate, ...medParams);
+
+    const stockByItem = new Map();
+    if (rawMeds.length) {
+        const medItemIds = [...new Set(rawMeds.map(m => m.item_id))];
+        const ph = medItemIds.map(() => '?').join(',');
+        for (const r of db.prepare(`
+            SELECT b2.item_id, COALESCE(SUM(sm.qty), 0) AS qty
+            FROM stock_movements sm
+            JOIN batches b2 ON b2.id = sm.batch_id
+            WHERE b2.item_id IN (${ph})
+            GROUP BY b2.item_id
+        `).all(...medItemIds)) {
+            stockByItem.set(r.item_id, Number(r.qty || 0));
+        }
+    }
+    const medicines = rawMeds.map(r => {
+        const si = salesByItem.get(r.item_id);
+        const soldUnits = si ? Number(si.sold_units || 0) : 0;
+        const soldRevenue = si ? +Number(si.sold_revenue || 0).toFixed(2) : 0;
         const upp = Math.max(1, Number(r.units_per_pack || 1));
-        const costOfSold = +((Number(r.sold_units || 0) / upp) * Number(r.purchase_rate || 0)).toFixed(2);
-        const profit = +(Number(r.sold_revenue || 0) - costOfSold).toFixed(2);
-        const marginPct = r.sold_revenue > 0 ? +((profit / r.sold_revenue) * 100).toFixed(1) : 0;
-        return { ...r, cost_of_sold: costOfSold, profit, margin_pct: marginPct };
+        const costOfSold = +((soldUnits / upp) * Number(r.purchase_rate || 0)).toFixed(2);
+        const profit = +(soldRevenue - costOfSold).toFixed(2);
+        const marginPct = soldRevenue > 0 ? +((profit / soldRevenue) * 100).toFixed(1) : 0;
+        return {
+            ...r,
+            sold_units: soldUnits,
+            sold_revenue: soldRevenue,
+            cur_stock_units: stockByItem.get(r.item_id) || 0,
+            cost_of_sold: costOfSold,
+            profit,
+            margin_pct: marginPct,
+        };
     });
 
-    // Monthly Income summary (last 12 months)
-    const monthlyRows = db.prepare(`
-        SELECT ym,
-            ROUND(SUM(sale_amt), 2) AS sale_total,
-            ROUND(SUM(pur_amt), 2) AS purchase_total,
-            ROUND(SUM(cogs_amt), 2) AS cogs_total
-        FROM (
-            SELECT strftime('%Y-%m', bill_date) AS ym, net_amount AS sale_amt, 0 AS pur_amt, 0 AS cogs_amt FROM sales
-            UNION ALL
-            SELECT strftime('%Y-%m', bill_date) AS ym, 0 AS sale_amt, net_amount AS pur_amt, 0 AS cogs_amt FROM purchases
-            UNION ALL
-            SELECT strftime('%Y-%m', s.bill_date) AS ym, 0 AS sale_amt, 0 AS pur_amt,
-                (si.units_sold * 1.0 / MAX(1, COALESCE(i.units_per_pack, 1))) * COALESCE(NULLIF(b.purchase_rate, 0), i.purchase_rate, 0) AS cogs_amt
-            FROM sale_items si
-            JOIN sales s ON s.id = si.sale_id
-            JOIN items i ON i.id = si.item_id
-            LEFT JOIN batches b ON b.id = si.batch_id
-        )
-        WHERE ym IS NOT NULL
-        GROUP BY ym
-        ORDER BY ym DESC
-        LIMIT 12
-    `).all().map(m => ({
-        month: m.ym,
-        sale_total: Number(m.sale_total || 0),
-        purchase_total: Number(m.purchase_total || 0),
-        cogs_total: Number(m.cogs_total || 0),
-        monthly_income: +(Number(m.sale_total || 0) - Number(m.cogs_total || 0)).toFixed(2),
-        diff: +(Number(m.sale_total || 0) - Number(m.purchase_total || 0)).toFixed(2),
-    }));
+    // Monthly Income summary (last 12 months, cached 60s for instant Daily/Weekly/Monthly/Yearly switching)
+    if (!global.__pspMonthlyCache || (Date.now() - global.__pspMonthlyCache.ts) > 60000) {
+        const monthlyRows = db.prepare(`
+            SELECT ym,
+                ROUND(SUM(sale_amt), 2) AS sale_total,
+                ROUND(SUM(pur_amt), 2) AS purchase_total,
+                ROUND(SUM(cogs_amt), 2) AS cogs_total
+            FROM (
+                SELECT strftime('%Y-%m', bill_date) AS ym, net_amount AS sale_amt, 0 AS pur_amt, 0 AS cogs_amt FROM sales
+                UNION ALL
+                SELECT strftime('%Y-%m', bill_date) AS ym, 0 AS sale_amt, net_amount AS pur_amt, 0 AS cogs_amt FROM purchases
+                UNION ALL
+                SELECT strftime('%Y-%m', s.bill_date) AS ym, 0 AS sale_amt, 0 AS pur_amt,
+                    (si.units_sold * 1.0 / MAX(1, COALESCE(i.units_per_pack, 1))) * COALESCE(NULLIF(b.purchase_rate, 0), i.purchase_rate, 0) AS cogs_amt
+                FROM sale_items si
+                JOIN sales s ON s.id = si.sale_id
+                JOIN items i ON i.id = si.item_id
+                LEFT JOIN batches b ON b.id = si.batch_id
+            )
+            WHERE ym IS NOT NULL
+            GROUP BY ym
+            ORDER BY ym DESC
+            LIMIT 12
+        `).all().map(m => ({
+            month: m.ym,
+            sale_total: Number(m.sale_total || 0),
+            purchase_total: Number(m.purchase_total || 0),
+            cogs_total: Number(m.cogs_total || 0),
+            monthly_income: +(Number(m.sale_total || 0) - Number(m.cogs_total || 0)).toFixed(2),
+            diff: +(Number(m.sale_total || 0) - Number(m.purchase_total || 0)).toFixed(2),
+        }));
+        global.__pspMonthlyCache = { ts: Date.now(), rows: monthlyRows };
+    }
+    const monthlyRows = global.__pspMonthlyCache.rows;
 
     res.json({
         summary: {
