@@ -2994,11 +2994,98 @@ app.put('/api/sales/:id', (req, res) => {
 
 // ---------- Returns & Stock Adjustments ----------
 app.get('/api/sale-returns', (req, res) => {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const exactDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '').trim()) ? String(req.query.date).trim() : '';
+    const fromDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '').trim()) ? String(req.query.from).trim() : '';
+    const toDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to || '').trim()) ? String(req.query.to).trim() : '';
+    let where = 'WHERE 1=1';
+    const params = [];
+    if (exactDate) { where += ' AND sr.return_date = ?'; params.push(exactDate); }
+    if (fromDate) { where += ' AND sr.return_date >= ?'; params.push(fromDate); }
+    if (toDate) { where += ' AND sr.return_date <= ?'; params.push(toDate); }
+    if (q) {
+        where += ' AND (LOWER(sr.return_no) LIKE ? OR LOWER(sr.customer_name) LIKE ? OR LOWER(sr.notes) LIKE ? OR CAST(sr.net_amount AS TEXT) LIKE ? OR LOWER(COALESCE(s.bill_no, \'\')) LIKE ?)';
+        params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
+    }
     const rows = db.prepare(`
-    SELECT sr.*, (SELECT COUNT(*) FROM sale_return_items sri WHERE sri.return_id = sr.id) AS item_count
-    FROM sale_returns sr ORDER BY sr.return_date DESC, sr.id DESC LIMIT 200
-  `).all();
+    SELECT sr.*, s.bill_no AS sale_bill_no,
+      (SELECT COUNT(*) FROM sale_return_items sri WHERE sri.return_id = sr.id) AS item_count
+    FROM sale_returns sr
+    LEFT JOIN sales s ON s.id = sr.sale_id
+    ${where}
+    ORDER BY sr.return_date DESC, sr.id DESC LIMIT 300
+  `).all(...params);
     res.json(rows);
+});
+
+app.get('/api/sale-returns/:id', (req, res) => {
+    const sr = db.prepare(`
+        SELECT sr.*, s.bill_no AS sale_bill_no
+        FROM sale_returns sr
+        LEFT JOIN sales s ON s.id = sr.sale_id
+        WHERE sr.id = ?
+    `).get(req.params.id);
+    if (!sr) return res.status(404).json({ error: 'Credit note / return not found' });
+    const items = db.prepare(`
+        SELECT sri.*, i.name AS item_name, i.pack, COALESCE(i.units_per_pack, 1) AS units_per_pack
+        FROM sale_return_items sri
+        LEFT JOIN items i ON i.id = sri.item_id
+        WHERE sri.return_id = ?
+        ORDER BY sri.id ASC
+    `).all(sr.id);
+    res.json({ ...sr, items });
+});
+
+app.put('/api/sale-returns/:id', (req, res) => {
+    const sr = db.prepare('SELECT * FROM sale_returns WHERE id=?').get(req.params.id);
+    if (!sr) return res.status(404).json({ error: 'Credit note / return not found' });
+    const b = req.body || {};
+    const returnDate = String(b.return_date || sr.return_date || '').trim();
+    if (!returnDate) return res.status(400).json({ error: 'Return date is required' });
+    const customerName = String(b.customer_name || sr.customer_name || 'Walk-in Customer').trim();
+    const refundMode = ['cash', 'credit_note'].includes(b.refund_mode) ? b.refund_mode : (sr.refund_mode || 'cash');
+    const notes = b.notes !== undefined ? String(b.notes || '').trim() : (sr.notes || '');
+    const inItems = Array.isArray(b.items) ? b.items : null;
+
+    try {
+        const result = db.transaction(() => {
+            let netAmount = Number(sr.net_amount || 0);
+            if (inItems && inItems.length) {
+                const isPosAuto = String(sr.notes || '').startsWith('POS Return in ');
+                if (!isPosAuto) {
+                    db.prepare("DELETE FROM stock_movements WHERE ref_type='sale_return' AND ref_id=?").run(sr.id);
+                }
+                const updItem = db.prepare('UPDATE sale_return_items SET units_returned=?, rate=?, total_amount=? WHERE id=? AND return_id=?');
+                const insMov = db.prepare("INSERT INTO stock_movements (batch_id, qty, reason, ref_type, ref_id) VALUES (?,?,'sale_return','sale_return',?)");
+                let sum = 0;
+                for (const it of inItems) {
+                    const row = db.prepare(`
+                        SELECT sri.*, COALESCE(i.units_per_pack, 1) AS units_per_pack
+                        FROM sale_return_items sri
+                        LEFT JOIN items i ON i.id = sri.item_id
+                        WHERE sri.id=? AND sri.return_id=?
+                    `).get(Number(it.id), sr.id);
+                    if (!row) continue;
+                    const units = Math.max(0, Number(it.units_returned ?? row.units_returned ?? 0));
+                    const rate = Math.max(0, Number(it.rate ?? row.rate ?? 0));
+                    const upp = Math.max(1, Number(row.units_per_pack || 1));
+                    const total = +((units / upp) * rate).toFixed(2);
+                    updItem.run(units, rate, total, row.id, sr.id);
+                    if (!isPosAuto && units > 0 && row.batch_id) {
+                        insMov.run(row.batch_id, units, sr.id);
+                    }
+                    sum += total;
+                }
+                netAmount = Math.round(sum);
+            }
+            db.prepare('UPDATE sale_returns SET customer_name=?, return_date=?, refund_mode=?, notes=?, net_amount=? WHERE id=?')
+                .run(customerName, returnDate, refundMode, notes, netAmount, sr.id);
+            return { ok: true, id: sr.id, return_no: sr.return_no, net_amount: netAmount };
+        })();
+        res.json(result);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
 });
 
 app.post('/api/sale-returns', (req, res) => {

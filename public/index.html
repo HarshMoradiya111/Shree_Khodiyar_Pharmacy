@@ -861,6 +861,17 @@
       background: #f8fafc;
     }
 
+    button.primary.small {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    button.primary.small:hover {
+      background: var(--accent);
+      filter: brightness(1.06);
+    }
+
     table {
       width: 100%;
       border-collapse: collapse;
@@ -3387,7 +3398,9 @@
                 <button type="button" class="mb-btn" id="btn-sale-prev" title="Load Previous Saved Bill">◀ Prev</button>
                 <button type="button" class="mb-btn" id="btn-sale-next" title="Load Next Saved Bill / New Bill">Next
                   ▶</button>
-                <button type="button" class="mb-btn" id="btn-sale-return" onclick="openSaleReturnForBill(editingSaleId || 0)" title="Return medicine from a Sale Bill">↩ Sale Return</button>
+                <button type="button" class="mb-btn" id="btn-sale-return"
+                  onclick="openSaleReturnForBill(editingSaleId || 0)" title="Return medicine from a Sale Bill">↩ Sale
+                  Return</button>
                 <span id="sale-edit-badge" class="pill warn hidden"></span>
               </div>
               <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;">
@@ -3409,8 +3422,8 @@
           </div>
           <div class="panel">
             <div class="row">
-              <label>Search Bill No / Customer / Phone / Total <input id="sale-list-q" placeholder="INV-, customer, phone, or total..."
-                  style="min-width:210px"></label>
+              <label>Search Bill No / Customer / Phone / Total <input id="sale-list-q"
+                  placeholder="INV-, customer, phone, or total..." style="min-width:210px"></label>
               <label>Search Medicine / MRP <input id="sale-list-med"
                   placeholder="Medicine or MRP (e.g. 425 or 425 m)..." style="min-width:230px"></label>
               <label>Period
@@ -3897,23 +3910,32 @@
           <div class="panel">
             <div class="row" style="margin-bottom:8px;align-items:flex-end;">
               <label style="flex:1.2;min-width:200px;">Search Bill / Customer / Phone / Total ₹
-                <input id="sr-q" placeholder="Bill no, customer name, phone, or bill total..." oninput="debouncedSearchSrBills()">
+                <input id="sr-q" placeholder="Bill no, customer name, phone, or bill total..."
+                  oninput="debouncedSearchSrBills()">
               </label>
               <label style="flex:1.2;min-width:200px;">Search Medicine / MRP
-                <input id="sr-med-q" placeholder="Medicine name or MRP (e.g. 120 or 100-150)..." oninput="debouncedSearchSrBills()">
+                <input id="sr-med-q" placeholder="Medicine name or MRP (e.g. 120 or 100-150)..."
+                  oninput="debouncedSearchSrBills()">
+              </label>
+              <label style="width:140px;">Particular Date
+                <input id="sr-exact-date" type="date" onchange="onSrExactDateChange()">
               </label>
               <label style="width:140px;">From Date
-                <input id="sr-from" type="date" onchange="searchSaleReturnBills()">
+                <input id="sr-from" type="date" onchange="onSrRangeChange()">
               </label>
               <label style="width:140px;">To Date
-                <input id="sr-to" type="date" onchange="searchSaleReturnBills()">
+                <input id="sr-to" type="date" onchange="onSrRangeChange()">
               </label>
-              <button type="button" class="small" style="height:33px;" onclick="$('#sr-q').value='';$('#sr-med-q').value='';$('#sr-from').value='';$('#sr-to').value='';searchSaleReturnBills();">Clear</button>
-              <button type="button" class="primary small" style="height:33px;" onclick="searchSaleReturnBills()">Search</button>
+              <button type="button" class="small" style="height:33px;"
+                onclick="$('#sr-q').value='';$('#sr-med-q').value='';$('#sr-exact-date').value='';$('#sr-from').value='';$('#sr-to').value='';searchSaleReturnBills();loadSaleReturnsList();">Clear</button>
+              <button type="button" class="small" id="sr-search-btn"
+                style="height:33px;background:#111827;color:#ffffff;border-color:#111827;font-weight:600;"
+                onclick="searchSaleReturnBills();loadSaleReturnsList();">🔍 Search</button>
             </div>
             <div id="sr-search-sum" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
             <div class="row">
-              <label style="flex:1.5;min-width:280px;">Load Original Sale Bill <select id="sr-bill-sel" style="min-width:280px;width:100%;">
+              <label style="flex:1.5;min-width:280px;">Load Original Sale Bill <select id="sr-bill-sel"
+                  style="min-width:280px;width:100%;">
                   <option value="">-- Select Sale Bill --</option>
                 </select></label>
               <label>Customer Name <input id="sr-cust-name" value="Walk-in Customer"></label>
@@ -3952,6 +3974,7 @@
                   <th>Items</th>
                   <th>Mode</th>
                   <th>Net Amount</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="sr-list-tbody"></tbody>
@@ -4449,10 +4472,10 @@
                 <label style="flex-direction:row;align-items:center;gap:5px;margin:0;cursor:pointer;">
                   <input type="checkbox" id="pur-sup-due-only" checked style="min-width:auto;"> Only Pending Due
                 </label>
-                <button type="button" class="small"
-                  style="border-color:#0284c7;color:#0284c7;font-weight:600;"
+                <button type="button" class="small" style="border-color:#0284c7;color:#0284c7;font-weight:600;"
                   onclick="openSupplierVoucherModal()"
-                  title="Enter a Payment Voucher amount (e.g. ₹20,000) and auto-mark oldest bills paid">🧾 Voucher Pay</button>
+                  title="Enter a Payment Voucher amount (e.g. ₹20,000) and auto-mark oldest bills paid">🧾 Voucher
+                  Pay</button>
                 <button type="button" class="small"
                   style="border-color:var(--accent);color:var(--accent);font-weight:600;"
                   onclick="pushPurchasePaymentsToCloud(this)"
@@ -5094,17 +5117,23 @@
   <!-- Supplier Payment Voucher (FIFO / Bill-by-Bill Auto-Adjust) Modal -->
   <div class="modal-backdrop hidden" id="pur-voucher-modal">
     <div class="panel" style="width:min(1060px,96vw);max-height:90vh;display:flex;flex-direction:column;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
         <div>
           <h3 style="margin:0;">🧾 Supplier Payment Voucher (Bill-by-Bill / FIFO)</h3>
-          <div style="font-size:12px;color:var(--muted);">Enter the amount you paid today (e.g. ₹20,000). Bills are marked Paid oldest-first automatically until the amount finishes, or edit per bill.</div>
+          <div style="font-size:12px;color:var(--muted);">Enter the amount you paid today (e.g. ₹20,000). Bills are
+            marked Paid oldest-first automatically until the amount finishes, or edit per bill.</div>
         </div>
         <button type="button" class="small" onclick="closeSupplierVoucherModal()">✕</button>
       </div>
       <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px;">
         <div style="display:flex;flex-direction:column;gap:3px;flex:1.6;min-width:240px;">
-          <label style="font-size:11px;">Supplier* <input id="pv-sup-filter" placeholder="Type to filter supplier..." style="height:22px;font-size:11px;margin-left:6px;padding:1px 6px;width:150px;" oninput="filterVoucherSupplierOpts()"></label>
-          <select id="pv-supplier" style="height:33px;width:100%;" onchange="loadVoucherSupplierBills()"><option value="">-- Select Supplier --</option></select>
+          <label style="font-size:11px;">Supplier* <input id="pv-sup-filter" placeholder="Type to filter supplier..."
+              style="height:22px;font-size:11px;margin-left:6px;padding:1px 6px;width:150px;"
+              oninput="filterVoucherSupplierOpts()"></label>
+          <select id="pv-supplier" style="height:33px;width:100%;" onchange="loadVoucherSupplierBills()">
+            <option value="">-- Select Supplier --</option>
+          </select>
         </div>
         <div style="display:flex;flex-direction:column;gap:3px;width:140px;">
           <label style="font-size:11px;">Voucher Date*</label>
@@ -5112,7 +5141,8 @@
         </div>
         <div style="display:flex;flex-direction:column;gap:3px;width:155px;">
           <label style="font-size:11px;">Amount Paid (₹)*</label>
-          <input id="pv-amount" type="number" step="0.01" min="0" placeholder="e.g. 20000" style="height:33px;width:100%;font-weight:700;" oninput="autoAllocateVoucherFifo()">
+          <input id="pv-amount" type="number" step="0.01" min="0" placeholder="e.g. 20000"
+            style="height:33px;width:100%;font-weight:700;" oninput="autoAllocateVoucherFifo()">
         </div>
         <div style="display:flex;flex-direction:column;gap:3px;width:115px;">
           <label style="font-size:11px;">Mode</label>
@@ -5132,10 +5162,13 @@
           <input id="pv-notes" placeholder="Optional notes" style="height:33px;width:100%;">
         </div>
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-        <div id="pv-summary" style="font-size:12.5px;color:var(--muted);">Select a supplier and enter payment amount.</div>
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div id="pv-summary" style="font-size:12.5px;color:var(--muted);">Select a supplier and enter payment amount.
+        </div>
         <div style="display:flex;gap:6px;">
-          <button type="button" class="small" style="border-color:var(--accent);color:var(--accent);font-weight:600;" onclick="autoAllocateVoucherFifo()">⚡ Auto FIFO (Oldest First)</button>
+          <button type="button" class="small" style="border-color:var(--accent);color:var(--accent);font-weight:600;"
+            onclick="autoAllocateVoucherFifo()">⚡ Auto FIFO (Oldest First)</button>
           <button type="button" class="small" onclick="clearVoucherAllocations()">Clear</button>
         </div>
       </div>
@@ -5143,7 +5176,8 @@
         <table style="width:100%;border-collapse:collapse;">
           <thead>
             <tr>
-              <th style="width:30px;"><input type="checkbox" id="pv-check-all" onchange="toggleAllVoucherBills(this.checked)"></th>
+              <th style="width:30px;"><input type="checkbox" id="pv-check-all"
+                  onchange="toggleAllVoucherBills(this.checked)"></th>
               <th>Bill No</th>
               <th>Date</th>
               <th>Sup. Bill</th>
@@ -5157,13 +5191,47 @@
           <tbody id="pv-tbody"></tbody>
         </table>
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap;">
-        <div id="pv-footer-info" style="font-size:12.5px;color:var(--muted);">Voucher No will be auto-generated (PAY-xxxx) on save.</div>
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap;">
+        <div id="pv-footer-info" style="font-size:12.5px;color:var(--muted);">Voucher No will be auto-generated
+          (PAY-xxxx) on save.</div>
         <div style="display:flex;gap:8px;">
           <button type="button" class="small" onclick="closeSupplierVoucherModal()">Cancel</button>
-          <button type="button" class="primary" id="btn-pv-save" onclick="saveSupplierVoucherPay()">✅ Save Voucher &amp; Mark Paid</button>
+          <button type="button" class="primary" id="btn-pv-save" onclick="saveSupplierVoucherPay()">✅ Save Voucher &amp;
+            Mark Paid</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Sale Return View / Edit Modal -->
+  <div class="modal-backdrop hidden" id="sr-detail-modal">
+    <div class="panel" style="width:min(860px,96vw);max-height:88vh;display:flex;flex-direction:column;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+        <div>
+          <h3 id="sr-det-title" style="margin:0;">Credit Note Details</h3>
+          <div id="sr-det-sub" style="font-size:12px;color:var(--muted);"></div>
+        </div>
+        <button type="button" class="small" onclick="$('#sr-detail-modal').classList.add('hidden')">✕</button>
+      </div>
+      <div id="sr-det-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;"></div>
+      <div style="overflow:auto;flex:1;border:1px solid var(--border);border-radius:8px;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th>Medicine</th>
+              <th>Batch</th>
+              <th>Expiry</th>
+              <th>Units Returned</th>
+              <th>Rate (₹)</th>
+              <th>GST%</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody id="sr-det-tbody"></tbody>
+        </table>
+      </div>
+      <div id="sr-det-foot" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap;"></div>
     </div>
   </div>
 
@@ -6539,7 +6607,141 @@
     }
     function debouncedSearchSrBills() {
       clearTimeout(srSearchTimer);
-      srSearchTimer = setTimeout(searchSaleReturnBills, 200);
+      srSearchTimer = setTimeout(() => { searchSaleReturnBills(); loadSaleReturnsList(); }, 200);
+    }
+
+    function onSrExactDateChange() {
+      const d = $('#sr-exact-date')?.value || '';
+      if (d) {
+        if ($('#sr-from')) $('#sr-from').value = d;
+        if ($('#sr-to')) $('#sr-to').value = d;
+      }
+      searchSaleReturnBills();
+      loadSaleReturnsList();
+    }
+
+    function onSrRangeChange() {
+      if ($('#sr-exact-date')) $('#sr-exact-date').value = '';
+      searchSaleReturnBills();
+      loadSaleReturnsList();
+    }
+
+    async function loadSaleReturnsList() {
+      const params = new URLSearchParams();
+      const q = ($('#sr-q')?.value || '').trim();
+      const exact = ($('#sr-exact-date')?.value || '').trim();
+      const from = ($('#sr-from')?.value || '').trim();
+      const to = ($('#sr-to')?.value || '').trim();
+      if (q) params.set('q', q);
+      if (exact) params.set('date', exact);
+      else {
+        if (from) params.set('from', from);
+        if (to) params.set('to', to);
+      }
+      const returns = await api('/api/sale-returns' + (params.toString() ? '?' + params.toString() : ''));
+      $('#sr-list-tbody').innerHTML = returns.length ? returns.map(r => `<tr>
+    <td><b>${esc(r.return_no)}</b>${r.sale_bill_no ? `<br><small style="color:var(--muted)">Bill: ${esc(r.sale_bill_no)}</small>` : ''}</td>
+    <td>${esc(r.return_date)}</td>
+    <td>${esc(r.customer_name)}</td>
+    <td>${r.item_count}</td>
+    <td><span class="pill">${esc(r.refund_mode)}</span></td>
+    <td><b>${money(r.net_amount)}</b></td>
+    <td><button type="button" class="small" onclick="openSaleReturnModal(${r.id}, false)">View</button> <button type="button" class="small" onclick="openSaleReturnModal(${r.id}, true)">Edit</button></td>
+  </tr>`).join('')
+        : '<tr><td colspan="7" style="color:var(--muted)">No credit notes match your filter.</td></tr>';
+    }
+
+    let srModalData = null;
+    async function openSaleReturnModal(id, editMode = false) {
+      try {
+        const data = await api('/api/sale-returns/' + id);
+        srModalData = { ...data, editMode, items: (data.items || []).map(x => ({ ...x })) };
+        renderSaleReturnModal();
+        $('#sr-detail-modal').classList.remove('hidden');
+      } catch (e) {
+        alert('Failed to load return details: ' + e.message);
+      }
+    }
+
+    function renderSaleReturnModal() {
+      const d = srModalData;
+      if (!d) return;
+      const edit = Boolean(d.editMode);
+      $('#sr-det-title').textContent = `${edit ? 'Edit ' : ''}${d.return_no}`;
+      $('#sr-det-sub').textContent = d.sale_bill_no ? `Linked Sale Bill: ${d.sale_bill_no}` : 'Credit Note / Return';
+      if (edit) {
+        $('#sr-det-form').innerHTML = `
+          <label style="flex:1.2;min-width:170px;">Customer Name <input id="sr-ed-cust" value="${esc(d.customer_name || '')}"></label>
+          <label style="width:140px;">Return Date <input id="sr-ed-date" type="date" value="${esc(d.return_date || '')}"></label>
+          <label style="width:130px;">Refund Mode <select id="sr-ed-mode">
+            <option value="cash" ${d.refund_mode === 'cash' ? 'selected' : ''}>Cash</option>
+            <option value="credit_note" ${d.refund_mode === 'credit_note' ? 'selected' : ''}>Credit Note</option>
+          </select></label>
+          <label style="flex:1.4;min-width:180px;">Notes <input id="sr-ed-notes" value="${esc(d.notes || '')}"></label>`;
+      } else {
+        $('#sr-det-form').innerHTML = `
+          <div style="font-size:13px;"><b>Customer:</b> ${esc(d.customer_name)} &nbsp;|&nbsp; <b>Date:</b> ${esc(d.return_date)} &nbsp;|&nbsp; <b>Mode:</b> <span class="pill">${esc(d.refund_mode)}</span>${d.notes ? ` &nbsp;|&nbsp; <b>Notes:</b> ${esc(d.notes)}` : ''}</div>`;
+      }
+      $('#sr-det-tbody').innerHTML = d.items.length ? d.items.map((it, idx) => {
+        const upp = Math.max(1, Number(it.units_per_pack || 1));
+        const amt = ((Number(it.units_returned || 0) / upp) * Number(it.rate || 0));
+        return `<tr>
+          <td><b>${esc(it.item_name || 'Item #' + it.item_id)}</b>${it.pack ? `<br><small style="color:var(--muted)">${esc(it.pack)}</small>` : ''}</td>
+          <td>${esc(it.batch_no || '-')}</td>
+          <td>${esc(it.expiry || '-')}</td>
+          <td>${edit ? `<input type="number" min="0" step="1" value="${Number(it.units_returned || 0)}" style="width:80px;" oninput="srModalData.items[${idx}].units_returned=Number(this.value||0);renderSaleReturnModalTotals()">` : Number(it.units_returned || 0)}</td>
+          <td>${edit ? `<input type="number" min="0" step="0.01" value="${Number(it.rate || 0)}" style="width:85px;" oninput="srModalData.items[${idx}].rate=Number(this.value||0);renderSaleReturnModalTotals()">` : money(it.rate)}</td>
+          <td>${Number(it.gst_percent || 0)}%</td>
+          <td data-sr-det-amt="${idx}"><b>${money(amt)}</b></td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="7" style="color:var(--muted)">No items recorded.</td></tr>';
+      renderSaleReturnModalTotals();
+      $('#sr-det-foot').innerHTML = edit
+        ? `<div id="sr-det-total-txt" style="font-size:14px;font-weight:700;">Net Return: ${money(d.net_amount)}</div>
+           <div style="display:flex;gap:8px;">
+             <button type="button" class="small" onclick="openSaleReturnModal(${d.id}, false)">Cancel Edit</button>
+             <button type="button" class="primary" onclick="saveEditSaleReturn()">💾 Save Changes</button>
+           </div>`
+        : `<div id="sr-det-total-txt" style="font-size:14px;font-weight:700;">Net Return: ${money(d.net_amount)}</div>
+           <div style="display:flex;gap:8px;">
+             <button type="button" class="small" onclick="openSaleReturnModal(${d.id}, true)">✏ Edit</button>
+             <button type="button" class="small" onclick="$('#sr-detail-modal').classList.add('hidden')">Close</button>
+           </div>`;
+    }
+
+    function renderSaleReturnModalTotals() {
+      if (!srModalData) return;
+      let sum = 0;
+      srModalData.items.forEach((it, idx) => {
+        const upp = Math.max(1, Number(it.units_per_pack || 1));
+        const amt = (Number(it.units_returned || 0) / upp) * Number(it.rate || 0);
+        sum += amt;
+        const cell = $(`#sr-det-tbody td[data-sr-det-amt="${idx}"] b`);
+        if (cell) cell.textContent = money(amt);
+      });
+      if ($('#sr-det-total-txt')) $('#sr-det-total-txt').textContent = `Net Return: ${money(Math.round(sum))}`;
+    }
+
+    async function saveEditSaleReturn() {
+      if (!srModalData) return;
+      try {
+        const res = await api('/api/sale-returns/' + srModalData.id, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: $('#sr-ed-cust')?.value || srModalData.customer_name,
+            return_date: $('#sr-ed-date')?.value || srModalData.return_date,
+            refund_mode: $('#sr-ed-mode')?.value || srModalData.refund_mode,
+            notes: $('#sr-ed-notes')?.value ?? srModalData.notes,
+            items: srModalData.items.map(it => ({ id: it.id, units_returned: it.units_returned, rate: it.rate })),
+          }),
+        });
+        await loadSaleReturnsList();
+        await openSaleReturnModal(srModalData.id, false);
+        $('#sr-msg').innerHTML = `<div class="msg">Updated Credit Note <b>${esc(res.return_no)}</b> (${money(res.net_amount)}).</div>`;
+      } catch (e) {
+        alert('Update failed: ' + e.message);
+      }
     }
 
     async function searchSaleReturnBills() {
@@ -6590,11 +6792,7 @@
 
     async function initSaleReturnView() {
       if (!$('#sr-date').value) $('#sr-date').value = new Date().toISOString().slice(0, 10);
-      const [, returns] = await Promise.all([searchSaleReturnBills(), api('/api/sale-returns')]);
-      $('#sr-list-tbody').innerHTML = returns.length ? returns.map(r => `<tr>
-    <td><b>${esc(r.return_no)}</b></td><td>${esc(r.return_date)}</td><td>${esc(r.customer_name)}</td>
-    <td>${r.item_count}</td><td><span class="pill">${r.refund_mode}</span></td><td><b>${money(r.net_amount)}</b></td></tr>`).join('')
-        : '<tr><td colspan="6" style="color:var(--muted)">No credit notes yet.</td></tr>';
+      await Promise.all([searchSaleReturnBills(), loadSaleReturnsList()]);
       srItems = []; renderSrItems();
     }
 
