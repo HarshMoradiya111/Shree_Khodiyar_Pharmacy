@@ -2716,7 +2716,8 @@
                   <option value="month">This Month</option>
                   <option value="30d">Last 30 Days</option>
                 </select>
-                <button class="icon-btn-row" onclick="show('pur-sale-profit')" style="height:26px;font-size:11.5px;font-weight:600;"
+                <button class="icon-btn-row" onclick="show('pur-sale-profit')"
+                  style="height:26px;font-size:11.5px;font-weight:600;"
                   title="Purchase Bill vs Sale Medicine Profit & Monthly Income">📊 Purchase vs Sale Profit</button>
                 <button class="icon-btn-row" onclick="show('settings')" style="height:26px;font-size:11.5px;">✎
                   Customize</button>
@@ -2737,7 +2738,8 @@
                   <div class="lbl">Total Purchase</div>
                 </div>
               </div>
-              <div class="mb-kpi-card" style="cursor:pointer;" onclick="show('pur-sale-profit')" title="Click to open Purchase vs Sale Profit & Monthly Income Report">
+              <div class="mb-kpi-card" style="cursor:pointer;" onclick="show('pur-sale-profit')"
+                title="Click to open Purchase vs Sale Profit & Monthly Income Report">
                 <div class="mb-kpi-ico" style="background:#f59e0b;">💰</div>
                 <div>
                   <div class="val" id="kpi-profit">₹0.00</div>
@@ -4628,15 +4630,19 @@
         <section id="v-pur-sale-profit" class="hidden">
           <div class="page-head">
             <h2 class="page-title">Purchase vs Sale Profit &amp; Monthly Income</h2>
-            <div class="breadcrumb"><a href="#" onclick="show('dashboard');return false;">Dashboard</a> / Purchase vs Sale Profit</div>
+            <div class="breadcrumb"><a href="#" onclick="show('dashboard');return false;">Dashboard</a> / Purchase vs
+              Sale Profit</div>
           </div>
           <div class="panel">
             <div class="row" style="align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap;">
               <div style="display:flex;gap:6px;flex-wrap:wrap;" id="psp-mode-btns">
                 <button type="button" class="small psp-mode" data-m="daily" onclick="setPspMode('daily')">Daily</button>
-                <button type="button" class="small psp-mode" data-m="weekly" onclick="setPspMode('weekly')">Weekly</button>
-                <button type="button" class="primary small psp-mode" data-m="monthly" onclick="setPspMode('monthly')">Monthly</button>
-                <button type="button" class="small psp-mode" data-m="yearly" onclick="setPspMode('yearly')">Yearly</button>
+                <button type="button" class="small psp-mode" data-m="weekly"
+                  onclick="setPspMode('weekly')">Weekly</button>
+                <button type="button" class="primary small psp-mode" data-m="monthly"
+                  onclick="setPspMode('monthly')">Monthly</button>
+                <button type="button" class="small psp-mode" data-m="yearly"
+                  onclick="setPspMode('yearly')">Yearly</button>
               </div>
               <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">
                 <label style="width:145px;">Reference Date
@@ -4645,8 +4651,10 @@
                 <label style="min-width:210px;">Search Bill / Supplier / Medicine
                   <input id="psp-q" placeholder="PUR-, supplier, or medicine..." oninput="debouncedLoadPsp()">
                 </label>
-                <button type="button" class="small" style="height:33px;" onclick="show('dashboard')">← Dashboard</button>
-                <button type="button" class="primary small" style="height:33px;" onclick="loadPurSaleProfit()">Refresh</button>
+                <button type="button" class="small" style="height:33px;" onclick="show('dashboard')">←
+                  Dashboard</button>
+                <button type="button" class="primary small" style="height:33px;"
+                  onclick="loadPurSaleProfit()">Refresh</button>
               </div>
             </div>
             <div id="psp-period-label" style="font-size:12.5px;color:var(--muted);margin-top:8px;"></div>
@@ -4676,11 +4684,15 @@
           </div>
 
           <div class="panel">
-            <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+            <div
+              style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="primary small psp-tab" data-t="bills" onclick="setPspTab('bills')">Purchase Bill vs Sales &amp; Profit</button>
-                <button type="button" class="small psp-tab" data-t="medicines" onclick="setPspTab('medicines')">Medicine-wise Report</button>
-                <button type="button" class="small psp-tab" data-t="monthly" onclick="setPspTab('monthly')">Monthly Income Breakdown</button>
+                <button type="button" class="primary small psp-tab" data-t="bills" onclick="setPspTab('bills')">Purchase
+                  Bill vs Sales &amp; Profit</button>
+                <button type="button" class="small psp-tab" data-t="medicines"
+                  onclick="setPspTab('medicines')">Medicine-wise Report</button>
+                <button type="button" class="small psp-tab" data-t="monthly" onclick="setPspTab('monthly')">Monthly
+                  Income Breakdown</button>
               </div>
               <div id="psp-tab-sum" style="font-size:12px;color:var(--muted);"></div>
             </div>
@@ -8081,7 +8093,7 @@
 
       const a4Html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(bill.bill_no)}</title><style>
         *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-        @page{size:A4 landscape;margin:8mm}
+        @page{size:A5 portrait;margin:4mm}
         body{font:11px/1.3 "Noto Sans Gujarati","Segoe UI",Arial,sans-serif;margin:10px auto;color:#111;width:100%;max-width:960px;background:#fff}
         .sheet{border:1.5px solid #1b7a3d;background:#f4fbf6;width:100%}
         .hdr-row{display:grid;grid-template-columns:1.55fr 1fr 240px;border-bottom:1px solid #1b7a3d}
@@ -8114,7 +8126,11 @@
         .tax-row b{display:block;color:#111;font-size:11px}
         .net-bar{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:4px;font-size:15px;font-weight:900;color:#1b7a3d}
         .net-val{font-size:18px;font-weight:900;color:#111}
-        @media print{body{margin:0;max-width:100%}}
+        @media print{
+          html,body{width:140mm;height:202mm;margin:0;padding:0;max-width:100%;background:#fff;overflow:visible}
+          .sheet{width:960px;max-width:960px;height:640px;display:flex;flex-direction:column;page-break-inside:avoid;break-inside:avoid;transform-origin:top left;transform:translateX(136.5mm) rotate(90deg) scale(0.785)}
+          .tbl-area{flex:1;height:auto;min-height:280px}
+        }
       </style></head><body>
       <div class="sheet">
         <div class="hdr-row">
